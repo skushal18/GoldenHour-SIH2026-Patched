@@ -25,6 +25,12 @@ The admin console and the ER desk share one sign-in page: the account decides wh
 
 Forgot the administrator password? Ask whoever manages AWS: it can be reset on the server (see `deploy/aws/README.md`).
 
+## The admin console at a glance
+
+The **side bar** holds everything: Hospital accounts, Directory, Ambulances, Live cases, Pilot metrics, Audit log — and at the bottom your own login (authenticator status), **Security** and **Sign out**. Other administrators are listed under **Security**, where a lost authenticator can be reset.
+
+**Hospital accounts** lists the **active** hospitals. **＋ Add hospital login** opens a dialog to add one (or every directory hospital at once); a new login appears straight away — under *Waiting for activation* until the hospital activates it. Each hospital's **Options** box holds all its settings: sign-in timeout, reset password, new activation code, require or reset the authenticator, logo, disable/enable.
+
 ## Give the hospitals their logins
 
 1. In the admin console: **Hospital accounts** → **Create logins for all hospitals** → confirm.
@@ -83,3 +89,11 @@ Every ambulance has its own login. A case can only be sent from a signed-in ambu
 ## Sleeping (saves money)
 
 After **2 hours with no use**, GoldenHour puts its server to sleep and stops the database. Pages still open; the first sign-in, desk or ambulance request wakes it, and it is back in **about 8–10 minutes** (the page says it is starting up and reconnects by itself). A case sent from the ambulance app while it sleeps waits in the app and is sent once the server is up. An open ER desk keeps it awake. To wake it ahead of a demo, open https://d1k7k7ahunvfhc.cloudfront.net/wake and wait 10 minutes.
+
+## Android APK: debug and signed release
+
+Every push that changes the app builds the APK in GitHub Actions (**Actions → Build GoldenHour APK**, artifact `goldenhour-apk`). Once the release key is in the repository's Actions secrets (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`), the same run also produces a **signed release APK** (artifact `goldenhour-release-apk`, version 9.0.*run*), checked with `apksigner`. A release APK cannot be installed over a debug one (different signature): uninstall the debug app first. Keep the release key safe — a lost key means a new app identity.
+
+## Phone security (ambulance crews)
+
+Give each ambulance phone a **screen lock** (PIN, pattern or fingerprint) in Android Settings → Security. The app shows *Screen lock: On/Off* under **This phone**, warns when it is off, and the administrator sees *No screen lock on this phone* on the Ambulances tab. A lost phone: the administrator presses **Switch off** (or issues a new code) and that phone is signed out at once.

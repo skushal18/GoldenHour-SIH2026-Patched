@@ -137,3 +137,73 @@
 .logo-preview img { width: 100%; height: 100%; object-fit: contain; }
 .logo-preview span { font: 800 28px/1 "Plus Jakarta Sans", Inter, sans-serif; color: #10243A; }
 .logo-pick { cursor: pointer; display: inline-flex; align-items: center; }
+
+.lock-off { color: #8A5A0B; font-weight: 650; }
+
+/* ── v9.1 console layout: side navigation ────────────────────────────────── */
+@media (min-width: 1000px) {
+  .site-admin #viewAdmin { display: grid; grid-template-columns: 264px minmax(0, 1fr); min-height: 100vh; }
+  .site-admin #viewAdmin[hidden] { display: none; }
+  .site-admin .adminbar { position: sticky; top: 0; height: 100vh; flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 0; padding: 26px 18px 18px; z-index: 30; overflow-y: auto; }
+  .site-admin .adminbar::after { left: auto; top: 0; bottom: 0; right: 0; width: 2px; height: auto; background: linear-gradient(180deg, rgba(232, 169, 58, 0), #E8A93A, rgba(232, 169, 58, 0)); }
+  .site-admin .adminnav { flex-direction: column; flex-wrap: nowrap; gap: 4px; margin-top: 34px; }
+  .site-admin .adminnav button { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 11px 14px; min-height: 46px; font-size: 15px; border-radius: 12px; }
+  .site-admin .adminnav button::after { left: 0; right: auto; top: 10px; bottom: 10px; width: 3px; height: auto; border-radius: 3px; transform: scaleY(0); }
+  .site-admin .adminnav button[aria-current="page"]::after { transform: scaleY(1); }
+  .site-admin .who { margin: auto 0 0; padding-top: 18px; flex-direction: column; align-items: stretch; gap: 12px; border-top: 1px solid rgba(255, 255, 255, .1); }
+  .site-admin .admin-wrap { max-width: 1480px; width: 100%; padding: 30px 36px 56px; }
+}
+.site-admin .adminbar .brand { display: flex; align-items: center; gap: 14px; padding: 4px 6px; }
+.site-admin .adminbar .brand .mark { width: 52px; height: 52px; flex: none; filter: drop-shadow(0 6px 14px rgba(232, 169, 58, .35)); }
+.site-admin .brand-text b { display: block; font: 800 22px/1.1 "Plus Jakarta Sans", Inter, system-ui, sans-serif; letter-spacing: -.02em; color: #fff; }
+.site-admin .brand-text small { display: block; margin-top: 5px; font-size: 11px; font-weight: 700; letter-spacing: .2em; text-transform: uppercase; color: #F6C66A; }
+.site-admin .adminnav svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; opacity: .9; }
+.site-admin .who-card { display: flex; align-items: center; gap: 12px; padding: 10px; border-radius: 14px; background: rgba(255, 255, 255, .06); }
+.site-admin .who-card b { display: block; color: #fff; font-size: 14.5px; }
+.site-admin .who-card small { display: block; color: #9FB2C8; font-size: 12px; margin-top: 2px; }
+.site-admin .who-avatar { width: 38px; height: 38px; flex: none; border-radius: 50%; display: grid; place-items: center; background: linear-gradient(135deg, #F6C66A, #E8A93A); color: #10243A; font: 800 14px/1 "Plus Jakarta Sans", Inter, sans-serif; }
+.site-admin .who-actions { display: flex; gap: 8px; }
+.site-admin .who-actions button { flex: 1; }
+@media (max-width: 999px) {
+  .site-admin .who-card small { display: none; }
+  .site-admin .adminnav span { font-size: 13.5px; }
+}
+
+/* ── hospital accounts: active list, groups, Options ─────────────────────── */
+.add-login { align-self: end; min-height: 46px; white-space: nowrap; }
+.acc-name { display: flex; align-items: center; gap: 12px; }
+.acc-name .acc-logo { width: 38px; height: 38px; border-radius: 10px; }
+.acc-title { font-weight: 650; color: #10243A; }
+.acc-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 5px; }
+.acc-tags span { font-size: 11.5px; font-weight: 650; padding: 2px 8px; border-radius: 999px; background: #EAF3FC; color: #175AA6; }
+.acc-opts { min-height: 38px; padding: 6px 16px; font-size: 14px; font-weight: 650; border-radius: 10px; border: 1px solid #D3DCE6; background: #fff; color: #10243A; }
+.acc-opts:hover { border-color: #10243A; }
+.acc-opts::after { content: ' ▾'; font-size: 11px; color: #64748B; }
+.acc-more { display: grid; gap: 12px; margin-top: 14px; }
+.acc-group { border: 1px solid #E3E9F0; border-radius: 16px; background: #fff; padding: 4px 16px 12px; }
+.acc-group summary { cursor: pointer; padding: 12px 0; font-weight: 700; color: #10243A; display: flex; align-items: center; gap: 8px; }
+.acc-group summary .count { min-width: 24px; height: 24px; padding: 0 8px; border-radius: 999px; background: #10243A; color: #fff; font-size: 12.5px; display: inline-grid; place-items: center; }
+.acc-group .table-box { box-shadow: none; }
+.opt-head { display: flex; align-items: center; gap: 12px; padding-bottom: 12px; border-bottom: 1px solid #E3E9F0; }
+.opt-head .acc-logo { width: 44px; height: 44px; border-radius: 12px; }
+.opt-group { padding-top: 12px; }
+.opt-group h3 { margin: 0 0 6px; font-size: 11.5px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: #64748B; }
+.opt { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; text-align: left; padding: 10px 12px; margin-bottom: 6px; border: 1px solid #E3E9F0; border-radius: 12px; background: #fff; cursor: pointer; font: inherit; }
+.opt:hover { border-color: #B9D5F3; background: #F7FAFE; }
+.opt b { font-size: 14.5px; color: #10243A; }
+.opt span { font-size: 12.5px; color: #64748B; }
+.opt.danger b { color: #B4232A; }
+.opt.danger:hover { border-color: #F3B9BB; background: #FFF7F7; }
+
+/* ── Add a hospital login (dialog) ───────────────────────────────────────── */
+.create-back { z-index: 2000; }
+.create-sheet { width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow: auto; display: grid; gap: 14px; }
+.create-sheet h2 { margin: 0; padding-right: 40px; }
+.create-sheet form { display: grid; gap: 14px; }
+.create-sheet .bulk-box { display: grid; gap: 10px; padding: 14px; border-radius: 14px; background: #F7F9FC; border: 1px dashed #D3DCE6; }
+.create-sheet .bulk-box h3 { margin: 0; font-size: 14px; color: #10243A; }
+.create-sheet .bulk-box p { margin: 0; font-size: 13px; }
+.create-sheet .bulk-box .c-btn { justify-self: start; }
+.site-admin .adminbar { z-index: 30; }
+.create-sheet { background: #fff; border-radius: 20px; padding: 24px 26px; box-shadow: 0 30px 80px -30px rgba(16, 36, 58, .55); border: 1px solid #E3E9F0; }
+.site-admin .kpis { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }

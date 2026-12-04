@@ -439,6 +439,15 @@
       if (state.selected === code) state.selected = null;
     });
     var n = Object.keys(seen).length;
+    /* No live map until this hospital has accepted a case: the panel (and
+       its column) only exists while an ambulance is on its way here. */
+    var panel = $('#opsMapPanel');
+    if (panel) {
+      var wasHidden = panel.hidden;
+      panel.hidden = n === 0;
+      $('#viewBoard .board').classList.toggle('has-map', n > 0);
+      if (wasHidden && n > 0) { try { ov.map.invalidateSize(); } catch (_) {} ov.fitted = false; }
+    }
     $('#opsMapNote').textContent = n ? n + ' ambulance' + (n === 1 ? '' : 's') + ' on the way · updates live' : 'Shows each ambulance once you accept its case';
     var empty = $('#opsMapEmpty');
     if (empty) {
@@ -1076,6 +1085,13 @@
     });
     $('#signOutBtn').addEventListener('click', function () { window.GHSignOut(); });
     $('#historyBtn').addEventListener('click', history);
+    /* Side rail tabs: Capacity · Nearby · Today. */
+    $$('.side-tabs [data-side]').forEach(function (tab) {
+      tab.addEventListener('click', function () {
+        $$('.side-tabs [data-side]').forEach(function (t) { t.setAttribute('aria-selected', t === tab ? 'true' : 'false'); });
+        $$('[data-side-pane]').forEach(function (p) { p.hidden = p.dataset.sidePane !== tab.dataset.side; });
+      });
+    });
     if ($('#opsMapFit')) $('#opsMapFit').addEventListener('click', function () { if (state && state.ov) { state.ov.userAt = 0; state.selected = null; markSelected(); ovFit(true); } });
     if ($('#securityBtn')) $('#securityBtn').addEventListener('click', function () { if (window.GHSecurity) window.GHSecurity.open(); });
   }

@@ -11,6 +11,7 @@
 (function () {
   'use strict';
   var GH = window.GH, $ = GH.$, esc = GH.esc;
+  var lastExtra = null;   // a site's own extra section (the admin site lists its administrators)
 
   function policyText(m) {
     if (m.policy === 'required') return 'Required for this login by your GoldenHour administrator.';
@@ -24,8 +25,9 @@
       (s.current ? '' : '<button type="button" class="c-btn-link danger" data-sec-end="' + esc(s.session_id) + '">End</button>') + '</li>';
   }
 
-  function open() {
-    Promise.all([GH.api('/auth/mfa'), GH.api('/auth/sessions')]).then(function (r) {
+  function open(extra) {
+    if (typeof extra === 'function') lastExtra = extra;
+    Promise.all([GH.api('/auth/mfa'), GH.api('/auth/sessions'), lastExtra ? lastExtra().catch(function () { return ''; }) : '']).then(function (r) {
       var m = r[0].mfa || {}, list = r[1].sessions || [];
       var auth = m.enabled
         ? '<p><span class="status status-active">Authenticator app on</span> since ' + esc(GH.dateTime(m.enabled_at)) + '. ' + esc(policyText(m)) + '</p>' +
@@ -42,6 +44,7 @@
       GH.openSheet('Security',
         '<section class="sec-block"><h3>Two-step sign-in</h3>' + auth + '</section>' +
         '<section class="sec-block"><h3>Where you are signed in</h3>' + sess + '</section>' +
+        (r[2] || '') +
         '<section class="sec-block"><h3>Email and text-message codes</h3><p class="sub">Not set up on this server. Sending codes by email or SMS needs an email service (for example Amazon SES with a verified sender) or an SMS provider; until one is configured, GoldenHour uses the authenticator app and recovery codes only.</p></section>');
       $('#sheetBody').dataset.secAccount = r[0].mfa ? '1' : '';
     }).catch(function (e) { GH.toast(e.message); });

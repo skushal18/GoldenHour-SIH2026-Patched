@@ -45,3 +45,21 @@ Notes
 - A new CloudFront domain means a new APK: put it in `app/www/config.js` (`SERVER_BASE`), push, run **Build GoldenHour APK**.
 - The RDS instance has deletion protection and `DeletionPolicy: Snapshot`; deleting the stack leaves a final snapshot. The stack has termination protection on.
 - The Beanstalk CNAME is `goldenhour-<account>.ap-southeast-2.elasticbeanstalk.com`; CloudFront reaches it over HTTP on port 80, which only CloudFront's origin-facing addresses may use.
+
+## Monitoring and backups (v9)
+
+All alarms email `AlertEmail` through the `goldenhour-alerts` topic.
+
+| Alarm | Fires when |
+|---|---|
+| `goldenhour-health-failing` | `/health` failed twice in a row (10 minutes) |
+| `goldenhour-health-slow` | `/health` took longer than 8 s twice in a row |
+| `goldenhour-db-cpu-high` | database CPU above 80 % for 15 minutes |
+| `goldenhour-db-memory-low` | database free memory below 80 MB for 15 minutes |
+| `goldenhour-db-storage-low` | database free storage below 2 GiB |
+| `goldenhour-sleeper-failing` / `goldenhour-waker-failing` | the idle sleeper or the waker failed |
+| `goldenhour-snapshot-failing` | the daily snapshot failed |
+
+**Backups.** The Free plan allows 1 day of automated backups (`DbBackupRetentionDays`; set 7 after upgrading to the Paid plan). On top of that, `goldenhour-daily-snapshot` takes a manual snapshot at most once a day while the database runs and keeps the newest 7 (`goldenhour-daily-*`). While the database sleeps its data cannot change, so the newest snapshot stays current. Deleting the stack snapshots the database first (`DeletionPolicy: Snapshot`), and deletion protection is on.
+
+**Restore drill.** `AWS_PROFILE=goldenhour bash infra/scripts/restore-test.sh` restores the newest snapshot into a temporary instance, checks it comes up, and deletes it (15–25 minutes, a few cents). Run it before a pilot and every few months.

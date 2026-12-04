@@ -770,7 +770,7 @@
     if (result.reason === "NOT_TRACKING") return "Location sharing has ended for this case";
     return "Location was not accepted — waiting for a fresh fix";
   }
-  const APP_VERSION = "7.2.0";
+  const APP_VERSION = "9.0.0";
   const AUTH_KEY = "goldenhour.ambulance";
   const INSTALL_KEY = "goldenhour.installationId";
   function readAuth(storage) {
@@ -874,8 +874,19 @@
       user_agent: ua.slice(0, 300),
       battery_pct: null,
       charging: null,
-      location_permission: null
+      location_permission: null,
+      /* true / false from the Android app's native check; null in a browser,
+         which cannot tell. */
+      screen_lock: null
     };
+    try {
+      const ds = native && win.Capacitor && win.Capacitor.Plugins && win.Capacitor.Plugins.DeviceSecurity;
+      if (ds && ds.isSecure) {
+        const r = await Promise.race([ds.isSecure(), new Promise((res) => setTimeout(() => res(null), 800))]);
+        if (r && typeof r.secure === "boolean") out.screen_lock = r.secure;
+      }
+    } catch (_) {
+    }
     try {
       if (nav.getBattery) {
         const b = await Promise.race([nav.getBattery(), new Promise((r) => setTimeout(() => r(null), 800))]);
@@ -2782,10 +2793,12 @@
         ["Screen", d.screen || "—"],
         ["Battery", d.battery_pct != null ? Math.round(d.battery_pct) + "%" + (d.charging ? " · charging" : "") : "—"],
         ["Network", d.network ? d.network.toUpperCase() : "—"],
-        ["Location", d.location_permission || "—"]
+        ["Location", d.location_permission || "—"],
+        ["Screen lock", d.screen_lock === true ? "On" : d.screen_lock === false ? "Off" : "—"]
       ];
       const dl = $("deviceList");
-      if (dl) dl.innerHTML = rows.map((r) => '<div class="setting-row"><span class="setting-label">' + escapeHtml(r[0]) + '</span><b class="setting-value">' + escapeHtml(r[1]) + "</b></div>").join("");
+      if (dl) dl.innerHTML = rows.map((r) => '<div class="setting-row"><span class="setting-label">' + escapeHtml(r[0]) + '</span><b class="setting-value">' + escapeHtml(r[1]) + "</b></div>").join("") + /* No screen lock: anyone who picks up this phone can send alerts as this ambulance. */
+      (d.screen_lock === false ? '<p class="lock-warning" role="note"><b>This phone has no screen lock.</b> Set a PIN or fingerprint lock in Android Settings → Security, so nobody else can send alerts as this ambulance. GoldenHour adds no extra step before an alert.</p>' : "");
     }
     function escapeHtml(t) {
       return String(t == null ? "" : t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);

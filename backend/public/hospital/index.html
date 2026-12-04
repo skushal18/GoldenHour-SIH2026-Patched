@@ -206,8 +206,6 @@
     <div class="ops" id="opsEnroute"><i aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M2 16V8h11v8M13 11h4l4 4v1"/><circle cx="6" cy="17.5" r="2"/><circle cx="17" cy="17.5" r="2"/></svg></i><b id="statEnroute">0</b><span>Ambulances en route</span></div>
     <div class="ops" id="opsCritical"><i aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/></svg></i><b id="statCritical">0</b><span>Critical (RED) now</span></div>
     <div class="ops is-good" id="opsArrived"><i aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m5 12 4 4 10-10"/></svg></i><b id="statArrived">—</b><span>Arrived today</span></div>
-    <div class="ops" id="opsResus"><i aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 18V8M3 14h18v4M7 11h4a3 3 0 0 1 3 3"/><circle cx="7" cy="10" r="1.6"/></svg></i><b id="statResus">—</b><span>Resus bays free</span></div>
-    <div class="ops" id="opsVents"><i aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 12h3l2-5 3 10 2-5h6"/></svg></i><b id="statVents">—</b><span>Ventilators free</span></div>
   </section>
 
   <div class="board">
@@ -222,7 +220,7 @@
       </section>
     </main>
 
-    <section class="ops-map" aria-labelledby="hOpsMap">
+    <section class="ops-map" id="opsMapPanel" aria-labelledby="hOpsMap" hidden>
       <div class="ops-map-head">
         <i class="live-dot" aria-hidden="true"></i><h2 id="hOpsMap">Live map</h2>
         <span class="sub" id="opsMapNote">Shows each ambulance once you accept its case</span>
@@ -235,13 +233,28 @@
       </div>
     </section>
 
-    <aside class="board-side">
-      <section class="side-panel glass" aria-labelledby="hCap">
+    <aside class="board-side" aria-label="Hospital panel">
+      <div class="side-tabs" role="tablist" aria-label="Hospital panel">
+        <button type="button" role="tab" id="tabCap" data-side="cap" aria-selected="true" aria-controls="paneCap">Capacity</button>
+        <button type="button" role="tab" id="tabNear" data-side="near" aria-selected="false" aria-controls="paneNear">Nearby</button>
+        <button type="button" role="tab" id="tabToday" data-side="today" aria-selected="false" aria-controls="paneToday">Today</button>
+      </div>
+
+      <section class="side-panel glass cap-panel" id="paneCap" role="tabpanel" aria-labelledby="hCap" data-side-pane="cap">
         <div class="head"><h2 id="hCap">Our capacity</h2><span id="capUpdated">not reported yet</span></div>
-        <div class="steppers">
-          <div class="stepper" data-cap="resus_bays_available"><span class="k">Resus bays</span><div class="row"><button type="button" data-delta="-1" aria-label="One fewer resus bay">−</button><b>0</b><button type="button" data-delta="1" aria-label="One more resus bay">+</button></div></div>
-          <div class="stepper" data-cap="ventilators_available"><span class="k">Ventilators</span><div class="row"><button type="button" data-delta="-1" aria-label="One fewer ventilator">−</button><b>0</b><button type="button" data-delta="1" aria-label="One more ventilator">+</button></div></div>
+        <div class="steppers cap-steppers">
+          <div class="stepper" data-cap="resus_bays_available">
+            <span class="cap-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 18V8M3 14h18v4M7 11h4a3 3 0 0 1 3 3"/><circle cx="7" cy="10" r="1.6"/></svg></span>
+            <span class="k">Resus beds free</span>
+            <div class="row"><button type="button" data-delta="-1" aria-label="One fewer resus bed">−</button><b>0</b><button type="button" data-delta="1" aria-label="One more resus bed">+</button></div>
+          </div>
+          <div class="stepper" data-cap="ventilators_available">
+            <span class="cap-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 12h3l2-5 3 10 2-5h6"/></svg></span>
+            <span class="k">Ventilators free</span>
+            <div class="row"><button type="button" data-delta="-1" aria-label="One fewer ventilator">−</button><b>0</b><button type="button" data-delta="1" aria-label="One more ventilator">+</button></div>
+          </div>
         </div>
+        <h3 class="cap-sub">Services available now</h3>
         <div class="toggles">
           <button type="button" class="toggle" data-flag="ct_available" aria-pressed="true"><i aria-hidden="true"></i>CT</button>
           <button type="button" class="toggle" data-flag="ot_available" aria-pressed="true"><i aria-hidden="true"></i>Theatre</button>
@@ -251,13 +264,13 @@
         <p class="fine">Crews and other desks see this. Keep it current — a stale strip is marked stale after an hour.</p>
       </section>
 
-      <section class="side-panel glass" aria-labelledby="hNear">
+      <section class="side-panel glass" id="paneNear" role="tabpanel" aria-labelledby="hNear" data-side-pane="near" hidden>
         <div class="head"><h2 id="hNear">Nearby hospitals</h2><span>within 5 km</span></div>
         <div id="nearList"><div class="map-readout">Loading…</div></div>
         <p class="fine">From the national hospital directory. Locations marked ≈ are pincode estimates.</p>
       </section>
 
-      <section class="side-panel glass" aria-labelledby="hToday">
+      <section class="side-panel glass" id="paneToday" role="tabpanel" aria-labelledby="hToday" data-side-pane="today" hidden>
         <div class="head"><h2 id="hToday">Our numbers</h2><span id="storeNote"></span></div>
         <div class="today">
           <div><b id="tAccepted">—</b><span>accepted</span></div>

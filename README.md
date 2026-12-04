@@ -40,7 +40,8 @@ GoldenHour is decision support, not a certified clinical product: priority is co
 - **Works on a bad signal.** An offline outbox keeps a case until the network is back; a repeat send is recognised and never creates a second case.
 - **Navigation after acceptance.** Live map with the road route, the next turn, all directions, distance by road, ETA and arrival time; *Navigate* hands the trip to Google Maps for voice guidance; *Call* rings the ER.
 - **Live position for the ER.** GPS goes over a WebSocket, with an HTTP fallback when the socket is down; rough fixes are sent and marked approximate rather than dropped.
-- **Crew on shift** and **this phone** (model, Android version, app version, battery, network) in Settings.
+- **Crew on shift** and **this phone** (model, Android version, app version, battery, network, **screen lock**) in Settings. A phone with no screen lock is flagged to the crew and the administrator — a check that adds no step before an alert (in-app fingerprint login was considered and rejected: it slows the alert, fails with gloves, and cannot tell crew members apart on a shared phone).
+- **Road routes from Amazon Location Service** in GoldenHour's own AWS Region (commercial licence, no key in the app), with OSRM as the fallback.
 
 ### ER desk — every hospital signs in to its own board (`/hospital/`)
 - **GoldenHour sign-in** (*Every Second Matters.*): show-password, honest "forgot password" help, activation for new hospitals. After sign-in the header shows **the hospital's own logo and name** — identity comes from the server, never from the page.
@@ -135,7 +136,8 @@ Run it with the AWS CLI signed in to the project (`aws login` / SSO). Resource I
 |---|---|---|
 | `CREW_AUTH` | `required` in production | a case needs a signed-in ambulance |
 | `AMBULANCE_TOKEN_TTL` | `30d` | how long a phone stays signed in |
-| `ROUTING_URL` | public OSRM | road routes for the crew; run your own OSRM for real traffic |
+| `ROUTING_PROVIDER` | `amazon` on AWS, `osrm` elsewhere | road routes: Amazon Location Service (server's AWS role) or OSRM; Amazon falls back to OSRM |
+| `ROUTING_URL` | public OSRM | the OSRM server (development / fallback) |
 | `DESK_MAX_ACCURACY_M` / `DESK_MAX_DRIFT_KM` | 1000 / 50 | when a desk's own location is not trusted |
 | `TRACK_MAX_ACCURACY_M` | 2000 | rougher crew fixes are refused |
 | `ACCEPT_WINDOW_SECONDS` | 180 | how long a case waits for an ER |

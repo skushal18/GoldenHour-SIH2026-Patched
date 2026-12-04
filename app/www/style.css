@@ -1683,3 +1683,6 @@ button:disabled:active{ transform: none; }
 .nav-hosp::before, .nav-hosp::after { content: ''; position: absolute; background: #D7261E; left: 50%; top: 50%; transform: translate(-50%, -50%); }
 .nav-hosp::before { width: 12px; height: 4px; } .nav-hosp::after { width: 4px; height: 12px; }
 @media (prefers-reduced-motion: reduce) { .gh-anim .gh-rays, .gh-anim .gh-hand-m, .gh-anim .gh-siren, .signin-logo, .nav-card { animation: none !important; } }
+
+/* No screen lock on this phone (Settings → This phone). */
+.lock-warning { margin: 10px 0 0; padding: 10px 12px; border-radius: 12px; background: #FDF5E6; color: #7A4C05; font-size: 13.5px; line-height: 1.4; border: 1px solid #F1D29B; }
