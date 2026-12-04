@@ -87,6 +87,70 @@ router.post('/accounts/:id/reset-password', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
+/* How long this hospital's desk may be left before it asks for the password
+   again: null = server default, 0 = a dedicated ER screen. */
+router.put('/accounts/:id/relogin', async (req, res, next) => {
+  try {
+    const result = await auth.setReloginMinutes(req.params.id, (req.body || {}).minutes);
+    if (result.ok) audit.record('ADMIN', 'RELOGIN_TIME_SET', { username: result.account.username, minutes: result.account.relogin_minutes, by: req.account.username }, { kind: 'admin' });
+    send(res, result);
+  } catch (err) { next(err); }
+});
+
+/* Pilot metrics: one de-identified row per case, and a summary.
+   ?from=YYYY-MM-DD&to=YYYY-MM-DD (UTC, inclusive; default the last 30 days)
+   &hospital_id=… ; /metrics.csv downloads the rows as a spreadsheet. */
+router.get('/metrics', async (req, res, next) => {
+  try { res.json(Object.assign({ success: true }, await require('../services/metricsService').build(req.query || {}))); }
+  catch (err) { next(err); }
+});
+router.get('/metrics.csv', async (req, res, next) => {
+  try {
+    const metrics = require('../services/metricsService');
+    const result = await metrics.build(req.query || {});
+    audit.record('ADMIN', 'METRICS_EXPORTED', { from: result.from, to: result.to, hospital_id: result.hospital_id, cases: result.cases.length, by: req.account.username }, { kind: 'admin' });
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="goldenhour-pilot-metrics-' + result.from.slice(0, 10) + '-to-' + new Date(new Date(result.to).getTime() - 1).toISOString().slice(0, 10) + '.csv"');
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(metrics.toCsv(result));
+  } catch (err) { next(err); }
+});
+
+/* A hospital's logo on its ER desk: PNG, JPEG or WebP as a data URL, ≤200 KB. */
+router.put('/hospitals/:id/logo', async (req, res, next) => {
+  try {
+    const branding = require('../services/brandingService');
+    const r = await branding.set(req.params.id, (req.body || {}).data_url, req.account.username);
+    if (r.ok) audit.record('ADMIN', 'HOSPITAL_LOGO_SET', { hospital_id: Number(req.params.id), bytes: r.bytes, by: req.account.username }, { kind: 'admin' });
+    send(res, r);
+  } catch (err) { next(err); }
+});
+router.delete('/hospitals/:id/logo', async (req, res, next) => {
+  try {
+    const r = await require('../services/brandingService').remove(req.params.id);
+    audit.record('ADMIN', 'HOSPITAL_LOGO_REMOVED', { hospital_id: Number(req.params.id), by: req.account.username }, { kind: 'admin' });
+    send(res, r);
+  } catch (err) { next(err); }
+});
+
+/* Require (or stop requiring) the authenticator app for a hospital login. */
+router.put('/accounts/:id/mfa-required', async (req, res, next) => {
+  try {
+    const result = await auth.setMfaRequired(req.params.id, !!(req.body || {}).required);
+    if (result.ok) audit.record('ADMIN', result.account.mfa_required ? 'MFA_REQUIRED_SET' : 'MFA_REQUIRED_CLEARED', { username: result.account.username, by: req.account.username }, { kind: 'admin' });
+    send(res, result);
+  } catch (err) { next(err); }
+});
+
+/* Another administrator lost their phone: clear their second factor. */
+router.post('/accounts/:id/reset-mfa', async (req, res, next) => {
+  try {
+    const result = await auth.resetMfa(req.params.id, req.account);
+    if (result.ok) audit.record('ADMIN', 'MFA_RESET', { username: result.account.username, by: req.account.username }, { kind: 'admin' });
+    send(res, result);
+  } catch (err) { next(err); }
+});
+
 for (const [path, status, event] of [['disable', 'DISABLED', 'ACCOUNT_DISABLED'], ['enable', 'ACTIVE', 'ACCOUNT_ENABLED']]) {
   router.post('/accounts/:id/' + path, async (req, res, next) => {
     try {

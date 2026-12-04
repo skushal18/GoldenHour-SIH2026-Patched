@@ -5,14 +5,19 @@
 const assert = require('assert'), fs = require('fs'), path = require('path');
 const { JSDOM, VirtualConsole } = require('jsdom');
 const root = path.join(__dirname, '../../backend/public/hospital');
+const adminRoot = path.join(__dirname, '../../backend/public/admin');
 const delay = (ms) => new Promise(r => setTimeout(r, ms || 15));
-const SCRIPTS = ['config.js', 'common.js', 'board.js', 'admin.js', 'main.js'];
+const SCRIPTS = ['config.js', 'common.js', 'board.js', 'main.js'];
+/* The admin console is its own site (/admin/): its page and scripts, plus the
+   shared files from /hospital/. */
+const ADMIN_SCRIPTS = [[root, 'config.js'], [root, 'common.js'], [adminRoot, 'admin.js'], [adminRoot, 'admin-main.js']];
 let passed = 0;
 function ok(name) { passed++; console.log('  ok   ' + name); }
 
 function boot(opts) {
-  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8').replace(/<script[^>]*><\/script>/g, '');
-  const dom = new JSDOM(html, { url: 'https://desk.test/hospital/?hospital=99', runScripts: 'outside-only', virtualConsole: new VirtualConsole() });
+  const admin = !!opts.admin;
+  const html = fs.readFileSync(path.join(admin ? adminRoot : root, 'index.html'), 'utf8').replace(/<script[^>]*><\/script>/g, '');
+  const dom = new JSDOM(html, { url: admin ? 'https://desk.test/admin/' : 'https://desk.test/hospital/?hospital=99', runScripts: 'outside-only', virtualConsole: new VirtualConsole() });
   const w = dom.window;
   const calls = [];
   const intervals = [];
@@ -20,7 +25,7 @@ function boot(opts) {
   w.print = () => {};
   w.setInterval = fn => { intervals.push(fn); return intervals.length; };
   w.clearInterval = () => {};
-  if (opts.session) w.localStorage.setItem('goldenhour.session', JSON.stringify(Object.assign({ seen: Date.now() }, opts.session)));
+  if (opts.session) w.localStorage.setItem(admin ? 'goldenhour.admin.session' : 'goldenhour.session', JSON.stringify(Object.assign({ seen: Date.now() }, opts.session)));
   w.io = () => {
     const h = {};
     const sock = { connected: true, on: (ev, fn) => { h[ev] = fn; }, emit() {}, disconnect() { sock.connected = false; }, _h: h };
@@ -35,7 +40,8 @@ function boot(opts) {
     return { ok: status < 400, status, json: async () => r.body || {} };
   };
   if (opts.before) opts.before(w);
-  SCRIPTS.forEach(f => w.eval(fs.readFileSync(path.join(root, f), 'utf8')));
+  if (admin) ADMIN_SCRIPTS.forEach(([dir, f]) => w.eval(fs.readFileSync(path.join(dir, f), 'utf8')));
+  else SCRIPTS.forEach(f => w.eval(fs.readFileSync(path.join(root, f), 'utf8')));
   return { dom, w, calls, intervals, $: s => w.document.querySelector(s) };
 }
 
@@ -53,7 +59,7 @@ const card = () => ({ case_code: 'GH-TEST', status: 'ACCEPTED', priority: 'RED',
     await delay();
     assert.strictEqual(t.$('#viewLogin').hidden, false);
     assert.strictEqual(t.$('#viewBoard').hidden, true);
-    assert.strictEqual(t.$('#viewAdmin').hidden, true);
+    assert.strictEqual(t.$('#viewAdmin'), null, 'the ER desk site has no admin console in it');
     assert.strictEqual(t.calls.length, 0, 'nothing is fetched before sign-in');
     ok('without a session only the sign-in form shows, and nothing is fetched');
     t.dom.window.close();
@@ -143,17 +149,49 @@ const card = () => ({ case_code: 'GH-TEST', status: 'ACCEPTED', priority: 'RED',
     t.dom.window.close();
   }
 
-  /* ── 5. Admin login → console; first-login → password screen ───────── */
+  /* ── 5. Two sites: the console only on /admin/; first-login → password ── */
+  const ADMIN_ME = { account: { account_id: 1, username: 'admin', role: 'SUPER_ADMIN', must_change_password: false }, hospital: null };
   {
-    const t = boot({ session: { token: 'A', username: 'admin' }, route: (u) => {
-      if (u === '/auth/me') return { body: { account: { account_id: 1, username: 'admin', role: 'SUPER_ADMIN', must_change_password: false }, hospital: null } };
+    const t = boot({ session: { token: 'A', username: 'admin' }, route: (u) => (u === '/auth/me' ? { body: ADMIN_ME } : { body: {} }) });
+    await delay(30);
+    assert.strictEqual(t.$('#viewLogin').hidden, false);
+    assert.strictEqual(t.$('#viewBoard').hidden, true);
+    assert.ok(/\/admin\//.test(t.$('#loginError').textContent), 'points administrators to /admin/');
+    assert.strictEqual(t.w.localStorage.getItem('goldenhour.session'), null);
+    ok('an administrator session on the ER desk site is refused and sent to /admin/');
+    t.dom.window.close();
+  }
+  {
+    const t = boot({ admin: true, session: { token: 'A', username: 'admin' }, route: (u) => {
+      if (u === '/auth/me') return { body: ADMIN_ME };
       if (u.startsWith('/admin/accounts')) return { body: { accounts: [] } };
       return { body: {} };
     } });
     await delay(30);
     assert.strictEqual(t.$('#viewAdmin').hidden, false);
-    assert.strictEqual(t.$('#viewBoard').hidden, true);
-    ok('an administrator login opens the console, not a board');
+    assert.strictEqual(t.$('#viewBoard'), null, 'the admin site has no ER board in it');
+    ok('on the admin site an administrator login opens the console');
+    t.dom.window.close();
+  }
+  {
+    const t = boot({ admin: true, session: { token: 'H', username: 'er.test' }, route: (u) => (u === '/auth/me' ? { body: STAFF } : { body: {} }) });
+    await delay(30);
+    assert.strictEqual(t.$('#viewAdmin').hidden, true);
+    assert.strictEqual(t.$('#viewLogin').hidden, false);
+    assert.strictEqual(t.w.localStorage.getItem('goldenhour.admin.session'), null);
+    ok('a hospital session on the admin site is refused');
+    t.dom.window.close();
+  }
+  {
+    const t = boot({ admin: true, route: (u, init) => (u === '/auth/login'
+      ? { body: { success: true, mfa_required: true, mfa_token: 'T' }, _b: init.body } : { body: {} }) });
+    await delay();
+    t.$('#loginUser').value = 'admin'; t.$('#loginPass').value = 'pw-long-enough';
+    t.$('#loginForm').dispatchEvent(new t.w.Event('submit', { cancelable: true }));
+    await delay(30);
+    assert.strictEqual(JSON.parse(t.calls[0].body).site, 'admin', 'the admin site asks for an admin sign-in');
+    assert.strictEqual(t.$('#viewMfa').hidden, false);
+    ok('admin sign-in asks for the authenticator code after the password');
     t.dom.window.close();
   }
   {
@@ -172,9 +210,10 @@ const card = () => ({ case_code: 'GH-TEST', status: 'ACCEPTED', priority: 'RED',
   /* ── 6. Live map: desk location, tiles, the live statement ─────────── */
   {
     const tiles = [];
-    const chain = o => Object.assign(o, { addTo() { return o; }, bindTooltip() { return o; }, setLatLng() { return o; }, setIcon() { return o; }, setLatLngs() { return o; }, setRadius() { return o; } });
+    const chain = o => Object.assign(o, { addTo() { return o; }, bindTooltip() { return o; }, setLatLng() { return o; }, setIcon() { return o; }, setLatLngs() { return o; }, setRadius() { return o; },
+      on() { return o; }, openTooltip() { return o; }, getLatLng: () => ({ lat: 12.93, lng: 77.62 }) });
     const fakeL = {
-      map: () => chain({ on() {}, setView() {}, invalidateSize() {}, fitBounds() {}, removeLayer() {}, remove() {},
+      map: () => chain({ on() {}, setView() {}, invalidateSize() {}, fitBounds() {}, removeLayer() {}, remove() {}, getZoom: () => 14,
         getBounds: () => ({ pad: () => ({ contains: () => true }) }) }),
       tileLayer: (url, o) => { tiles.push({ url, o }); return chain({}); },
       polyline: () => chain({}), marker: () => chain({}), circle: () => chain({}), divIcon: o => o,
@@ -245,6 +284,39 @@ const card = () => ({ case_code: 'GH-TEST', status: 'ACCEPTED', priority: 'RED',
   }
 
 
+  /* ── 6b. One live map: incoming cards have none; an ambulance appears on
+         the live map once its case is accepted ─────────────────────────── */
+  {
+    const chain = o => Object.assign(o, { addTo() { return o; }, bindTooltip() { return o; }, setLatLng() { return o; }, setIcon() { return o; }, setLatLngs() { return o; },
+      setRadius() { return o; }, on() { return o; }, openTooltip() { return o; }, getLatLng: () => ({ lat: 12.93, lng: 77.62 }) });
+    const markers = [];
+    const fakeL = { map: () => chain({ on() {}, setView() {}, invalidateSize() {}, fitBounds() {}, removeLayer() {}, remove() {}, getZoom: () => 14,
+        getBounds: () => ({ pad: () => ({ contains: () => true }) }) }),
+      tileLayer: () => chain({}), polyline: () => chain({}), marker: (ll) => { markers.push(ll); return chain({}); }, circle: () => chain({}), divIcon: o => o,
+      latLngBounds: () => ({ pad: () => ({}) }), layerGroup: () => chain({ clearLayers() {} }) };
+    const incoming = Object.assign(card(), { case_code: 'GH-IN', status: 'PENDING', accepted_hospital_id: null, accepted_at: null,
+      expires_at: new Date(Date.now() + 120000).toISOString(), origin: { lat: 12.9166, lng: 77.605, source: 'gps', accuracy_m: 15 } });
+    let active = [];
+    const t = boot({ session: { token: 'M1', username: 'er.test' }, before: w => { w.L = fakeL; },
+      route: (u) => (u === '/auth/me' ? { body: STAFF } : u.startsWith('/desk/queue') ? { body: { pending: active.length ? [] : [incoming], active } } : { body: {} }) });
+    await delay(40);
+    assert.ok(t.$('#pendingList .case[data-case="GH-IN"]'), 'the incoming card shows');
+    assert.strictEqual(t.$('#pendingList .mapbox'), null, 'an incoming card has no map of its own');
+    assert.strictEqual(t.$('#opsMapEmpty').hidden, false, 'the live map waits for an accepted case');
+    const before = markers.length;
+    active = [Object.assign({}, incoming, { status: 'ACCEPTED', accepted_hospital_id: 12179, accepted_at: new Date().toISOString(),
+      last_position: { lat: 12.92, lng: 77.61, at: new Date().toISOString(), accuracy_m: 10 }, track: [] })];
+    t.w.__sock._h['broadcast:claimed'] && t.w.__sock._h['broadcast:claimed']({ case_code: 'GH-IN', accepted_hospital_id: 12179 });
+    for (const fn of t.intervals) { try { fn(); } catch (_) {} }
+    await delay(40);
+    assert.ok(t.$('#activeList .case[data-case="GH-IN"]'), 'accepted: the card moves to En route');
+    assert.strictEqual(t.$('#activeList .mapbox'), null, 'and does not repeat a second map');
+    assert.strictEqual(t.$('#opsMapEmpty').hidden, true, 'the live map now shows it');
+    assert.ok(markers.length > before, 'its ambulance is placed on the live map');
+    ok('incoming alerts have no map; the live map shows an ambulance once its case is accepted');
+    t.dom.window.close();
+  }
+
   /* ── 7. Leaving the site ends the session ──────────────────────────── */
   {
     let called = 0;
@@ -257,6 +329,21 @@ const card = () => ({ case_code: 'GH-TEST', status: 'ACCEPTED', priority: 'RED',
     ok('coming back after more than 5 minutes away asks for the password again, and says why');
     t.dom.window.close();
   }
+  {
+    const t = boot({ session: { token: 'WALL', username: 'er.test', seen: Date.now() - 3 * 3600000, relogin: 0 }, route: (u) => (u === '/auth/me' ? { body: STAFF } : { body: {} }) });
+    await delay(30);
+    assert.strictEqual(t.$('#viewBoard').hidden, false, 'a dedicated ER screen (re-login 0) stays signed in');
+    ok('a login set as a dedicated ER screen stays signed in after hours away');
+    t.dom.window.close();
+  }
+  {
+    const t = boot({ session: { token: 'L', username: 'er.test', seen: Date.now() - 20 * 60000, relogin: 30 }, route: (u) => (u === '/auth/me' ? { body: STAFF } : { body: {} }) });
+    await delay(30);
+    assert.strictEqual(t.$('#viewBoard').hidden, false, '20 minutes away is inside a 30-minute timeout');
+    ok('the re-login time set for this hospital replaces the 5-minute default');
+    t.dom.window.close();
+  }
+
   {
     const t = boot({ session: { token: 'NEW', username: 'er.test', seen: Date.now() - 60000 }, route: (u) => {
       if (u === '/auth/me') return { body: STAFF };

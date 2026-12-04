@@ -28,6 +28,13 @@ const TABLES = {
     activation_code_hash CHAR(64) NULL,
     activation_expires_at DATETIME NULL,
     activated_at DATETIME NULL,
+    mfa_secret VARCHAR(255) NULL,
+    mfa_pending_secret VARCHAR(255) NULL,
+    mfa_enabled_at DATETIME NULL,
+    mfa_recovery TEXT NULL,
+    mfa_last_step BIGINT NULL,
+    relogin_minutes INT NULL,
+    mfa_required TINYINT(1) NOT NULL DEFAULT 0,
     created_by VARCHAR(64) NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -118,6 +125,27 @@ const TABLES = {
     UNIQUE KEY uniq_ambulance_registration (registration),
     UNIQUE KEY uniq_ambulance_code (code_hash)
   )`,
+  /* v9: each hospital's logo, set by an administrator (brandingService). */
+  hospital_branding: `CREATE TABLE IF NOT EXISTS hospital_branding (
+    hospital_id INT PRIMARY KEY,
+    logo_type VARCHAR(20) NOT NULL,
+    logo MEDIUMBLOB NOT NULL,
+    updated_by VARCHAR(64) NULL,
+    updated_at DATETIME NOT NULL
+  )`,
+  /* v9: one row per sign-in, so a login can see and end its sessions. */
+  sessions: `CREATE TABLE IF NOT EXISTS sessions (
+    session_id CHAR(32) PRIMARY KEY,
+    account_id INT NOT NULL,
+    token_version INT NOT NULL DEFAULT 0,
+    created_at DATETIME NOT NULL,
+    last_seen_at DATETIME NOT NULL,
+    device VARCHAR(80) NULL,
+    ip VARCHAR(64) NULL,
+    mfa TINYINT(1) NOT NULL DEFAULT 0,
+    revoked_at DATETIME NULL,
+    INDEX idx_session_account (account_id, created_at)
+  )`,
   case_events: `CREATE TABLE IF NOT EXISTS case_events (
     event_id BIGINT AUTO_INCREMENT PRIMARY KEY,
     case_code VARCHAR(20) NOT NULL,
@@ -136,6 +164,16 @@ const ADDED_COLUMNS = [
   ['accounts', 'activation_code_hash', 'CHAR(64) NULL'],
   ['accounts', 'activation_expires_at', 'DATETIME NULL'],
   ['accounts', 'activated_at', 'DATETIME NULL'],
+  /* v8.1: the administrator's second factor. */
+  ['accounts', 'mfa_secret', 'VARCHAR(255) NULL'],
+  ['accounts', 'mfa_pending_secret', 'VARCHAR(255) NULL'],
+  ['accounts', 'mfa_enabled_at', 'DATETIME NULL'],
+  ['accounts', 'mfa_recovery', 'TEXT NULL'],
+  ['accounts', 'mfa_last_step', 'BIGINT NULL'],
+  /* v8.1: how long a desk may be left before it asks for the password again. */
+  ['accounts', 'relogin_minutes', 'INT NULL'],
+  /* v9: an administrator can require a second factor for a hospital login. */
+  ['accounts', 'mfa_required', 'TINYINT(1) NOT NULL DEFAULT 0'],
 ];
 
 /* Columns whose definition changed after they first shipped, widened in place

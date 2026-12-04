@@ -62,38 +62,125 @@
     GH.api('/admin/accounts?q=' + encodeURIComponent(q) + '&state=' + encodeURIComponent(st) + '&status=' + encodeURIComponent(status)).then(function (b) {
       var rows = (b.accounts || []).map(function (a) {
         var s = statusOf(a), h = a.hospital;
-        var who = a.role === 'SUPER_ADMIN' ? '<div style="font-weight:500">GoldenHour administrator</div><div class="sub">Console access only</div>'
-          : '<div style="font-weight:500">' + esc(h ? h.name : 'Hospital #' + a.hospital_id) + '</div><div class="sub">' + esc(h ? [h.district, h.state, h.ownership].filter(Boolean).join(' · ') : '') + '</div>';
+        var mark = a.role === 'HOSPITAL_STAFF' && h ? (h.logo_url ? '<img class="acc-logo" alt="" src="' + esc(h.logo_url) + '">' : '<span class="acc-logo is-mono">' + esc(GH.initials(h.name || '')) + '</span>') : '';
+        var who = a.role === 'SUPER_ADMIN' ? '<div style="font-weight:500">GoldenHour administrator</div><div class="sub">Console access only · authenticator ' + (a.mfa_enabled ? 'on' : 'off') + '</div>'
+          : '<div class="acc-name">' + mark + '<span style="font-weight:500">' + esc(h ? h.name : 'Hospital #' + a.hospital_id) + '</span></div><div class="sub">' + esc(h ? [h.district, h.state, h.ownership].filter(Boolean).join(' · ') : '') + '</div>' +
+            (a.relogin_minutes == null ? '' : '<div class="sub relogin-note">' + (a.relogin_minutes === 0 ? 'Dedicated screen · stays signed in' : 'Asks for the password after ' + reloginLabel(a.relogin_minutes) + ' away') + '</div>');
         var self = me && a.account_id === me.account_id;
         var pending = a.state === 'PENDING' || a.state === 'EXPIRED';
         var btn = function (what, label, cls) { return '<button type="button" class="c-btn-link' + (cls ? ' ' + cls : '') + '" data-acc="' + a.account_id + '" data-do="' + what + '">' + label + '</button>'; };
         var acts = self ? '<span class="sub">you</span>'
           : pending ? btn('code', a.state === 'EXPIRED' ? 'Issue a new code' : 'Re-issue code')
-          : (a.role === 'HOSPITAL_STAFF' ? btn('code', 'New activation code') : '') + btn('reset', 'Reset password') +
+          : (a.role === 'HOSPITAL_STAFF' ? btn('code', 'New activation code') + btn('relogin', 'Sign-in timeout') + btn('logo', 'Logo') : '') + btn('reset', 'Reset password') +
+            (a.role === 'HOSPITAL_STAFF' ? btn('mfareq', a.mfa_required ? 'Stop requiring authenticator' : 'Require authenticator') : '') +
+            (a.mfa_enabled ? btn('mfa', 'Reset authenticator') : '') +
             (a.status === 'DISABLED' ? btn('enable', 'Enable') : btn('disable', 'Disable', 'danger'));
         var user = a.username ? esc(a.username) : '<span class="sub">chosen at activation</span>';
         var when = pending ? (a.activation_expires_at ? 'Code expires ' + esc(GH.dateTime(a.activation_expires_at)) : '—') : esc(GH.dateTime(a.last_login_at));
-        return '<tr data-name="' + esc(a.username || (h ? h.name : '')) + '"><td>' + who + '</td><td class="mono">' + user + '</td><td><span class="status ' + s[1] + '">' + s[0] + '</span></td><td>' + when + '</td><td class="actions">' + acts + '</td></tr>';
+        return '<tr data-name="' + esc(a.username || (h ? h.name : '')) + '" data-hospital="' + esc(a.hospital_id == null ? '' : a.hospital_id) + '" data-logo="' + esc(h && h.logo_url || '') + '" data-relogin="' + (a.relogin_minutes == null ? '' : a.relogin_minutes) + '"><td>' + who + '</td><td class="mono">' + user + '</td><td><span class="status ' + s[1] + '">' + s[0] + '</span></td><td>' + when + '</td><td class="actions">' + acts + '</td></tr>';
       }).join('');
       $('#accRows').innerHTML = rows || '<tr><td colspan="5" class="table-empty">No logins match. Create them with “Create logins for all hospitals”, or one at a time with the form on the right.</td></tr>';
     }).catch(function (e) { $('#accRows').innerHTML = '<tr><td colspan="5" class="table-empty">' + esc(e.message) + '</td></tr>'; });
   }
 
+  /* ── a hospital's logo on its ER desk ───────────────────────────────────── */
+  function logoSheet(hospitalId, name, current) {
+    GH.openSheet('Logo · ' + name,
+      '<p>Shown on this hospital’s ER desk after it signs in, next to its name. GoldenHour stays the brand on every sign-in screen.</p>' +
+      '<div class="logo-edit"><div class="logo-preview" id="logoPreview">' + (current ? '<img alt="" src="' + esc(current) + '">' : '<span>' + esc(GH.initials(name)) + '</span>') + '</div>' +
+      '<div><label class="c-btn c-btn-quiet logo-pick">Choose image…<input type="file" id="logoFile" accept="image/png,image/jpeg,image/webp" hidden></label>' +
+      '<p class="sub">PNG, JPEG or WebP. Square works best; it is shrunk to 256 px.</p></div></div>' +
+      '<div class="sec-row"><button type="button" class="c-btn c-btn-primary" id="logoSave" data-hospital="' + esc(hospitalId) + '" disabled>Save logo</button>' +
+      (current ? '<button type="button" class="c-btn-link danger" id="logoRemove" data-hospital="' + esc(hospitalId) + '">Remove logo</button>' : '') + '</div>');
+  }
+  var pendingLogo = null;
+  function shrinkImage(file) {
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(file), img = new Image();
+      img.onload = function () {
+        var max = 256, sc = Math.min(1, max / Math.max(img.width, img.height));
+        var c = document.createElement('canvas'); c.width = Math.max(1, Math.round(img.width * sc)); c.height = Math.max(1, Math.round(img.height * sc));
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        var out = c.toDataURL('image/png');
+        if (out.length > 260000) out = c.toDataURL('image/webp', 0.85);
+        resolve(out);
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error('That file is not an image GoldenHour can read.')); };
+      img.src = url;
+    });
+  }
+  function logoChosen(input) {
+    var f = input.files && input.files[0]; if (!f) return;
+    shrinkImage(f).then(function (dataUrl) {
+      pendingLogo = dataUrl;
+      $('#logoPreview').innerHTML = '<img alt="" src="' + dataUrl + '">';
+      $('#logoSave').disabled = false;
+    }).catch(function (e) { GH.toast(e.message); });
+  }
+  function logoSave(btn) {
+    if (!pendingLogo) return;
+    btn.disabled = true;
+    GH.api('/admin/hospitals/' + btn.dataset.hospital + '/logo', { method: 'PUT', body: { data_url: pendingLogo } })
+      .then(function () { pendingLogo = null; GH.closeSheet(); GH.toast('Logo saved. The ER desk shows it at its next sign-in or page load.'); loadAccounts(); })
+      .catch(function (e) { GH.toast(e.message); btn.disabled = false; });
+  }
+  function logoRemove(btn) {
+    if (!window.confirm('Remove this hospital’s logo? Its ER desk shows its initials instead.')) return;
+    GH.api('/admin/hospitals/' + btn.dataset.hospital + '/logo', { method: 'DELETE' })
+      .then(function () { GH.closeSheet(); GH.toast('Logo removed'); loadAccounts(); })
+      .catch(function (e) { GH.toast(e.message); });
+  }
+
+  function reloginLabel(m) { return m >= 60 ? (m / 60) + ' hour' + (m === 60 ? '' : 's') : m + ' minutes'; }
+  /* How long this hospital's desk may be left before it asks for the password. */
+  function reloginSheet(id, name, current) {
+    var opts = [['default', 'Server default (5 minutes unless changed on the server)'], ['5', '5 minutes — a shared computer'], ['15', '15 minutes'],
+      ['30', '30 minutes'], ['60', '1 hour'], ['240', '4 hours'], ['720', '12 hours'], ['0', 'Never — a dedicated ER screen in a staffed area']];
+    var cur = current == null ? 'default' : String(current);
+    GH.openSheet('Sign-in timeout · ' + name,
+      '<p>How long the ER desk page can be closed, or the computer left, before GoldenHour asks for the password again. While the page stays open on screen it stays signed in.</p>' +
+      '<div class="relogin-opts">' + opts.map(function (o) {
+        return '<label><input type="radio" name="relogin" value="' + o[0] + '"' + (o[0] === cur ? ' checked' : '') + '> ' + esc(o[1]) + '</label>';
+      }).join('') + '</div>' +
+      '<p class="sub">Choose “Never” only for a screen that is always in a staffed area. Anyone at that screen can accept cases for the hospital.</p>' +
+      '<button type="button" class="c-btn c-btn-primary" id="reloginSave" data-acc="' + id + '">Save</button>');
+  }
+  function saveRelogin(btn) {
+    var picked = document.querySelector('input[name="relogin"]:checked');
+    if (!picked) return;
+    btn.disabled = true;
+    GH.api('/admin/accounts/' + btn.dataset.acc + '/relogin', { method: 'PUT', body: { minutes: picked.value === 'default' ? null : Number(picked.value) } })
+      .then(function () { GH.closeSheet(); GH.toast('Sign-in timeout saved. It applies at this hospital\'s next sign-in or page load.'); loadAccounts(); })
+      .catch(function (e) { GH.toast(e.message); btn.disabled = false; });
+  }
+
   function accountAction(id, what, btn) {
     var name = btn.closest('tr').dataset.name;
+    if (what === 'mfareq') {
+      var on = /^Require/.test(btn.textContent);
+      if (!window.confirm(on ? 'Require the authenticator app for ' + name + '? They set it up at their next sign-in, before the ER desk opens.' : 'Stop requiring the authenticator app for ' + name + '? It stays on if they set it up; they may turn it off.')) return;
+      btn.disabled = true;
+      return GH.api('/admin/accounts/' + id + '/mfa-required', { method: 'PUT', body: { required: on } })
+        .then(function () { GH.toast(on ? 'Authenticator required for ' + name : 'No longer required for ' + name); loadAccounts(); })
+        .catch(function (e) { GH.toast(e.message); btn.disabled = false; });
+    }
+    if (what === 'logo') { var tr = btn.closest('tr'); return logoSheet(tr.dataset.hospital, name, tr.dataset.logo); }
+    if (what === 'relogin') return reloginSheet(id, name, btn.closest('tr').dataset.relogin === '' ? null : Number(btn.closest('tr').dataset.relogin));
     var ask = { reset: 'Reset the password for ' + name + '? Their current sessions end and they get a new temporary password.',
       code: 'Issue a new activation code for ' + name + '? Any earlier code stops working; if the login is in use, its password stops working and the hospital chooses a new username and password with the code.',
-      disable: 'Disable ' + name + '? Their ER desk is signed out at once.', enable: 'Enable ' + name + ' again?' }[what];
+      disable: 'Disable ' + name + '? Their ER desk is signed out at once.', enable: 'Enable ' + name + ' again?',
+      mfa: 'Reset the authenticator app for ' + name + '? Do this only if they lost their phone and their recovery codes. They are signed out and set it up again at their next sign-in.' }[what];
     if (!window.confirm(ask)) return;
     btn.disabled = true;
-    var path = { reset: 'reset-password', code: 'activation', disable: 'disable', enable: 'enable' }[what];
+    var path = { reset: 'reset-password', code: 'activation', disable: 'disable', enable: 'enable', mfa: 'reset-mfa' }[what];
     GH.api('/admin/accounts/' + id + '/' + path, { method: 'POST', body: {} }).then(function (b) {
       if (what === 'reset') {
         GH.openSheet('New temporary password',
           '<p>Give this to <b>' + esc(b.account.username) + '</b> privately. It is shown only now; they must change it at first sign-in.</p>' +
           '<div class="secret"><code>' + esc(b.temporary_password) + '</code></div>');
       } else if (what === 'code') showCode('New activation code', b);
-      else GH.toast(what === 'disable' ? name + ' disabled' : name + ' enabled');
+      else GH.toast({ disable: name + ' disabled', enable: name + ' enabled', mfa: 'Authenticator reset for ' + name }[what]);
       loadAccounts(); loadCoverage();
     }).catch(function (e) { GH.toast(e.message); btn.disabled = false; });
   }
@@ -491,6 +578,71 @@
     if (tab === 'live') loadLive();
     if (tab === 'ambulances') loadAmbulances();
     if (tab === 'audit') loadAudit();
+    if (tab === 'metrics') loadMetrics();
+  }
+
+  /* ── pilot metrics ───────────────────────────────────────────────────── */
+  function isoDay(d) { return d.toISOString().slice(0, 10); }
+  function metQuery() {
+    if (!$('#metTo').value) { var t = new Date(); $('#metTo').value = isoDay(t); $('#metFrom').value = isoDay(new Date(t.getTime() - 29 * 86400000)); }
+    var q = 'from=' + encodeURIComponent($('#metFrom').value) + '&to=' + encodeURIComponent($('#metTo').value);
+    if ($('#metHospital').value) q += '&hospital_id=' + encodeURIComponent($('#metHospital').value);
+    return q;
+  }
+  function mins(v) { return v == null ? '—' : (Math.abs(v) < 1 ? Math.round(v * 60) + ' s' : v + ' min'); }
+  function secs(v) { return v == null ? '—' : v < 90 ? v + ' s' : (Math.round(v / 6) / 10) + ' min'; }
+  function tile(value, label, sub) { return '<div class="met-tile"><b>' + esc(String(value)) + '</b><span>' + esc(label) + '</span>' + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</div>'; }
+  function loadMetrics() {
+    var q = metQuery();
+    $('#metRows').innerHTML = '<tr><td colspan="9" class="table-empty">Loading…</td></tr>';
+    GH.api('/admin/metrics?' + q).then(function (b) {
+      var s = b.summary || {};
+      var hospitals = {};
+      (b.cases || []).forEach(function (c) { if (c.accepted_hospital_id) hospitals[c.accepted_hospital_id] = c.accepted_hospital; });
+      var sel = $('#metHospital'), cur = sel.value;
+      Object.keys(hospitals).forEach(function (id) { if (!sel.querySelector('option[value="' + id + '"]')) sel.insertAdjacentHTML('beforeend', '<option value="' + esc(id) + '">' + esc(hospitals[id] || ('#' + id)) + '</option>'); });
+      sel.value = cur;
+      $('#metRange').textContent = GH.dateTime(b.from) + ' – ' + GH.dateTime(new Date(new Date(b.to).getTime() - 1).toISOString());
+      $('#metSummary').innerHTML =
+        tile(s.cases || 0, 'Cases sent', (s.by_priority && ['RED', 'AMBER', 'GREEN'].map(function (p) { return (s.by_priority[p] || 0) + ' ' + p.toLowerCase(); }).join(' · ')) || '') +
+        tile(s.accept_rate_pct == null ? '—' : s.accept_rate_pct + '%', 'Accepted by a hospital', s.accepted + ' accepted · ' + (s.expired || 0) + ' expired · ' + (s.cancelled || 0) + ' cancelled') +
+        tile(secs(s.seconds_to_accept && s.seconds_to_accept.median), 'Median time to accept', '9 in 10 within ' + secs(s.seconds_to_accept && s.seconds_to_accept.p90)) +
+        tile(mins(s.minutes_accept_to_arrival && s.minutes_accept_to_arrival.median), 'Median warning before arrival', (s.arrived || 0) + ' arrivals recorded') +
+        tile(s.eta_error_minutes && s.eta_error_minutes.mean_abs != null ? '± ' + s.eta_error_minutes.mean_abs + ' min' : '—', 'Road-route ETA accuracy',
+          s.eta_error_minutes && s.eta_error_minutes.samples ? 'average miss, ' + s.eta_error_minutes.samples + ' cases' : 'needs arrivals with a route') +
+        tile(s.gps ? s.gps.cases_with_fixes + ' / ' + s.gps.of_accepted : '—', 'Accepted cases with live GPS', s.gps && s.gps.median_approx_pct != null ? 'median ' + s.gps.median_approx_pct + '% approximate fixes' : '');
+      var rows = (b.cases || []).slice().reverse().map(function (c) {
+        var outcome = { ARRIVED: ['Arrived', 'status-active'], ACCEPTED: ['En route', 'status-change'], PENDING: ['Waiting', 'status-pending'],
+          EXPIRED: ['Expired', 'status-locked'], CANCELLED: ['Cancelled', 'status-disabled'] }[c.status] || [c.status, 'status-disabled'];
+        return '<tr><td><div class="mono">' + esc(c.case_code) + '</div><div class="sub">' + esc(GH.dateTime(c.created_at)) + '</div></td>' +
+          '<td><span class="prio prio-' + esc(String(c.priority || '').toLowerCase()) + '">' + esc(c.priority || '—') + '</span><div class="sub">' + esc(c.case_category || '') + '</div></td>' +
+          '<td><span class="status ' + outcome[1] + '">' + esc(outcome[0]) + '</span>' + (c.declines ? '<div class="sub">' + c.declines + ' declined</div>' : '') + '</td>' +
+          '<td>' + esc(c.ambulance || '—') + '</td><td>' + esc(c.accepted_hospital || '—') + '</td>' +
+          '<td>' + secs(c.seconds_to_accept) + '</td><td>' + mins(c.minutes_accept_to_arrival) + '</td>' +
+          '<td>' + (c.eta_error_minutes == null ? '—' : (c.eta_error_minutes > 0 ? '+' : '') + c.eta_error_minutes + ' min') + '</td>' +
+          '<td>' + (c.gps_fixes ? c.gps_fixes + ' fixes' + (c.gps_approx_pct ? ' · ' + c.gps_approx_pct + '% approx.' : '') : '—') + '</td></tr>';
+      }).join('');
+      $('#metRows').innerHTML = rows || '<tr><td colspan="9" class="table-empty">No cases in this period.</td></tr>';
+    }).catch(function (e) { $('#metRows').innerHTML = '<tr><td colspan="9" class="table-empty">' + esc(e.message) + '</td></tr>'; });
+  }
+  function downloadMetrics() {
+    var btn = $('#metCsv'), s = GH.session();
+    if (!s) return;
+    btn.disabled = true;
+    /* The export needs this session's token, so fetch it rather than link to it. */
+    fetch(location.origin + '/api/v1/admin/metrics.csv?' + metQuery(), { headers: { Authorization: 'Bearer ' + s.token }, cache: 'no-store' })
+      .then(function (r) {
+        if (!r.ok) throw new Error(r.status === 401 ? 'Sign in again to download.' : 'Download failed (' + r.status + ')');
+        var name = (/filename="([^"]+)"/.exec(r.headers.get('Content-Disposition') || '') || [])[1] || 'goldenhour-pilot-metrics.csv';
+        return r.blob().then(function (blob) {
+          var a = document.createElement('a');
+          a.href = URL.createObjectURL(blob); a.download = name;
+          document.body.appendChild(a); a.click();
+          setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+        });
+      })
+      .catch(function (e) { GH.toast(e.message); })
+      .then(function () { btn.disabled = false; });
   }
 
   function bindOnce() {
@@ -541,11 +693,53 @@
       if (navigator.clipboard) navigator.clipboard.writeText(t).then(function () { GH.toast('Copied'); }, function () { GH.toast('Copy failed — select it by hand'); });
     });
     $('#auditRefresh').addEventListener('click', loadAudit);
+    $('#metRefresh').addEventListener('click', loadMetrics);
+    $('#metCsv').addEventListener('click', downloadMetrics);
+    ['metFrom', 'metTo', 'metHospital'].forEach(function (id) { $('#' + id).addEventListener('change', loadMetrics); });
     $('#adminSignOut').addEventListener('click', function () { window.GHSignOut(); });
+    $('#adminSecurity').addEventListener('click', function () { if (window.GHSecurity) window.GHSecurity.open(); else openSecurity(); });
+    $('#sheetBody').addEventListener('click', function (e) {
+      var t = e.target.closest('[data-sec]');
+      if (!t) return;
+      if (t.dataset.sec === 'setup') { GH.closeSheet(); stop(); window.GHShowMfaSetup(t._account || { username: $('#adminName').textContent }, false); }
+      if (t.dataset.sec === 'recovery') newRecoveryCodes(t);
+    });
+    $('#sheetBody').addEventListener('click', function (e) {
+      if (!e.target) return;
+      if (e.target.id === 'reloginSave') saveRelogin(e.target);
+      if (e.target.id === 'logoSave') logoSave(e.target);
+      if (e.target.id === 'logoRemove') logoRemove(e.target);
+    });
+    $('#sheetBody').addEventListener('change', function (e) { if (e.target && e.target.id === 'logoFile') logoChosen(e.target); });
     document.addEventListener('click', function (e) { if (!e.target.closest('.picker')) $('#createPicker').hidden = true; });
   }
 
-  function start(account) {
+  /* ── this login's security: authenticator app, recovery codes ───────────── */
+  function openSecurity() {
+    GH.api('/auth/mfa').then(function (b) {
+      var m = b.mfa || {};
+      var html = m.enabled
+        ? '<p><span class="status status-active">Authenticator app on</span> since ' + esc(GH.dateTime(m.enabled_at)) + '.</p>' +
+          '<p>' + m.recovery_left + ' of 10 recovery codes left. Making new ones replaces all the old ones.</p>' +
+          '<div class="sec-row"><label class="c-field" style="margin:0"><input id="secCode" class="mfa-code" inputmode="numeric" maxlength="7" placeholder="Code from app" aria-label="Current code from your authenticator app" style="max-width:190px"></label>' +
+          '<button type="button" class="c-btn" data-sec="recovery">Make new recovery codes</button></div><div id="secOut"></div>'
+        : '<p><span class="status status-change">Authenticator app off</span></p><p>Without it, your password alone opens the console that controls every hospital and ambulance login.' +
+          (m.policy === 'required' ? ' It is required on this server.' : ' Turn it on now — it takes a minute.') + '</p>' +
+          '<button type="button" class="c-btn c-btn-primary" data-sec="setup">Set up authenticator app</button>';
+      GH.openSheet('Security', html + '<p class="sub" style="margin-top:14px">Another administrator can reset your authenticator if you lose both your phone and your recovery codes.</p>');
+    }).catch(function (e) { GH.toast(e.message); });
+  }
+  function newRecoveryCodes(btn) {
+    var code = ($('#secCode') || {}).value || '';
+    btn.disabled = true;
+    GH.api('/auth/mfa/recovery', { method: 'POST', body: { code: code.trim() } }).then(function (b) {
+      var codes = b.recovery_codes || [];
+      $('#secOut').innerHTML = '<p style="margin-top:12px">New recovery codes. They are shown only now; the old ones no longer work.</p><ol class="mfa-recovery">' +
+        codes.map(function (c) { return '<li>' + esc(c) + '</li>'; }).join('') + '</ol>';
+    }).catch(function (e) { GH.toast(e.message); }).then(function () { btn.disabled = false; });
+  }
+
+  function start(account, security) {
     stop();
     me = account;
     bindOnce();
@@ -556,7 +750,8 @@
     timers.push(setInterval(function () { if (!$('[data-pane="live"]').hidden) loadLive(); }, 10000));
     /* Idle sign-out: the console controls every login, so it does not stay
        open on an unattended screen. */
-    var idleMs = Math.max(1, Number((GH.cfg || {}).ADMIN_IDLE_MINUTES) || 30) * 60000;
+    var idleMin = security && security.idle_minutes ? security.idle_minutes : Number((GH.cfg || {}).ADMIN_IDLE_MINUTES) || 30;
+    var idleMs = Math.max(1, idleMin) * 60000;
     lastActivity = Date.now();
     timers.push(setInterval(function () {
       if (me && Date.now() - lastActivity > idleMs) {

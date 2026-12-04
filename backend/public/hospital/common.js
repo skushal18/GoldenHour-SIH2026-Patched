@@ -5,7 +5,10 @@
 (function () {
   'use strict';
 
-  var SESSION_KEY = 'goldenhour.session';
+  /* The ER desk and the admin console are separate sites with separate
+     sessions: signing in to one never signs the other in or out. */
+  var SITE = /^\/admin(\/|$)/.test(location.pathname) ? 'admin' : 'desk';
+  var SESSION_KEY = SITE === 'admin' ? 'goldenhour.admin.session' : 'goldenhour.session';
   var API = location.origin.replace(/\/$/, '') + '/api/v1';
   var onSignedOut = null;
 
@@ -20,20 +23,35 @@
 
   /* ── session ─────────────────────────────────────────────────────────── */
   /* A saved sign-in carries `seen`: refreshed every 20 s while any GoldenHour
-     page is open and when it closes. A visit that finds it older than
-     LEAVE_TIMEOUT_MINUTES — the site was left — starts at the sign-in form. */
+     page is open and when it closes. A visit that finds it older than the
+     login's re-login time — the site was left — starts at the sign-in form.
+     The server decides that time per login (`relogin`, in minutes, saved with
+     the session; 0 = a dedicated ER screen that stays signed in). Until the
+     server has said, LEAVE_TIMEOUT_MINUTES from config.js applies. */
   var CFG = window.GH_DESK_CONFIG || {};
-  var LEAVE_MS = Math.max(1, Number(CFG.LEAVE_TIMEOUT_MINUTES) || 5) * 60000;
+  var DEFAULT_LEAVE_MIN = Math.max(1, Number(CFG.LEAVE_TIMEOUT_MINUTES) || 5);
   var signedOutReason = null;
+  function leaveMinutes(s) {
+    var m = s && s.relogin != null ? Number(s.relogin) : DEFAULT_LEAVE_MIN;
+    return isFinite(m) && m >= 0 ? m : DEFAULT_LEAVE_MIN;
+  }
   function readSession() {
     var s = null;
     try { var raw = localStorage.getItem(SESSION_KEY); s = raw ? JSON.parse(raw) : null; } catch (_) { s = null; }
-    if (s && (!s.seen || Date.now() - Number(s.seen) > LEAVE_MS)) {
+    var mins = leaveMinutes(s);
+    if (s && mins > 0 && (!s.seen || Date.now() - Number(s.seen) > mins * 60000)) {
       try { localStorage.removeItem(SESSION_KEY); } catch (_) {}
-      signedOutReason = 'You were signed out because GoldenHour was closed for more than ' + Math.round(LEAVE_MS / 60000) + ' minutes. Sign in again.';
+      signedOutReason = 'You were signed out because GoldenHour was closed for more than ' + mins + ' minute' + (mins === 1 ? '' : 's') + '. Sign in again.';
       return null;
     }
     return s;
+  }
+  /* The server's answer for this login: keep it with the session. */
+  function applySecurity(sec) {
+    if (!session || !sec || sec.relogin_minutes == null) return;
+    if (session.relogin === sec.relogin_minutes) return;
+    session.relogin = sec.relogin_minutes;
+    saveSession(session);
   }
   var session = readSession();
   function saveSession(s) {
@@ -237,7 +255,7 @@
     signedOutReason: function () { return signedOutReason; },
     onSignedOut: function (fn) { onSignedOut = fn; },
     timeOf: timeOf, dateTime: dateTime, ago: ago, secs: secs, ageBand: ageBand, SEX: SEX, initials: initials,
-    toast: toast, openSheet: openSheet, closeSheet: closeSheet,
+    toast: toast, openSheet: openSheet, closeSheet: closeSheet, applySecurity: applySecurity,
     cfg: cfg,
     maps: { available: mapsAvailable, create: newMap, icons: ICONS },
     distanceKm: distanceKm, km: km, secondsAgo: secondsAgo,

@@ -28,6 +28,9 @@ function createMemoryStore() {
       }
       return out.sort((a,b)=>new Date(b.created_at)-new Date(a.created_at));
     },
+    async listRange(from, to){ const f=new Date(from).getTime(), t=new Date(to).getTime();
+      return Array.from(broadcasts.values()).filter(r=>{ const c=new Date(r.created_at).getTime(); return c>=f && c<t; })
+        .sort((a,b)=>new Date(a.created_at)-new Date(b.created_at)); },
     async listAll(limit){ const all = Array.from(broadcasts.values()).sort((a,b)=>new Date(b.created_at)-new Date(a.created_at)); return limit?all.slice(0,limit):all; },
     async claim(code, hid){ const id=Number(hid); const r=broadcasts.get(code);
       if (!r) return { ok:false, reason:'NOT_FOUND', record:null };

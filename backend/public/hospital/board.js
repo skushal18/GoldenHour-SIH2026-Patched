@@ -26,6 +26,9 @@
       here: null, sentFix: null, geoWatch: null, geoError: null, near: {},
       capacity: { resus_bays_available: 0, ventilators_available: 0, ct_available: true, ot_available: true, blood_available: true, cathlab_available: true, diversion_active: false, updated_at: null },
       sound: cfg.ENABLE_SOUND !== false, audio: null, started: false,
+      /* The central live map (v9): one map for every case, fed by the same
+         data as the cards; `selected` is the case the desk is looking at. */
+      ov: null, selected: null,
     };
   }
 
@@ -311,10 +314,15 @@
     if (!el) {
       el = document.createElement('article');
       el.dataset.case = code; el.dataset.kind = kind;
-      /* Both kinds carry a map beside the details. The map lives outside
-         .body, which is re-rendered on every change, so it survives repaints. */
-      el.className = 'case case-split glass' + (kind === 'active' ? ' case-active' : ' case-pending');
-      el.innerHTML = '<div class="body"></div><div class="mapbox"><div class="map"></div><div class="map-fallback" hidden></div><span class="map-tag" hidden></span></div>';
+      /* v9: the live map is one panel beside the cards, and it shows an
+         ambulance once its case is accepted. An incoming card has no map;
+         an en-route card has its own small map only when the live map
+         panel cannot load (no map service: a GPS-trail sketch instead).
+         The map lives outside .body, which is re-rendered on every change,
+         so it survives repaints. */
+      var ownMap = kind === 'active' && !centralMap();
+      el.className = 'case glass' + (ownMap ? ' case-split' : '') + (kind === 'active' ? ' case-active' : ' case-pending');
+      el.innerHTML = '<div class="body"></div>' + (ownMap ? '<div class="mapbox"><div class="map"></div><div class="map-fallback" hidden></div><span class="map-tag" hidden></span></div>' : '');
       state.els[code] = el;
     }
     return el;
@@ -345,9 +353,133 @@
     setEmpty(al, act.length, 'No ambulances on their way to you.');
     $('#cntPending').textContent = pend.length;
     $('#cntActive').textContent = act.filter(function (c) { return c.status !== 'ARRIVED'; }).length;
+    paintOps(pend, act);
+    /* The live map is a view: if it ever fails, the alert board must not. */
+    try { updateOverview(pend, act); } catch (err) { if (window.console) console.warn('live map:', err && err.message); }
     document.title = (pend.length ? '(' + pend.length + ') ' : '') + 'GoldenHour · ' + (state.hospital ? state.hospital.name : 'ER desk');
   }
   function prioRank(c) { return { RED: 3, AMBER: 2, GREEN: 1 }[c.priority] || 0; }
+
+  /* ── operations strip: counted from the cases and capacity on this screen ── */
+  function setOps(id, value, cls) {
+    var b = $('#' + id); if (!b) return;
+    b.textContent = value;
+    var tile = b.closest('.ops');
+    if (tile && cls !== undefined) { tile.classList.remove('is-hot', 'is-warn'); if (cls) tile.classList.add(cls); }
+  }
+  function paintOps(pend, act) {
+    var moving = act.filter(function (c) { return c.status !== 'ARRIVED'; });
+    var red = pend.concat(moving).filter(function (c) { return c.priority === 'RED'; }).length;
+    setOps('statIncoming', pend.length, pend.length ? 'is-hot' : '');
+    setOps('statEnroute', moving.length, '');
+    setOps('statCritical', red, red ? 'is-hot' : '');
+  }
+
+  /* ── the central live map ────────────────────────────────────────────────
+     Every accepted case on one map: each en-route ambulance at its latest
+     fix (or where it sent the case from until the first fix) with its GPS
+     trail and starting point, and this hospital. Incoming cases are not on
+     it: an ambulance appears once this hospital accepts its case. It reads the same card
+     data that the per-card maps use — no extra requests, no extra feed.
+     Selecting a card centres the map on it; clicking a marker selects the
+     card. */
+  function ovEnsure() {
+    if (state.ov) return state.ov;
+    var el = $('#opsMap'), fb = $('#opsMapFallback');
+    if (!el) return null;
+    if (!GH.maps.available()) { el.hidden = true; fb.hidden = false; fb.textContent = 'The map could not load. Each case card still shows the ambulance’s GPS trail.'; return null; }
+    var hp = hospitalPoint(null);
+    var map = GH.maps.create(el, { center: hp ? [hp.lat, hp.lng] : [20.6, 79], zoom: hp ? 13 : 5 });
+    var ov = state.ov = { map: map, hosp: null, cases: {}, fitted: false, userAt: 0, fitting: false, ro: null, count: 0 };
+    map.on('dragstart', function () { ov.userAt = Date.now(); });
+    map.on('zoomstart', function () { if (!ov.fitting) ov.userAt = Date.now(); });
+    if (typeof window.ResizeObserver === 'function') {
+      ov.ro = new window.ResizeObserver(function () { try { map.invalidateSize(); } catch (_) {} });
+      ov.ro.observe(el);
+    }
+    return ov;
+  }
+  function ovTip(card, line) {
+    return '<div class="ops-tip">' + esc(card.priority || '') + ' · ' + esc(card.chief_complaint || 'Emergency') +
+      '<small>' + esc(card.case_code) + (card.ambulance_id ? ' · ' + esc(card.ambulance_id) : '') + '</small><small>' + esc(line) + '</small></div>';
+  }
+  function updateOverview(pend, act) {
+    var ov = ovEnsure(); if (!ov) return;
+    var L = window.L, seen = {};
+    var hp = hospitalPoint(null);
+    if (hp) {
+      var hll = [hp.lat, hp.lng];
+      if (!ov.hosp) ov.hosp = L.marker(hll, { icon: GH.maps.icons.hospital(hp.source === 'desk'), keyboard: false, zIndexOffset: 300 }).addTo(ov.map);
+      else { ov.hosp.setLatLng(hll); ov.hosp.setIcon(GH.maps.icons.hospital(hp.source === 'desk')); }
+      ov.hosp.bindTooltip(hospitalLabel(hp));
+    }
+    function layer(code) {
+      return ov.cases[code] || (ov.cases[code] = { trail: L.polyline([], { color: '#2477D4', weight: 4, opacity: .8 }).addTo(ov.map), amb: null, origin: null });
+    }
+    act.forEach(function (c) {
+      if (c.status === 'ARRIVED') return;
+      seen[c.case_code] = 1;
+      var lc = layer(c.case_code), pts = trackPoints(c), org = originPoint(c);
+      var last = pts.length ? pts[pts.length - 1] : null, at = last || org;
+      lc.trail.setLatLngs(pts);
+      if (org && !lc.origin) lc.origin = L.marker(org, { icon: L.divIcon({ className: '', html: '<div class="ops-marker-origin is-' + esc(c.priority || '') + '"></div>', iconSize: [14, 14], iconAnchor: [7, 7] }), keyboard: false }).addTo(ov.map)
+        .bindTooltip('Case ' + c.case_code + ' sent from here · ' + GH.timeOf(c.created_at));
+      if (at) {
+        var lp = c.last_position, icon = GH.maps.icons.ambulance(c.priority, !last || !!(lp && lp.approximate));
+        if (!lc.amb) { lc.amb = L.marker(at, { icon: icon, keyboard: false, zIndexOffset: 600 }).addTo(ov.map); lc.amb.on('click', function () { select(c.case_code, true); }); }
+        else { lc.amb.setLatLng(at); lc.amb.setIcon(icon); }
+        lc.amb.bindTooltip(ovTip(c, statement(c).text));
+      }
+    });
+    Object.keys(ov.cases).forEach(function (code) {
+      if (seen[code]) return;
+      var lc = ov.cases[code];
+      [lc.trail, lc.amb, lc.origin].forEach(function (l) { if (l) ov.map.removeLayer(l); });
+      delete ov.cases[code];
+      if (state.selected === code) state.selected = null;
+    });
+    var n = Object.keys(seen).length;
+    $('#opsMapNote').textContent = n ? n + ' ambulance' + (n === 1 ? '' : 's') + ' on the way · updates live' : 'Shows each ambulance once you accept its case';
+    var empty = $('#opsMapEmpty');
+    if (empty) {
+      empty.hidden = n > 0;
+      empty.textContent = pend.length ? 'Accept an incoming case to follow its ambulance here, live.' : 'No ambulances on their way to you. When you accept a case, its ambulance appears here.';
+    }
+    /* Re-frame when a case appears or goes, unless someone is using the map. */
+    if (!ov.fitted || (n !== ov.count && Date.now() - ov.userAt > 30000)) ovFit(false);
+    ov.count = n;
+    if (state.selected) markSelected();
+  }
+  function ovPoints() {
+    var ov = state.ov, pts = [];
+    if (!ov) return pts;
+    if (ov.hosp) pts.push(ov.hosp.getLatLng());
+    Object.keys(ov.cases).forEach(function (k) { var lc = ov.cases[k]; if (lc.amb) pts.push(lc.amb.getLatLng()); else if (lc.origin) pts.push(lc.origin.getLatLng()); });
+    return pts;
+  }
+  function ovFit(animate) {
+    var ov = state && state.ov; if (!ov) return;
+    var pts = ovPoints(); if (!pts.length) return;
+    ov.fitting = true;
+    if (pts.length > 1) ov.map.fitBounds(window.L.latLngBounds(pts).pad(0.2), { maxZoom: 15, animate: !!animate });
+    else ov.map.setView(pts[0], 14, { animate: !!animate });
+    ov.fitting = false; ov.fitted = true;
+  }
+  function markSelected() {
+    Object.keys(state.els).forEach(function (code) { state.els[code].classList.toggle('is-selected', code === state.selected); });
+  }
+  /* Select a case: highlight its card and centre the live map on it. */
+  function select(code, fromMap) {
+    if (!state) return;
+    state.selected = code;
+    markSelected();
+    var ov = state.ov, lc = ov && ov.cases[code];
+    if (lc) {
+      var m = lc.amb || lc.origin;
+      if (m) { ov.userAt = Date.now(); ov.map.setView(m.getLatLng(), Math.max(ov.map.getZoom(), 14), { animate: true }); m.openTooltip(); }
+    }
+    if (fromMap && state.els[code]) state.els[code].scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
   function setEmpty(list, n, text) {
     var e = $('.empty', list);
     if (n) { if (e) e.remove(); return; }
@@ -380,9 +512,13 @@
     var name = state.hospital ? state.hospital.name : 'Hospital';
     return h && h.source === 'desk' ? name + ' — this screen' + (h.accuracy_m != null ? ' (±' + GH.km(h.accuracy_m / 1000) + ')' : '') : name + ' — directory address';
   }
+  /* The central live map panel is in use (its map service loaded). */
+  function centralMap() { return !!$('#opsMap') && GH.maps.available(); }
   function updateMap(card, kind) {
     var el = state.els[card.case_code]; if (!el) return;
-    var box = $('.mapbox', el), mapEl = $('.map', box), fb = $('.map-fallback', box), tag = $('.map-tag', box);
+    var box = $('.mapbox', el);
+    if (!box) return;                       // no per-card map: the live map panel shows it
+    var mapEl = $('.map', box), fb = $('.map-fallback', box), tag = $('.map-tag', box);
     var pts = kind === 'active' ? trackPoints(card) : [];
     var hp = hospitalPoint(card), hpLL = hp ? [hp.lat, hp.lng] : null, org = originPoint(card);
     if (card.status === 'ARRIVED') {
@@ -404,8 +540,8 @@
     if (!m) {
       var map = GH.maps.create(mapEl, { center: hpLL || amb || undefined, zoom: 14 });
       m = state.maps[card.case_code] = { map: map, userAt: 0, fitted: false,
-        trail: L.polyline([], { color: '#00869A', weight: 4, opacity: .85 }).addTo(map),
-        link: L.polyline([], { color: '#AE570F', weight: 2, opacity: .7, dashArray: '6 6' }).addTo(map),
+        trail: L.polyline([], { color: '#2477D4', weight: 4, opacity: .85 }).addTo(map),
+        link: L.polyline([], { color: '#C98A12', weight: 2, opacity: .75, dashArray: '6 6' }).addTo(map),
         ring: null, amb: null, hosp: null, origin: null };
       map.on('dragstart', function () { m.userAt = Date.now(); });
       map.on('zoomstart', function () { if (!m.fitting) m.userAt = Date.now(); });
@@ -430,7 +566,7 @@
       /* The uncertainty of the fix, drawn, so a rough position looks rough. */
       var accM = last && lp && lp.accuracy_m != null ? Number(lp.accuracy_m) : (!last && card.origin && card.origin.accuracy_m != null ? Number(card.origin.accuracy_m) : null);
       if (accM != null && accM >= 25) {
-        if (!m.ring) m.ring = L.circle(amb, { radius: accM, color: '#00869A', weight: 1, opacity: .5, fillOpacity: .08, interactive: false }).addTo(m.map);
+        if (!m.ring) m.ring = L.circle(amb, { radius: accM, color: '#2477D4', weight: 1, opacity: .5, fillOpacity: .08, interactive: false }).addTo(m.map);
         else { m.ring.setLatLng(amb); m.ring.setRadius(accM); }
       } else if (m.ring) { m.map.removeLayer(m.ring); m.ring = null; }
       m.link.setLatLngs(hpLL ? [amb, hpLL] : []);
@@ -529,6 +665,7 @@
     GH.api('/desk/analytics?scope=hospital').then(function (d) {
       $('#tAccepted').textContent = d.counts ? d.counts.accepted : '—';
       $('#tArrived').textContent = d.counts ? d.counts.arrived : '—';
+      setOps('statArrived', d.counts ? d.counts.arrived : '—');
       $('#tMedian').textContent = GH.secs(d.time_to_accept && d.time_to_accept.median);
       $('#storeNote').textContent = d.store === 'memory' ? 'resets on restart' : 'last 90 days';
     }).catch(function () {});
@@ -549,6 +686,8 @@
     d.textContent = c.diversion_active ? 'On diversion — end' : 'Go on diversion';
     $('#diversionBand').hidden = !c.diversion_active;
     $('#capUpdated').textContent = c.updated_at ? 'updated ' + GH.ago(c.updated_at) : 'not reported yet';
+    setOps('statResus', c.updated_at ? (c.resus_bays_available | 0) : '—', c.updated_at && !(c.resus_bays_available | 0) ? 'is-warn' : '');
+    setOps('statVents', c.updated_at ? (c.ventilators_available | 0) : '—', c.updated_at && !(c.ventilators_available | 0) ? 'is-warn' : '');
   }
   var capTimer = null;
   function publishCapacity(patch) {
@@ -579,7 +718,11 @@
     var shot = t.closest && t.closest('.shot');
     if (shot) { var img = $('img', shot); $('#lightboxImg').src = img.src; $('#lightboxImg').alt = img.alt; $('#lightbox').hidden = false; $('#lightboxClose').focus(); return; }
     var btn = t.closest && t.closest('[data-act]');
-    if (!btn) return;
+    if (!btn) {
+      var cardEl = t.closest && t.closest('.case[data-case]');
+      if (cardEl && !t.closest('a, button, input, select, textarea, .mapbox')) select(cardEl.dataset.case, false);
+      return;
+    }
     var code = btn.dataset.cc, act = btn.dataset.act;
     if (act === 'accept') return accept(code, btn);
     if (act === 'decline') return decline(code, btn);
@@ -933,6 +1076,23 @@
     });
     $('#signOutBtn').addEventListener('click', function () { window.GHSignOut(); });
     $('#historyBtn').addEventListener('click', history);
+    if ($('#opsMapFit')) $('#opsMapFit').addEventListener('click', function () { if (state && state.ov) { state.ov.userAt = 0; state.selected = null; markSelected(); ovFit(true); } });
+    if ($('#securityBtn')) $('#securityBtn').addEventListener('click', function () { if (window.GHSecurity) window.GHSecurity.open(); });
+  }
+
+  /* The hospital's own logo when one is set, else its monogram. Identity
+     comes from the server's answer for this login, never from the page. */
+  function paintHospitalMark(hospital) {
+    var el = $('#hospLogo'); if (!el) return;
+    var logo = hospital && hospital.logo_url;
+    el.classList.toggle('is-monogram', !logo);
+    if (logo) {
+      el.innerHTML = '';
+      var img = document.createElement('img');
+      img.alt = ''; img.src = logo;
+      img.onerror = function () { el.classList.add('is-monogram'); el.textContent = GH.initials(hospital.name || 'ER'); };
+      el.appendChild(img);
+    } else el.textContent = GH.initials(hospital ? hospital.name : 'ER');
   }
 
   function start(account, hospital) {
@@ -943,6 +1103,7 @@
     $('#hospMeta').textContent = hospital ? [hospital.district, hospital.state, 'ID ' + hospital.hospital_id].filter(Boolean).join(' · ') : '';
     $('#acctName').textContent = account.username;
     $('#acctInitials').textContent = GH.initials(hospital ? hospital.name : account.username);
+    paintHospitalMark(hospital);
     state.here = hospital && hospital.lat != null && hospital.lng != null
       ? { lat: Number(hospital.lat), lng: Number(hospital.lng), source: 'directory', coord_source: hospital.coord_source || null, reason: 'NO_DESK_FIX' } : null;
     paint(); paintCapacity(); paintHere();
@@ -984,9 +1145,10 @@
     if (state.socket) { try { state.socket.disconnect(); } catch (_) {} }
     if (state.geoWatch != null) { try { window.navigator.geolocation.clearWatch(state.geoWatch); } catch (_) {} }
     Object.keys(state.maps).forEach(destroyMap);
+    if (state.ov) { try { if (state.ov.ro) state.ov.ro.disconnect(); state.ov.map.remove(); } catch (_) {} state.ov = null; }
     Object.keys(state.els).forEach(function (k) { state.els[k].remove(); });
     state = null;
   }
 
-  window.GHBoard = { start: start, stop: stop, _band: band };
+  window.GHBoard = { start: start, stop: stop, _band: band, paintHospitalMark: function (h) { if (state) paintHospitalMark(h); } };
 })();

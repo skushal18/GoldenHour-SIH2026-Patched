@@ -1,10 +1,10 @@
 /* ============================================================================
-   GoldenHour desk — sign-in, password change and routing.
+   GoldenHour ER desk — sign-in, password change and routing.
 
    Nothing but the sign-in form shows until the server has confirmed who this
-   is. The screen that opens is decided by the account the server returns:
-   a hospital login opens that hospital's ER board, an administrator login
-   opens the console. The URL cannot choose a hospital.
+   is. A hospital login opens that hospital's ER board; the URL cannot choose
+   a hospital. This site signs in hospital logins only: administrators have
+   their own site at /admin/ (the server answers WRONG_SITE here).
 
    A hospital whose login waits for activation opens #activate: it enters its
    one-time code, sees which hospital the code is for, then chooses its own
@@ -13,7 +13,7 @@
 (function () {
   'use strict';
   var GH = window.GH, $ = GH.$;
-  var VIEWS = ['viewLogin', 'viewActivate', 'viewPassword', 'viewBoard', 'viewAdmin'];
+  var VIEWS = ['viewLogin', 'viewActivate', 'viewPassword', 'viewMfa', 'viewMfaSetup', 'viewBoard'];
 
   function show(id) {
     VIEWS.forEach(function (v) { $('#' + v).hidden = v !== id; });
@@ -22,14 +22,13 @@
 
   function route(me) {
     var account = me.account, hospital = me.hospital;
-    if (account.must_change_password) return showPassword(account, hospital);
-    if (account.role === 'SUPER_ADMIN') {
-      document.title = 'GoldenHour · Administration';
-      if (location.pathname.indexOf('/admin') !== 0 && history.replaceState) history.replaceState(null, '', '/admin/');
-      show('viewAdmin');
-      window.GHAdmin.start(account);
-      return;
+    GH.applySecurity(me.security);
+    if (account.role !== 'HOSPITAL_STAFF') {
+      GH.saveSession(null);
+      return showLogin('Administrators sign in at /admin/.');
     }
+    if (account.must_change_password) return showPassword(account, hospital);
+    if (me.security && me.security.mfa_setup_required) return showMfaSetup(account, true);
     document.title = 'GoldenHour · ' + (hospital ? hospital.name : 'ER desk');
     if (location.pathname.indexOf('/hospital') !== 0 && history.replaceState) history.replaceState(null, '', '/hospital/');
     show('viewBoard');
@@ -38,7 +37,6 @@
 
   function showLogin(message) {
     if (window.GHBoard) window.GHBoard.stop();
-    if (window.GHAdmin) window.GHAdmin.stop();
     document.title = 'GoldenHour · Sign in';
     show('viewLogin');
     var err = $('#loginError');
@@ -56,27 +54,55 @@
     setTimeout(function () { $('#pwCurrent').focus(); }, 30);
   }
 
+  /* ── show / hide password, on every password field on the sign-in screens ── */
+  GH.$$('.signin-card input[type="password"]').forEach(function (input) {
+    var wrap = document.createElement('span'); wrap.className = 'pw-wrap';
+    input.parentNode.insertBefore(wrap, input); wrap.appendChild(input);
+    var b = document.createElement('button');
+    b.type = 'button'; b.className = 'pw-toggle'; b.textContent = 'Show';
+    b.setAttribute('aria-label', 'Show password'); b.setAttribute('aria-pressed', 'false');
+    b.addEventListener('click', function () {
+      var show = input.type === 'password';
+      input.type = show ? 'text' : 'password';
+      b.textContent = show ? 'Hide' : 'Show';
+      b.setAttribute('aria-label', show ? 'Hide password' : 'Show password'); b.setAttribute('aria-pressed', show ? 'true' : 'false');
+      input.focus();
+    });
+    wrap.appendChild(b);
+  });
+
+  /* There is no self-service reset yet (it needs an email service): say who
+     can reset it, honestly, rather than pretending to send an email. */
+  $('#forgotBtn').addEventListener('click', function () {
+    GH.openSheet('Forgot your password?',
+      '<p>Ask your <b>GoldenHour administrator</b> to reset it. They give you a temporary password, and you choose a new one when you next sign in.</p>' +
+      '<p class="sub">For your hospital’s safety, GoldenHour never shows or emails an existing password. If your hospital has not activated its login yet, use “Activate your hospital’s login” with the one-time code from your administrator.</p>');
+  });
+
   /* ── sign in ─────────────────────────────────────────────────────────── */
   $('#loginForm').addEventListener('submit', function (e) {
     e.preventDefault();
     var user = $('#loginUser').value.trim(), pass = $('#loginPass').value;
     var err = $('#loginError'), btn = $('#loginBtn');
     if (!user || !pass) { err.textContent = 'Enter your username and password.'; err.hidden = false; return; }
-    btn.disabled = true; btn.textContent = 'Signing in…'; err.hidden = true;
-    GH.api('/auth/login', { method: 'POST', body: { username: user, password: pass }, anonymous: true })
+    btn.disabled = true; btn.textContent = 'Signing in…'; btn.classList.add('is-busy'); err.hidden = true;
+    GH.api('/auth/login', { method: 'POST', body: { username: user, password: pass, site: 'desk' }, anonymous: true })
       .then(function (body) {
+        if (body.mfa_required) return showMfa(body.mfa_token, user);
         GH.saveSession({ token: body.token, username: body.account.username });
         route(body);
       })
-      .catch(function (e2) { err.textContent = e2.message; err.hidden = false; $('#loginPass').select(); })
-      .then(function () { btn.disabled = false; btn.textContent = 'Sign in'; });
+      .catch(function (e2) {
+        err.textContent = e2.message; err.hidden = false; $('#loginPass').select();
+        if (e2.reason === 'WRONG_SITE') err.innerHTML = GH.esc(e2.message) + ' <a href="/admin/">Open the administrator sign-in</a>.';
+      })
+      .then(function () { btn.disabled = false; btn.textContent = 'Sign in'; btn.classList.remove('is-busy'); });
   });
 
   /* ── activate (first time, with a one-time code) ─────────────────────── */
   var actCode = null;
   function showActivate() {
     if (window.GHBoard) window.GHBoard.stop();
-    if (window.GHAdmin) window.GHAdmin.stop();
     document.title = 'GoldenHour · Activate your login';
     show('viewActivate');
     actCode = null;
@@ -145,6 +171,90 @@
       .catch(function (e2) { err.textContent = e2.message; err.hidden = false; })
       .then(function () { btn.disabled = false; btn.textContent = 'Save and continue'; });
   });
+
+  /* ── authenticator code after the password (logins that use one) ─────── */
+  var mfaTicket = null;
+  function showMfa(ticket, user) {
+    mfaTicket = ticket;
+    document.title = 'GoldenHour · Verify';
+    show('viewMfa');
+    $('#mfaWho').textContent = 'Signed in as ' + user + '. Open your authenticator app and enter the 6-digit code for GoldenHour.';
+    $('#mfaCode').value = ''; $('#mfaError').hidden = true;
+    setTimeout(function () { $('#mfaCode').focus(); }, 30);
+  }
+  $('#mfaCode').addEventListener('input', function () {
+    if (/^\d{6}$/.test(this.value.replace(/\s/g, '')) && !$('#mfaBtn').disabled) { if ($('#mfaForm').requestSubmit) $('#mfaForm').requestSubmit(); else $('#mfaBtn').click(); }
+  });
+  $('#mfaForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var code = $('#mfaCode').value.trim(), err = $('#mfaError'), btn = $('#mfaBtn');
+    if (!code) { err.textContent = 'Enter the code from your authenticator app.'; err.hidden = false; return; }
+    btn.disabled = true; btn.classList.add('is-busy'); err.hidden = true;
+    GH.api('/auth/mfa/verify', { method: 'POST', body: { mfa_token: mfaTicket, code: code }, anonymous: true })
+      .then(function (body) {
+        mfaTicket = null;
+        GH.saveSession({ token: body.token, username: body.account.username });
+        if (body.used_recovery) GH.toast('Recovery code used. ' + body.recovery_left + ' left — make new ones under Security.', 8000);
+        route(body);
+      })
+      .catch(function (e2) {
+        err.textContent = e2.message; err.hidden = false; $('#mfaCode').select();
+        if (e2.reason === 'MFA_TICKET') setTimeout(function () { showLogin(e2.message); }, 1200);
+      })
+      .then(function () { btn.disabled = false; btn.classList.remove('is-busy'); });
+  });
+
+  /* ── authenticator set-up (optional, or required by the administrator) ── */
+  var mfaNew = null, mfaCodes = [];
+  function showMfaSetup(account, required) {
+    if (window.GHBoard) window.GHBoard.stop();
+    document.title = 'GoldenHour · Set up your authenticator';
+    show('viewMfaSetup');
+    $('#mfaSetupWho').textContent = 'Signed in as ' + account.username + '. ' + (required ? 'Your GoldenHour administrator requires this before the ER desk opens.' : 'Takes about a minute.');
+    $('#mfaSetupLater').hidden = !!required;
+    $('#mfaSetupForm').hidden = false; $('#mfaCodesCard').hidden = true;
+    $('#mfaSetupCode').value = ''; $('#mfaSetupError').hidden = true;
+    $('#mfaQr').innerHTML = '<span class="c-hint">Preparing…</span>'; $('#mfaSecret').textContent = '';
+    GH.api('/auth/mfa/setup', { method: 'POST', body: {} }).then(function (b) {
+      $('#mfaQr').innerHTML = b.qr_svg;   /* drawn by the server's QR library from our own otpauth URI */
+      $('#mfaSecret').textContent = b.secret;
+      setTimeout(function () { $('#mfaSetupCode').focus(); }, 30);
+    }).catch(function (e2) { $('#mfaSetupError').textContent = e2.message; $('#mfaSetupError').hidden = false; });
+  }
+  window.GHShowMfaSetup = showMfaSetup;
+  $('#mfaSetupForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var code = $('#mfaSetupCode').value.replace(/\s/g, ''), err = $('#mfaSetupError'), btn = $('#mfaSetupBtn');
+    if (!/^\d{6}$/.test(code)) { err.textContent = 'Enter the 6-digit code your app shows.'; err.hidden = false; return; }
+    btn.disabled = true; btn.classList.add('is-busy'); err.hidden = true;
+    GH.api('/auth/mfa/confirm', { method: 'POST', body: { code: code } }).then(function (body) {
+      mfaNew = body; mfaCodes = body.recovery_codes || [];
+      GH.saveSession({ token: body.token, username: body.account.username });
+      $('#mfaCodes').innerHTML = mfaCodes.map(function (c) { return '<li>' + GH.esc(c) + '</li>'; }).join('');
+      $('#mfaCodesAck').checked = false; $('#mfaCodesDone').disabled = true;
+      $('#mfaSetupForm').hidden = true; $('#mfaCodesCard').hidden = false;
+    }).catch(function (e2) { err.textContent = e2.message; err.hidden = false; $('#mfaSetupCode').select(); })
+      .then(function () { btn.disabled = false; btn.classList.remove('is-busy'); });
+  });
+  function codesText() {
+    return 'GoldenHour recovery codes for ' + (mfaNew ? mfaNew.account.username : '') + '\nEach code signs in once. Created ' + new Date().toLocaleString() + '\n\n' + mfaCodes.join('\n') + '\n';
+  }
+  $('#mfaCodesCopy').addEventListener('click', function () {
+    if (navigator.clipboard) navigator.clipboard.writeText(codesText()).then(function () { GH.toast('Copied'); }, function () { GH.toast('Copy did not work — use Download'); });
+  });
+  $('#mfaCodesSave').addEventListener('click', function () {
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([codesText()], { type: 'text/plain' }));
+    a.download = 'goldenhour-recovery-codes.txt'; document.body.appendChild(a); a.click(); a.remove();
+  });
+  $('#mfaCodesAck').addEventListener('change', function () { $('#mfaCodesDone').disabled = !this.checked; });
+  $('#mfaCodesDone').addEventListener('click', function () {
+    var body = mfaNew; mfaNew = null; mfaCodes = []; $('#mfaCodes').innerHTML = '';
+    GH.toast('Authenticator app is on for this login');
+    if (body) route(body); else resume(0);
+  });
+  $('#mfaSetupLater').addEventListener('click', function () { resume(0); });
+  $('#mfaSetupSignOut').addEventListener('click', function () { signOut(); });
 
   function signOut() {
     var had = GH.session();

@@ -529,10 +529,14 @@ async function markArrived(caseCode, payload, io) {
 
   const t = require('./trackingService');
   const aggregate = t.drop(caseCode);
+  /* ETA accuracy: the first road-route ETA against the time it actually took. */
+  const plannedEvt = audit.list(caseCode).find(e => e.event_type === 'ROUTE_PLANNED');
+  const etaError = plannedEvt && plannedEvt.event_data && plannedEvt.event_data.duration_s != null
+    ? Math.round(((Date.now() - new Date(plannedEvt.performed_at).getTime()) / 60000 - plannedEvt.event_data.duration_s / 60) * 10) / 10 : null;
   audit.record(caseCode, 'ARRIVED', {
     hospital_id: hospitalId,
     seconds_accept_to_arrival: Math.round((Date.now() - new Date(record.accepted_at).getTime())/1000),
-    eta_error_minutes: null,
+    eta_error_minutes: etaError,
   }, payload && payload.actor === 'desk' ? { kind: 'desk', hospital_id: hospitalId } : { kind:'crew' });
 
   if (io) {

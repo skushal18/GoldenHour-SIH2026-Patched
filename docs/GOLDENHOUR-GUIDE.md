@@ -21,6 +21,7 @@ The admin console and the ER desk share one sign-in page: the account decides wh
 2. Note `SUPER_ADMIN_USERNAME` (it is `admin`) and `SUPER_ADMIN_PASSWORD`.
 3. Open https://d1k7k7ahunvfhc.cloudfront.net/admin/ and sign in with them.
 4. You are asked to choose a new password straight away (at least 10 characters, not containing the username). Keep it safe — from now on you sign in with it. The secret is not updated and is not used again.
+5. Then set up an **authenticator app** (Google or Microsoft Authenticator, 1Password, Authy…): scan the QR code, type the 6-digit code, and **save the 10 recovery codes** somewhere safe away from the phone. From now on every admin sign-in is password + code. Lost the phone? Use a recovery code, or ask another administrator to **Reset authenticator** on your row.
 
 Forgot the administrator password? Ask whoever manages AWS: it can be reset on the server (see `deploy/aws/README.md`).
 
@@ -65,8 +66,19 @@ Every ambulance has its own login. A case can only be sent from a signed-in ambu
 
 ## Signing in and out (ER desks and administrators)
 
-- Leave GoldenHour for **more than 5 minutes** (close the tab or the browser) and the next visit asks for the password again. A desk screen that stays open stays signed in.
+- **Two sites:** ER desks sign in at `/hospital/`, administrators at `/admin/`. Each refuses the other kind of login.
+- Leave GoldenHour for **longer than the sign-in timeout** (close the tab or the browser) and the next visit asks for the password again. The default is **5 minutes**; the administrator can change it per hospital (**Sign-in timeout** on its row), including **Never** for a dedicated ER screen in a staffed area. A desk screen that stays open stays signed in.
 - The **admin console** also signs out after **30 minutes** without activity.
+- **Security** (top right on the desk and the console): turn on the authenticator app, make new recovery codes, see where the login is signed in and sign out any other browser. If the administrator **requires** the authenticator for a hospital, that desk sets it up at its next sign-in and cannot turn it off.
+- **Forgot the password?** The administrator resets it (the hospital gets a temporary one and chooses a new one at sign-in). There is no email reset yet.
+
+## Hospital logos (administrator)
+
+**Hospital accounts** → **Logo** on the hospital's row → choose a PNG, JPEG or WebP (square works best; it is shrunk to 256 px) → **Save logo**. The ER desk shows it next to the hospital's name at its next sign-in or page load; until then it shows the hospital's initials.
+
+## Pilot metrics (administrator)
+
+**Pilot metrics** tab: pick the dates (and a hospital if you want), read the summary — cases, acceptance rate, time to accept, warning before arrival, ETA accuracy, live-GPS coverage — and **Download CSV** for one de-identified row per case (no names, notes, photos or locations).
 
 ## Sleeping (saves money)
 
