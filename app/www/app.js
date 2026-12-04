@@ -2757,7 +2757,7 @@
       show("unitSigned", signed);
       show("unitManual", !signed);
       show("crewCard", signed);
-      show("deviceCard", signed);
+      show("deviceCard", false);
       const sub = doc.querySelector(".brand-sub");
       if (sub) sub.textContent = signed ? a.registration + (a.unit_name ? " · " + a.unit_name : "") : "Pre-arrival emergency coordination";
       if (!signed) return;
@@ -2819,6 +2819,8 @@
         ["Location", d.location_permission || "—"],
         ["Screen lock", d.screen_lock === true ? "On" : d.screen_lock === false ? "Off" : "—"]
       ];
+      const lockWarn = $("unitLockWarn");
+      if (lockWarn) lockWarn.hidden = d.screen_lock !== false;
       const dl = $("deviceList");
       if (dl) dl.innerHTML = rows.map((r) => '<div class="setting-row"><span class="setting-label">' + escapeHtml(r[0]) + '</span><b class="setting-value">' + escapeHtml(r[1]) + "</b></div>").join("") + /* No screen lock: anyone who picks up this phone can send alerts as this ambulance. */
       (d.screen_lock === false ? '<p class="lock-warning" role="note"><b>This phone has no screen lock.</b> Set a PIN or fingerprint lock in Android Settings → Security, so nobody else can send alerts as this ambulance. GoldenHour adds no extra step before an alert.</p>' : "");
