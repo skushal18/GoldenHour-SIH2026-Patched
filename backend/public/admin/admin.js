@@ -57,30 +57,72 @@
   }
 
   /* ── accounts ────────────────────────────────────────────────────────── */
+  var accById = {};
+  function accName(a) { return a.hospital ? a.hospital.name : (a.username || 'Hospital #' + a.hospital_id); }
+  function accRow(a) {
+    var s = statusOf(a), h = a.hospital;
+    var mark = h ? (h.logo_url ? '<img class="acc-logo" alt="" src="' + esc(h.logo_url) + '">' : '<span class="acc-logo is-mono">' + esc(GH.initials(h.name || '')) + '</span>') : '';
+    var notes = [];
+    if (a.relogin_minutes != null) notes.push(a.relogin_minutes === 0 ? 'Dedicated screen' : 'Re-login after ' + reloginLabel(a.relogin_minutes));
+    if (a.mfa_required) notes.push('Authenticator required'); else if (a.mfa_enabled) notes.push('Authenticator on');
+    var who = '<div class="acc-name">' + mark + '<div><span class="acc-title">' + esc(accName(a)) + '</span><div class="sub">' +
+      esc(h ? [h.district, h.state].filter(Boolean).join(' · ') : '') + '</div>' + (notes.length ? '<div class="acc-tags">' + notes.map(function (n) { return '<span>' + esc(n) + '</span>'; }).join('') + '</div>' : '') + '</div></div>';
+    var pending = a.state === 'PENDING' || a.state === 'EXPIRED';
+    var user = a.username ? esc(a.username) : '<span class="sub">chosen at activation</span>';
+    var when = pending ? (a.activation_expires_at ? 'Code expires ' + esc(GH.dateTime(a.activation_expires_at)) : '—') : esc(GH.dateTime(a.last_login_at));
+    return '<tr><td>' + who + '</td><td class="mono">' + user + '</td><td><span class="status ' + s[1] + '">' + s[0] + '</span></td><td>' + when + '</td>' +
+      '<td class="actions"><button type="button" class="c-btn acc-opts" data-opts="' + a.account_id + '" aria-haspopup="dialog">Options</button></td></tr>';
+  }
+  function accTable(rows, empty) {
+    return '<div class="panel table-box"><table class="table"><thead><tr><th>Hospital</th><th>Username</th><th>Status</th><th>Code / last sign-in</th><th><span class="sr-only">Options</span></th></tr></thead><tbody>' +
+      (rows.length ? rows.map(accRow).join('') : '<tr><td colspan="5" class="table-empty">' + empty + '</td></tr>') + '</tbody></table></div>';
+  }
   function loadAccounts() {
-    var q = $('#accSearch').value.trim(), st = $('#accState').value, status = $('#accStatus').value;
-    GH.api('/admin/accounts?q=' + encodeURIComponent(q) + '&state=' + encodeURIComponent(st) + '&status=' + encodeURIComponent(status)).then(function (b) {
-      var rows = (b.accounts || []).map(function (a) {
-        var s = statusOf(a), h = a.hospital;
-        var mark = a.role === 'HOSPITAL_STAFF' && h ? (h.logo_url ? '<img class="acc-logo" alt="" src="' + esc(h.logo_url) + '">' : '<span class="acc-logo is-mono">' + esc(GH.initials(h.name || '')) + '</span>') : '';
-        var who = a.role === 'SUPER_ADMIN' ? '<div style="font-weight:500">GoldenHour administrator</div><div class="sub">Console access only · authenticator ' + (a.mfa_enabled ? 'on' : 'off') + '</div>'
-          : '<div class="acc-name">' + mark + '<span style="font-weight:500">' + esc(h ? h.name : 'Hospital #' + a.hospital_id) + '</span></div><div class="sub">' + esc(h ? [h.district, h.state, h.ownership].filter(Boolean).join(' · ') : '') + '</div>' +
-            (a.relogin_minutes == null ? '' : '<div class="sub relogin-note">' + (a.relogin_minutes === 0 ? 'Dedicated screen · stays signed in' : 'Asks for the password after ' + reloginLabel(a.relogin_minutes) + ' away') + '</div>');
-        var self = me && a.account_id === me.account_id;
-        var pending = a.state === 'PENDING' || a.state === 'EXPIRED';
-        var btn = function (what, label, cls) { return '<button type="button" class="c-btn-link' + (cls ? ' ' + cls : '') + '" data-acc="' + a.account_id + '" data-do="' + what + '">' + label + '</button>'; };
-        var acts = self ? '<span class="sub">you</span>'
-          : pending ? btn('code', a.state === 'EXPIRED' ? 'Issue a new code' : 'Re-issue code')
-          : (a.role === 'HOSPITAL_STAFF' ? btn('code', 'New activation code') + btn('relogin', 'Sign-in timeout') + btn('logo', 'Logo') : '') + btn('reset', 'Reset password') +
-            (a.role === 'HOSPITAL_STAFF' ? btn('mfareq', a.mfa_required ? 'Stop requiring authenticator' : 'Require authenticator') : '') +
-            (a.mfa_enabled ? btn('mfa', 'Reset authenticator') : '') +
-            (a.status === 'DISABLED' ? btn('enable', 'Enable') : btn('disable', 'Disable', 'danger'));
-        var user = a.username ? esc(a.username) : '<span class="sub">chosen at activation</span>';
-        var when = pending ? (a.activation_expires_at ? 'Code expires ' + esc(GH.dateTime(a.activation_expires_at)) : '—') : esc(GH.dateTime(a.last_login_at));
-        return '<tr data-name="' + esc(a.username || (h ? h.name : '')) + '" data-hospital="' + esc(a.hospital_id == null ? '' : a.hospital_id) + '" data-logo="' + esc(h && h.logo_url || '') + '" data-relogin="' + (a.relogin_minutes == null ? '' : a.relogin_minutes) + '"><td>' + who + '</td><td class="mono">' + user + '</td><td><span class="status ' + s[1] + '">' + s[0] + '</span></td><td>' + when + '</td><td class="actions">' + acts + '</td></tr>';
-      }).join('');
-      $('#accRows').innerHTML = rows || '<tr><td colspan="5" class="table-empty">No logins match. Create them with “Create logins for all hospitals”, or one at a time with the form on the right.</td></tr>';
+    var q = $('#accSearch').value.trim(), st = $('#accState').value;
+    GH.api('/admin/accounts?q=' + encodeURIComponent(q) + '&state=' + encodeURIComponent(st)).then(function (b) {
+      /* Administrators are not hospitals: they are under Security (side bar). */
+      var all = (b.accounts || []).filter(function (a) { return a.role === 'HOSPITAL_STAFF'; });
+      accById = {};
+      all.forEach(function (a) { accById[a.account_id] = a; });
+      var active = all.filter(function (a) { return a.state === 'ACTIVE' || a.state === 'LOCKED'; });
+      var waiting = all.filter(function (a) { return a.state === 'PENDING' || a.state === 'EXPIRED'; });
+      var off = all.filter(function (a) { return a.state === 'DISABLED'; });
+      $('#accRows').innerHTML = active.length ? active.map(accRow).join('')
+        : '<tr><td colspan="5" class="table-empty">' + (q || st ? 'No active hospital matches.' : 'No active hospitals yet. Use “＋ Add hospital login” — a hospital shows here once its login is active.') + '</td></tr>';
+      $('#accMore').innerHTML =
+        (waiting.length ? '<details class="acc-group"' + (waiting.length <= 5 ? ' open' : '') + '><summary>Waiting for activation <span class="count">' + waiting.length + '</span></summary>' +
+          '<p class="sub">Added, with a one-time activation code. Each moves to the list above once the hospital activates it.</p>' + accTable(waiting, '') + '</details>' : '') +
+        (off.length ? '<details class="acc-group"><summary>Disabled <span class="count">' + off.length + '</span></summary>' + accTable(off, '') + '</details>' : '');
     }).catch(function (e) { $('#accRows').innerHTML = '<tr><td colspan="5" class="table-empty">' + esc(e.message) + '</td></tr>'; });
+  }
+
+  /* ── Options: every setting of one hospital login in one box ─────────── */
+  function openOptions(id) {
+    var a = accById[id]; if (!a) return;
+    var pending = a.state === 'PENDING' || a.state === 'EXPIRED';
+    var opt = function (what, label, hint, cls) {
+      return '<button type="button" class="opt' + (cls ? ' ' + cls : '') + '" data-acc="' + a.account_id + '" data-do="' + what + '"><b>' + esc(label) + '</b><span>' + esc(hint) + '</span></button>';
+    };
+    var timeout = a.relogin_minutes == null ? 'Server default' : a.relogin_minutes === 0 ? 'Never (dedicated screen)' : reloginLabel(a.relogin_minutes);
+    var html = '<div class="opt-head">' + (a.hospital && a.hospital.logo_url ? '<img class="acc-logo" alt="" src="' + esc(a.hospital.logo_url) + '">' : '<span class="acc-logo is-mono">' + esc(GH.initials(accName(a))) + '</span>') +
+      '<div><b>' + esc(accName(a)) + '</b><div class="sub">' + esc(a.username || 'Waiting for activation') + ' · ' + esc(statusOf(a)[0]) + '</div></div></div>';
+    if (pending) {
+      html += '<div class="opt-group"><h3>Sign-in</h3>' + opt('code', a.state === 'EXPIRED' ? 'Issue a new activation code' : 'Re-issue the activation code', 'The old code stops working.') + '</div>' +
+        '<div class="opt-group"><h3>Look</h3>' + opt('logo', 'Logo', a.hospital && a.hospital.logo_url ? 'Change or remove it.' : 'Shown on its ER desk after sign-in.') + '</div>' +
+        '<div class="opt-group"><h3>Access</h3>' + opt('disable', 'Disable', 'The code stops working until enabled again.', 'danger') + '</div>';
+    } else {
+      html += '<div class="opt-group"><h3>Sign-in</h3>' +
+          opt('relogin', 'Sign-in timeout', 'Now: ' + timeout + '.') +
+          opt('reset', 'Reset password', 'Signs the desk out; gives a temporary password.') +
+          opt('code', 'New activation code', 'The hospital chooses a new username and password.') + '</div>' +
+        '<div class="opt-group"><h3>Security</h3>' +
+          opt('mfareq', a.mfa_required ? 'Stop requiring the authenticator' : 'Require the authenticator', a.mfa_required ? 'It stays on if they set it up.' : 'Set up at their next sign-in, before the desk opens.') +
+          (a.mfa_enabled ? opt('mfa', 'Reset authenticator', 'Only if they lost the phone and the recovery codes.') : '') + '</div>' +
+        '<div class="opt-group"><h3>Look</h3>' + opt('logo', 'Logo', a.hospital && a.hospital.logo_url ? 'Change or remove it.' : 'Shown on its ER desk after sign-in.') + '</div>' +
+        '<div class="opt-group"><h3>Access</h3>' + (a.status === 'DISABLED' ? opt('enable', 'Enable', 'The login works again.') : opt('disable', 'Disable', 'The ER desk is signed out at once.', 'danger')) + '</div>';
+    }
+    if (a.status === 'DISABLED' && pending) html = html.replace('data-do="disable"', 'data-do="enable"');
+    GH.openSheet('Options', html);
   }
 
   /* ── a hospital's logo on its ER desk ───────────────────────────────────── */
@@ -156,17 +198,18 @@
   }
 
   function accountAction(id, what, btn) {
-    var name = btn.closest('tr').dataset.name;
+    var acc = accById[id] || {};
+    var name = acc.role === 'SUPER_ADMIN' ? (acc.username || 'this administrator') : accName(acc);
     if (what === 'mfareq') {
-      var on = /^Require/.test(btn.textContent);
+      var on = !acc.mfa_required;
       if (!window.confirm(on ? 'Require the authenticator app for ' + name + '? They set it up at their next sign-in, before the ER desk opens.' : 'Stop requiring the authenticator app for ' + name + '? It stays on if they set it up; they may turn it off.')) return;
       btn.disabled = true;
       return GH.api('/admin/accounts/' + id + '/mfa-required', { method: 'PUT', body: { required: on } })
-        .then(function () { GH.toast(on ? 'Authenticator required for ' + name : 'No longer required for ' + name); loadAccounts(); })
+        .then(function () { GH.closeSheet(); GH.toast(on ? 'Authenticator required for ' + name : 'No longer required for ' + name); loadAccounts(); })
         .catch(function (e) { GH.toast(e.message); btn.disabled = false; });
     }
-    if (what === 'logo') { var tr = btn.closest('tr'); return logoSheet(tr.dataset.hospital, name, tr.dataset.logo); }
-    if (what === 'relogin') return reloginSheet(id, name, btn.closest('tr').dataset.relogin === '' ? null : Number(btn.closest('tr').dataset.relogin));
+    if (what === 'logo') return logoSheet(acc.hospital_id, name, acc.hospital && acc.hospital.logo_url);
+    if (what === 'relogin') return reloginSheet(id, name, acc.relogin_minutes == null ? null : Number(acc.relogin_minutes));
     var ask = { reset: 'Reset the password for ' + name + '? Their current sessions end and they get a new temporary password.',
       code: 'Issue a new activation code for ' + name + '? Any earlier code stops working; if the login is in use, its password stops working and the hospital chooses a new username and password with the code.',
       disable: 'Disable ' + name + '? Their ER desk is signed out at once.', enable: 'Enable ' + name + ' again?',
@@ -180,7 +223,7 @@
           '<p>Give this to <b>' + esc(b.account.username) + '</b> privately. It is shown only now; they must change it at first sign-in.</p>' +
           '<div class="secret"><code>' + esc(b.temporary_password) + '</code></div>');
       } else if (what === 'code') showCode('New activation code', b);
-      else GH.toast({ disable: name + ' disabled', enable: name + ' enabled', mfa: 'Authenticator reset for ' + name }[what]);
+      else { GH.closeSheet(); GH.toast({ disable: name + ' disabled', enable: name + ' enabled', mfa: 'Authenticator reset for ' + name }[what]); }
       loadAccounts(); loadCoverage();
     }).catch(function (e) { GH.toast(e.message); btn.disabled = false; });
   }
@@ -189,6 +232,7 @@
     if (!window.confirm('Create a login, waiting for activation, for every hospital in the GoldenHour directory that does not have one?\n\nThe activation codes are downloaded once, as a CSV. Keep that file safe and delete it once the hospitals have activated.')) return;
     var btn = $('#bulkBtn');
     btn.disabled = true; btn.textContent = 'Creating…';
+    $('#createBack').hidden = true;
     GH.api('/admin/accounts/activation-codes', { method: 'POST', body: {}, timeoutMs: 120000 }).then(function (b) {
       var rows = b.created || [];
       if (rows.length) downloadCsv(rows);
@@ -653,8 +697,19 @@
     var accTimer = null;
     $('#accSearch').addEventListener('input', function () { clearTimeout(accTimer); accTimer = setTimeout(loadAccounts, 250); });
     $('#accState').addEventListener('change', loadAccounts);
-    $('#accStatus').addEventListener('change', loadAccounts);
-    $('#accRows').addEventListener('click', function (e) { var b = e.target.closest('[data-do]'); if (b) accountAction(b.dataset.acc, b.dataset.do, b); });
+    $('[data-pane="accounts"]').addEventListener('click', function (e) { var b = e.target.closest('[data-opts]'); if (b) openOptions(b.dataset.opts); });
+    /* Options box (and the Administrators list under Security) act from the sheet. */
+    $('#sheetBody').addEventListener('click', function (e) { var b = e.target.closest('[data-do][data-acc]'); if (b) accountAction(b.dataset.acc, b.dataset.do, b); });
+    /* Add a hospital login: a dialog, not a column. */
+    var openCreate = function () {
+      $('#createBack').hidden = false; $('#createResult').hidden = true; $('#createError').hidden = true;
+      setTimeout(function () { $('#createHospital').focus(); }, 30);
+    };
+    var closeCreate = function () { $('#createBack').hidden = true; $('#addLoginBtn').focus(); };
+    $('#addLoginBtn').addEventListener('click', openCreate);
+    $('#createClose').addEventListener('click', closeCreate);
+    $('#createBack').addEventListener('click', function (e) { if (e.target.id === 'createBack') closeCreate(); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$('#createBack').hidden) closeCreate(); });
     $('#bulkBtn').addEventListener('click', bulkCreate);
     $$('input[name="createMode"]').forEach(function (r) { r.addEventListener('change', syncMode); });
     $('#createHospital').addEventListener('input', searchPicker);
@@ -699,7 +754,7 @@
     $('#metCsv').addEventListener('click', downloadMetrics);
     ['metFrom', 'metTo', 'metHospital'].forEach(function (id) { $('#' + id).addEventListener('change', loadMetrics); });
     $('#adminSignOut').addEventListener('click', function () { window.GHSignOut(); });
-    $('#adminSecurity').addEventListener('click', function () { if (window.GHSecurity) window.GHSecurity.open(); else openSecurity(); });
+    $('#adminSecurity').addEventListener('click', function () { if (window.GHSecurity) window.GHSecurity.open(adminsBlock); else openSecurity(); });
     $('#sheetBody').addEventListener('click', function (e) {
       var t = e.target.closest('[data-sec]');
       if (!t) return;
@@ -741,12 +796,28 @@
     }).catch(function (e) { GH.toast(e.message); }).then(function () { btn.disabled = false; });
   }
 
+  /* GoldenHour administrators, for the Security panel. */
+  function adminsBlock() {
+    return GH.api('/admin/accounts').then(function (b) {
+      var admins = (b.accounts || []).filter(function (a) { return a.role === 'SUPER_ADMIN'; });
+      admins.forEach(function (a) { accById[a.account_id] = a; });
+      return '<section class="sec-block"><h3>GoldenHour administrators</h3><ul class="sec-sessions">' + admins.map(function (a) {
+        var self = me && a.account_id === me.account_id;
+        return '<li class="sec-session' + (self ? ' is-current' : '') + '"><div><b>' + esc(a.username) + '</b>' + (self ? ' <span class="status status-active">You</span>' : '') +
+          '<small>Console access only · authenticator ' + (a.mfa_enabled ? 'on' : 'off') + ' · last sign-in ' + esc(GH.dateTime(a.last_login_at)) + '</small></div>' +
+          (!self && a.mfa_enabled ? '<button type="button" class="c-btn-link danger" data-acc="' + a.account_id + '" data-do="mfa">Reset authenticator</button>' : '') + '</li>';
+      }).join('') + '</ul></section>';
+    });
+  }
+
   function start(account, security) {
     stop();
     me = account;
     bindOnce();
     syncMode();
     $('#adminName').textContent = account.username;
+    if ($('#adminInitials')) $('#adminInitials').textContent = GH.initials(account.username || 'A');
+    if ($('#adminMeta')) $('#adminMeta').textContent = 'Administrator · authenticator ' + (account.mfa_enabled ? 'on' : 'off');
     loadStates(); loadCoverage(); loadKpis(); showTab('accounts');
     timers.push(setInterval(function () { loadKpis(); loadCoverage(); if (!$('[data-pane="ambulances"]').hidden) loadAmbulances(); }, 15000));
     timers.push(setInterval(function () { if (!$('[data-pane="live"]').hidden) loadLive(); }, 10000));

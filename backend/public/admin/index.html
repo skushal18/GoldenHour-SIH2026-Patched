@@ -129,16 +129,19 @@
 <!-- ═══════════════════════ Admin console ═══════════════════════ -->
 <div id="viewAdmin" hidden>
   <header class="adminbar">
-    <div class="brand"><span class="mark gh-mark" data-logo aria-hidden="true"></span>GoldenHour <small>Administration</small></div>
+    <div class="brand"><span class="mark gh-mark" data-logo aria-hidden="true"></span><div class="brand-text"><b>GoldenHour</b><small>Administration</small></div></div>
     <nav class="adminnav" aria-label="Administration">
-      <button type="button" data-tab="accounts" aria-current="page">Hospital accounts</button>
-      <button type="button" data-tab="directory">Directory</button>
-      <button type="button" data-tab="ambulances">Ambulances</button>
-      <button type="button" data-tab="live">Live cases</button>
-      <button type="button" data-tab="metrics">Pilot metrics</button>
-      <button type="button" data-tab="audit">Audit log</button>
+      <button type="button" data-tab="accounts" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21V9l9-6 9 6v12h-6v-6H9v6z"/></svg><span>Hospital accounts</span></button>
+      <button type="button" data-tab="directory"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h12a4 4 0 0 1 4 4v12H8a4 4 0 0 1-4-4z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg><span>Directory</span></button>
+      <button type="button" data-tab="ambulances"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 16V8h11v8M13 11h4l4 4v1"/><circle cx="6" cy="17.5" r="2"/><circle cx="17" cy="17.5" r="2"/></svg><span>Ambulances</span></button>
+      <button type="button" data-tab="live"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg><span>Live cases</span></button>
+      <button type="button" data-tab="metrics"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Pilot metrics</span></button>
+      <button type="button" data-tab="audit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6l1 2h3v15H5V6h3z"/><path d="M9 12h6M9 16h4"/></svg><span>Audit log</span></button>
     </nav>
-    <div class="who"><span id="adminName"></span> · <button id="adminSecurity" type="button">Security</button> · <button id="adminSignOut" type="button">Sign out</button></div>
+    <div class="who">
+      <div class="who-card"><span class="who-avatar" id="adminInitials" aria-hidden="true">A</span><div><b id="adminName"></b><small id="adminMeta">Administrator</small></div></div>
+      <div class="who-actions"><button id="adminSecurity" type="button">Security</button><button id="adminSignOut" type="button">Sign out</button></div>
+    </div>
   </header>
 
   <div class="admin-wrap">
@@ -153,27 +156,18 @@
       <!-- accounts -->
       <section data-pane="accounts">
         <div class="admin-head">
-          <div class="title"><h1>Hospital accounts</h1><p>Each login opens one hospital's ER desk and nothing else.</p></div>
+          <div class="title"><h1>Hospital accounts</h1><p>Active hospitals on GoldenHour. Each login opens one hospital's ER desk and nothing else.</p></div>
           <label class="c-field">Search<input id="accSearch" type="search" placeholder="Hospital, username, district"></label>
           <label class="c-field">State<select id="accState"><option value="">All states</option></select></label>
-          <label class="c-field">Status<select id="accStatus">
-            <option value="">Any status</option><option value="PENDING">Pending activation</option><option value="EXPIRED">Activation code expired</option>
-            <option value="ACTIVE">Active</option><option value="LOCKED">Locked</option><option value="DISABLED">Disabled</option>
-          </select></label>
-        </div>
-        <div class="panel panel-pad bulk-box">
-          <div class="bulk-text">
-            <h2>Create logins for all hospitals</h2>
-            <p class="sub">Every hospital in the GoldenHour directory without a login gets one, waiting for activation, with a one-time code valid for 7 days. You download the codes once, as a CSV; the server keeps only their hashes. Each hospital then chooses its own username and password.</p>
-          </div>
-          <button id="bulkBtn" type="button" class="c-btn c-btn-primary">Create logins for all hospitals</button>
+          <button id="addLoginBtn" type="button" class="c-btn c-btn-primary add-login">＋ Add hospital login</button>
         </div>
         <div class="panel table-box">
           <table class="table">
-            <thead><tr><th>Hospital</th><th>Username</th><th>Status</th><th>Last sign-in</th><th><span class="sr-only">Actions</span></th></tr></thead>
+            <thead><tr><th>Hospital</th><th>Username</th><th>Status</th><th>Last sign-in</th><th><span class="sr-only">Options</span></th></tr></thead>
             <tbody id="accRows"><tr><td colspan="5" class="table-empty">Loading…</td></tr></tbody>
           </table>
         </div>
+        <div id="accMore" class="acc-more"></div>
       </section>
 
       <!-- directory -->
@@ -299,32 +293,7 @@
     </main>
 
     <aside class="admin-side">
-      <form id="createForm" class="panel panel-pad" novalidate>
-        <h2>Create a hospital login</h2>
-        <div class="c-field picker">Hospital
-          <input id="createHospital" type="search" autocomplete="off" placeholder="Search the GoldenHour directory" aria-describedby="createHospitalHint" aria-autocomplete="list" aria-controls="createPicker">
-          <div id="createPicker" class="picker-list" role="listbox" hidden></div>
-          <span id="createHospitalHint" class="c-hint">Pick a hospital from the list.</span>
-        </div>
-        <fieldset class="c-choice">
-          <legend>How the hospital signs in the first time</legend>
-          <label><input type="radio" name="createMode" value="activation" checked> Activation code — the hospital chooses its own username and password</label>
-          <label><input type="radio" name="createMode" value="password"> Temporary password — you choose the username</label>
-        </fieldset>
-        <label class="c-field" id="createUserField" hidden>Username
-          <input id="createUser" type="text" autocapitalize="none" spellcheck="false" placeholder="Suggested when you pick a hospital">
-          <span class="c-hint">Letters, digits, dot, dash or underscore.</span>
-        </label>
-        <div id="createError" class="c-alert c-alert-error" role="alert" hidden></div>
-        <div id="createResult" hidden>
-          <div class="c-alert c-alert-ok" role="status" id="createResultText"></div>
-          <div class="c-field" style="margin-top:10px"><span id="createSecretLabel">Temporary password</span>
-            <div class="secret"><code id="createSecret"></code><button type="button" class="c-btn-link" id="copySecret">Copy</button></div>
-            <span class="c-hint" id="createSecretHint">Shown once. Give it to the hospital privately; they must change it at first sign-in.</span>
-          </div>
-        </div>
-        <button id="createBtn" class="c-btn c-btn-primary" type="submit">Create login</button>
-      </form>
+
 
       <section class="panel panel-pad" aria-labelledby="hCoverage">
         <h2 id="hCoverage">Coverage</h2>
@@ -334,6 +303,45 @@
   </div>
 </div>
 
+<div id="createBack" class="sheet-back create-back" hidden>
+  <div class="sheet create-sheet" role="dialog" aria-modal="true" aria-labelledby="hCreate">
+    <button type="button" class="icon-btn close" id="createClose" aria-label="Close">×</button>
+    <h2 id="hCreate">Add a hospital login</h2>
+    <p class="sub">The hospital appears under Hospital accounts as soon as you add it — waiting for activation, or active straight away with a temporary password.</p>
+        <form id="createForm" novalidate>
+          <div class="c-field picker">Hospital
+            <input id="createHospital" type="search" autocomplete="off" placeholder="Search the GoldenHour directory" aria-describedby="createHospitalHint" aria-autocomplete="list" aria-controls="createPicker">
+            <div id="createPicker" class="picker-list" role="listbox" hidden></div>
+            <span id="createHospitalHint" class="c-hint">Pick a hospital from the list.</span>
+          </div>
+          <fieldset class="c-choice">
+            <legend>How the hospital signs in the first time</legend>
+            <label><input type="radio" name="createMode" value="activation" checked> Activation code — the hospital chooses its own username and password</label>
+            <label><input type="radio" name="createMode" value="password"> Temporary password — you choose the username</label>
+          </fieldset>
+          <label class="c-field" id="createUserField" hidden>Username
+            <input id="createUser" type="text" autocapitalize="none" spellcheck="false" placeholder="Suggested when you pick a hospital">
+            <span class="c-hint">Letters, digits, dot, dash or underscore.</span>
+          </label>
+          <div id="createError" class="c-alert c-alert-error" role="alert" hidden></div>
+          <div id="createResult" hidden>
+            <div class="c-alert c-alert-ok" role="status" id="createResultText"></div>
+            <div class="c-field" style="margin-top:10px"><span id="createSecretLabel">Temporary password</span>
+              <div class="secret"><code id="createSecret"></code><button type="button" class="c-btn-link" id="copySecret">Copy</button></div>
+              <span class="c-hint" id="createSecretHint">Shown once. Give it to the hospital privately; they must change it at first sign-in.</span>
+            </div>
+          </div>
+          <button id="createBtn" class="c-btn c-btn-primary" type="submit">Create login</button>
+        </form>
+          <div class="bulk-box">
+            <div class="bulk-text">
+              <h3>Or: every hospital at once</h3>
+              <p class="sub">Every hospital in the GoldenHour directory without a login gets one, waiting for activation, with a one-time code valid for 7 days. You download the codes once, as a CSV; the server keeps only their hashes. Each hospital then chooses its own username and password.</p>
+            </div>
+            <button id="bulkBtn" type="button" class="c-btn c-btn-primary">Create logins for all hospitals</button>
+          </div>
+  </div>
+</div>
 <!-- shared overlays -->
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 <div id="lightbox" class="lightbox" hidden><button type="button" class="close" id="lightboxClose" aria-label="Close photo">×</button><img id="lightboxImg" alt=""></div>

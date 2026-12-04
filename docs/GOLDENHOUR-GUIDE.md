@@ -25,6 +25,12 @@ The admin console and the ER desk share one sign-in page: the account decides wh
 
 Forgot the administrator password? Ask whoever manages AWS: it can be reset on the server (see `deploy/aws/README.md`).
 
+## The admin console at a glance
+
+The **side bar** holds everything: Hospital accounts, Directory, Ambulances, Live cases, Pilot metrics, Audit log — and at the bottom your own login (authenticator status), **Security** and **Sign out**. Other administrators are listed under **Security**, where a lost authenticator can be reset.
+
+**Hospital accounts** lists the **active** hospitals. **＋ Add hospital login** opens a dialog to add one (or every directory hospital at once); a new login appears straight away — under *Waiting for activation* until the hospital activates it. Each hospital's **Options** box holds all its settings: sign-in timeout, reset password, new activation code, require or reset the authenticator, logo, disable/enable.
+
 ## Give the hospitals their logins
 
 1. In the admin console: **Hospital accounts** → **Create logins for all hospitals** → confirm.
