@@ -878,6 +878,182 @@ Resources:
       TreatMissingData: notBreaching
       AlarmActions: [!Ref AlertTopic]
 
+  DbMemoryAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: goldenhour-db-memory-low
+      AlarmDescription: RDS freeable memory below 80 MB for 15 minutes (db.t4g.micro has 1 GB)
+      Namespace: AWS/RDS
+      MetricName: FreeableMemory
+      Dimensions: [{ Name: DBInstanceIdentifier, Value: !Ref Database }]
+      Statistic: Average
+      Period: 300
+      EvaluationPeriods: 3
+      Threshold: 83886080
+      ComparisonOperator: LessThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertTopic]
+
+  HealthSlowAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: goldenhour-health-slow
+      AlarmDescription: /health took longer than 8 seconds twice in a row (the server is struggling)
+      Namespace: AWS/Lambda
+      MetricName: Duration
+      Dimensions: [{ Name: FunctionName, Value: !Ref HealthProbe }]
+      Statistic: Maximum
+      Period: 300
+      EvaluationPeriods: 2
+      DatapointsToAlarm: 2
+      Threshold: 8000
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertTopic]
+
+  SleeperErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: goldenhour-sleeper-failing
+      AlarmDescription: The idle sleeper failed (GoldenHour may stay awake and cost more, or fail to sleep cleanly)
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions: [{ Name: FunctionName, Value: !Ref Sleeper }]
+      Statistic: Sum
+      Period: 900
+      EvaluationPeriods: 2
+      DatapointsToAlarm: 2
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertTopic]
+
+  WakerErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: goldenhour-waker-failing
+      AlarmDescription: The waker failed — GoldenHour may not start when a desk or ambulance needs it
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions: [{ Name: FunctionName, Value: !Ref Waker }]
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertTopic]
+
+  # ==========================================================================
+  # Backups beyond the 1 day of automated backups the Free plan allows: a
+  # manual snapshot at most once a day while the database runs, the newest
+  # 7 kept. While the database is stopped (asleep) its data cannot change,
+  # so the newest snapshot stays current and none is taken. Restore drill:
+  # infra/scripts/restore-test.sh.
+  # ==========================================================================
+  SnapshotRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement: [{ Effect: Allow, Principal: { Service: lambda.amazonaws.com }, Action: sts:AssumeRole }]
+      ManagedPolicyArns: [arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole]
+      Policies:
+        - PolicyName: goldenhour-snapshots
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [rds:DescribeDBInstances, rds:DescribeDBSnapshots]
+                Resource: '*'
+              - Effect: Allow
+                Action: [rds:CreateDBSnapshot, rds:AddTagsToResource]
+                Resource:
+                  - !Sub 'arn:aws:rds:${AWS::Region}:${AWS::AccountId}:db:goldenhour-db'
+                  - !Sub 'arn:aws:rds:${AWS::Region}:${AWS::AccountId}:snapshot:goldenhour-daily-*'
+              - Effect: Allow
+                Action: rds:DeleteDBSnapshot
+                Resource: !Sub 'arn:aws:rds:${AWS::Region}:${AWS::AccountId}:snapshot:goldenhour-daily-*'
+      Tags: [{ Key: Project, Value: GoldenHour }]
+
+  SnapshotLogs:
+    Type: AWS::Logs::LogGroup
+    Properties: { LogGroupName: /aws/lambda/goldenhour-daily-snapshot, RetentionInDays: 30, Tags: [{ Key: Project, Value: GoldenHour }] }
+
+  SnapshotKeeper:
+    Type: AWS::Lambda::Function
+    DependsOn: SnapshotLogs
+    Properties:
+      FunctionName: goldenhour-daily-snapshot
+      Description: Daily manual RDS snapshot while the database runs; keeps the newest 7
+      Runtime: python3.13
+      Architectures: [arm64]
+      Handler: index.handler
+      Timeout: 60
+      Role: !GetAtt SnapshotRole.Arn
+      Environment: { Variables: { DB_ID: goldenhour-db, KEEP: '7', EVERY_HOURS: '20' } }
+      Code:
+        ZipFile: |
+          import os, datetime, boto3
+          rds = boto3.client('rds')
+          PREFIX = 'goldenhour-daily-'
+          def handler(event, context):
+              db = os.environ['DB_ID']; keep = int(os.environ['KEEP']); every = float(os.environ['EVERY_HOURS'])
+              status = rds.describe_db_instances(DBInstanceIdentifier=db)['DBInstances'][0]['DBInstanceStatus']
+              snaps = [s for s in rds.describe_db_snapshots(DBInstanceIdentifier=db, SnapshotType='manual')['DBSnapshots']
+                       if s['DBSnapshotIdentifier'].startswith(PREFIX)]
+              done = sorted([s for s in snaps if s.get('SnapshotCreateTime')], key=lambda s: s['SnapshotCreateTime'])
+              now = datetime.datetime.now(datetime.timezone.utc)
+              newest = done[-1]['SnapshotCreateTime'] if done else None
+              made = None
+              if status == 'available' and (newest is None or (now - newest).total_seconds() > every * 3600) \
+                      and not any(s['Status'] == 'creating' for s in snaps):
+                  made = PREFIX + now.strftime('%Y%m%d-%H%M')
+                  rds.create_db_snapshot(DBInstanceIdentifier=db, DBSnapshotIdentifier=made,
+                                         Tags=[{'Key': 'Project', 'Value': 'GoldenHour'}, {'Key': 'Kind', 'Value': 'daily'}])
+              ready = [s for s in done if s['Status'] == 'available']
+              removed = []
+              for s in ready[:max(0, len(ready) - keep)]:
+                  rds.delete_db_snapshot(DBSnapshotIdentifier=s['DBSnapshotIdentifier']); removed.append(s['DBSnapshotIdentifier'])
+              out = {'db_status': status, 'created': made, 'kept': len(ready) - len(removed), 'removed': removed,
+                     'newest': newest.isoformat() if newest else None}
+              print(out)
+              return out
+      Tags: [{ Key: Project, Value: GoldenHour }]
+
+  SnapshotSchedule:
+    Type: AWS::Events::Rule
+    Properties:
+      Name: goldenhour-daily-snapshot
+      Description: Every 6 hours; takes a snapshot at most once a day, only while the database runs
+      ScheduleExpression: rate(6 hours)
+      State: ENABLED
+      Targets: [{ Id: snapshot, Arn: !GetAtt SnapshotKeeper.Arn }]
+
+  SnapshotPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref SnapshotKeeper
+      Action: lambda:InvokeFunction
+      Principal: events.amazonaws.com
+      SourceArn: !GetAtt SnapshotSchedule.Arn
+
+  SnapshotErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: goldenhour-snapshot-failing
+      AlarmDescription: The daily database snapshot failed
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions: [{ Name: FunctionName, Value: !Ref SnapshotKeeper }]
+      Statistic: Sum
+      Period: 21600
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertTopic]
+
   MonthlyBudget:
     Type: AWS::Budgets::Budget
     Properties:
