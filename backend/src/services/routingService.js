@@ -203,7 +203,13 @@ async function routeFor(caseCode, from, to) {
   return route;
 }
 
+/** A one-off road route (no case cache): null when routing is off or fails. */
+async function routeBetween(from, to) {
+  if (!ENABLED || !from || !to || from.lat == null || to.lat == null) return null;
+  try { return await fetchAny(from, to); } catch (_) { return null; }
+}
+
 const planned = new Set();
 function drop(caseCode) { cache.delete(caseCode); planned.delete(caseCode); }
 
-module.exports = { routeFor, drop, instruction, amazonManeuver, ENABLED, BASE, PROVIDER };
+module.exports = { routeFor, routeBetween, drop, instruction, amazonManeuver, ENABLED, BASE, PROVIDER };

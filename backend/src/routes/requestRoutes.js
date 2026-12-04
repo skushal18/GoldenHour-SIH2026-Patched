@@ -19,8 +19,10 @@ const express = require('express');
 const router = express.Router();
 
 const { CASE_TYPES } = require('../data/caseTypes');
-const { createBroadcast, cancelBroadcast, markArrived, toAmbulanceStatus, crewTokenValid, recordPosition, hospitalEnd } = require('../services/broadcastService');
+const { crewDivert, DIVERT_REASONS, createBroadcast, cancelBroadcast, markArrived, toAmbulanceStatus, crewTokenValid, recordPosition, hospitalEnd } = require('../services/broadcastService');
 const routing = require('../services/routingService');
+const fallback = require('../services/fallbackService');
+const audit = require('../services/auditService');
 const tracking = require('../services/trackingService');
 const { getStore } = require('../store');
 const { validateBroadcast } = require('../services/validation');
@@ -204,6 +206,57 @@ router.get('/requests/:code/route', readLimiter, async (req, res, next) => {
       route,
       live: { distance_km: live.distance_km == null ? null : live.distance_km, live_eta_minutes: live.live_eta_minutes, est_eta_minutes: live.est_eta_minutes, eta_source: live.eta_source },
       navigate_url: end ? 'https://www.google.com/maps/dir/?api=1&destination=' + end.lat + ',' + end.lng + '&travelmode=driving' : null,
+    });
+  } catch (err) { next(err); }
+});
+
+/* The crew diverts an accepted case (patient got worse, road blocked…): it
+   is offered to the other GoldenHour hospitals nearby and the accepting desk
+   is told the ambulance is not coming. */
+router.get('/requests/:code/divert-reasons', readLimiter, (req, res) => res.json({ success: true, reasons: DIVERT_REASONS }));
+router.post('/requests/:code/divert', broadcastLimiter, async (req, res, next) => {
+  try {
+    if (!(await loadForCrew(req, res))) return;
+    const r = await crewDivert(req.params.code, req.body || {}, req.app.get('io'));
+    if (!r.ok) return res.status(r.status || 409).json({ success: false, reason: r.reason, message: r.message });
+    res.json(Object.assign({ success: true, offered_to: r.offered_to }, toAmbulanceStatus(r.record)));
+  } catch (err) { next(err); }
+});
+
+/* Nobody took the case (every hospital declined, or none answered before it
+   expired): the nearest government hospital with an emergency department,
+   by road, never one of the hospitals already asked. `lat`/`lng` are where
+   the ambulance is now; `hospital_id` keeps an existing destination and only
+   refreshes its route. */
+router.get('/requests/:code/fallback', readLimiter, async (req, res, next) => {
+  try {
+    const record = await loadForCrew(req, res);
+    if (!record) return;
+    if (record.status !== 'REJECTED' && record.status !== 'EXPIRED') {
+      return res.status(409).json({ success: false, reason: 'NOT_UNANSWERED', message: 'This case is not waiting for a fallback hospital.' });
+    }
+    const q = req.query || {};
+    const lat = Number(q.lat), lng = Number(q.lng);
+    const from = Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && !(lat === 0 && lng === 0) ? { lat, lng } : null;
+    const hospitalId = q.hospital_id != null && /^\d+$/.test(String(q.hospital_id)) ? Number(q.hospital_id) : null;
+    const body = await fallback.suggestCached(record, from, { hospitalId });
+    if (!body.ok) return res.status(409).json({ success: false, reason: body.reason, message: body.message });
+    if (body.hospital && hospitalId == null) {
+      try {
+        if (!audit.list(record.case_code).some(e => e.event_type === 'FALLBACK_SUGGESTED')) {
+          audit.record(record.case_code, 'FALLBACK_SUGGESTED', { hospital_id: body.hospital.hospital_id, distance_km: body.hospital.distance_km, drive_minutes: body.hospital.drive_minutes }, { kind: 'system' });
+        }
+      } catch (_) { /* best effort */ }
+    }
+    const h = body.hospital;
+    res.json({
+      success: true, case_code: record.case_code, status: record.status,
+      reason: record.status === 'REJECTED' ? 'ALL_DECLINED' : 'NO_ANSWER',
+      hospital: h ? Object.assign({ source: 'directory' }, h) : null,
+      alternatives: body.alternatives, route: body.route || null,
+      from: body.from ? Object.assign({ source: from ? 'gps' : 'sent-from' }, body.from) : null,
+      radius_km: body.radius_km, excluded: body.excluded, declined: body.declined, message: body.message || null,
+      navigate_url: h ? 'https://www.google.com/maps/dir/?api=1&destination=' + h.lat + ',' + h.lng + '&travelmode=driving' : null,
     });
   } catch (err) { next(err); }
 });

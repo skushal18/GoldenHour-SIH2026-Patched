@@ -67,8 +67,11 @@ Every ambulance has its own login. A case can only be sent from a signed-in ambu
 2. The first time: **Sign in this ambulance** → type the code from your administrator. You do this once on the phone that rides in the ambulance.
 3. **Settings → Crew on shift**: add who is on board (name, role, phone). Your administrator sees it.
 4. **Start new alert** → what happened, patient, vitals → **Broadcast**. Allow location. The case goes to every hospital **with an active GoldenHour login** within the radius (15 km by default). If none is in range, the app lists nearby hospitals to phone.
-5. When an ER accepts, the active case shows **the route on a map, the next turn, all directions, the distance by road and the ETA**. **Navigate** opens the same trip in Google Maps for voice guidance; **Call** rings the ER. Keep the app open so the hospital can see you coming.
-6. **Reached hospital** closes the case.
+   Once it is sent, the form is cleared for the next patient and closing the sheet takes you to Home.
+5. **When an ER accepts, the app becomes the trip** (like a ride app mid-ride): the live map with the route and the next turn, the ETA, a big **Navigate** button (turn-by-turn in Google Maps), and **Call**, **Edit patient**, **Delay** and **Divert** below it. The other tabs are locked until you reach the hospital. Keep the app open so the hospital can see you coming.
+6. **Divert** (the patient got worse, the road is blocked, another specialty is needed…): pick why. The hospital expecting you is told you are not coming, and the case goes to the other GoldenHour hospitals nearby; the first to accept becomes your new destination.
+7. **If nobody accepts** (every hospital declined, nobody answered in time, or none was in range), the app at once shows **the nearest government hospital with an emergency department**, nearest by road, inside your radius first (widening only if there is none). Hospitals that already declined are never shown, and neither are single-specialty places that cannot take the patient (a mental-health institute, a cancer centre, an eye hospital; a children's or maternity hospital only for a child or a delivery). **Start directions** opens the same trip screen to it, with Google Maps and Call; **Other hospitals** lists the next nearest.
+8. **Reached hospital** closes the case (or ends the drive to a government hospital) and unlocks the app.
 
 ## Signing in and out (ER desks and administrators)
 

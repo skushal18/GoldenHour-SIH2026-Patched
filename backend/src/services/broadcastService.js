@@ -170,7 +170,7 @@ function toAmbulanceStatus(record) {
   /* A transfer is under way: the crew hears who stepped back and why. */
   if (record.status === 'PENDING' && Array.isArray(record.transfers) && record.transfers.length) {
     const t = record.transfers[record.transfers.length - 1];
-    body.transfer = { from: t.from_name, reason: t.reason_label, note: t.note || null, mode: t.mode, to: t.to_name || null, at: t.at };
+    body.transfer = { from: t.from_name, reason: t.reason_label, note: t.note || null, mode: t.mode, to: t.to_name || null, at: t.at, by: t.by || 'hospital' };
   }
   if (Array.isArray(record.call_ahead) && record.call_ahead.length &&
       (record.status !== 'ACCEPTED' && record.status !== 'ARRIVED')) {
@@ -591,6 +591,14 @@ const TRANSFER_REASONS = {
   no_bed: 'No resus bed free', equipment: 'Equipment down (CT, theatre, ventilator…)', specialist: 'Specialist not available',
   overcrowded: 'Emergency department overcrowded', diversion: 'Hospital going on diversion', other: 'Other reason',
 };
+/* The crew can divert too (the patient got worse on the way, the road is
+   blocked…): the case is offered to the other GoldenHour hospitals nearby,
+   exactly like a transfer, and the accepting desk is told the ambulance is
+   no longer coming. */
+const DIVERT_REASONS = {
+  condition: 'Patient got worse — needs a nearer hospital', road: 'Road blocked or very heavy traffic',
+  specialty: 'Needs a different specialty', family: 'Family asked for another hospital', other: 'Other reason',
+};
 function ambulancePoint(record) {
   const live = tracking.snapshot(record.case_code) || {};
   const lp = live.last_position;
@@ -615,10 +623,12 @@ async function transferOptions(caseCode, fromHospitalId) {
   }).sort((a, b) => (a.distance_km == null ? 1e9 : a.distance_km) - (b.distance_km == null ? 1e9 : b.distance_km));
   return { ok: true, from_point: at, radius_km: num(record.radius_km) || 15, hospitals: hospitals.slice(0, 40), reasons: TRANSFER_REASONS };
 }
-async function transferBroadcast(caseCode, fromHospitalId, body, io) {
+async function transferBroadcast(caseCode, fromHospitalId, body, io, by) {
   const b = body || {};
+  const crew = by === 'crew';
+  const REASONS = crew ? DIVERT_REASONS : TRANSFER_REASONS;
   const reason = String(b.reason || '');
-  if (!TRANSFER_REASONS[reason]) return { ok: false, status: 400, reason: 'BAD_REASON', message: 'Choose why your hospital cannot take the patient.' };
+  if (!REASONS[reason]) return { ok: false, status: 400, reason: 'BAD_REASON', message: crew ? 'Choose why you are diverting.' : 'Choose why your hospital cannot take the patient.' };
   const note = b.note == null ? null : String(b.note).trim().slice(0, 200) || null;
   if (reason === 'other' && !note) return { ok: false, status: 400, reason: 'NOTE_REQUIRED', message: 'Say briefly why, so the next hospital knows.' };
   const opts = await transferOptions(caseCode, fromHospitalId);
@@ -637,7 +647,7 @@ async function transferBroadcast(caseCode, fromHospitalId, body, io) {
   } else return { ok: false, status: 400, reason: 'BAD_MODE', message: 'Send it to one hospital, or offer it to every nearby hospital.' };
   const targets = chosen.map(h => targetFrom(directory.get(h.hospital_id), at ? at.lat : null, at ? at.lng : null));
   const from = record.targets.find(t => Number(t.hospital_id) === Number(fromHospitalId)) || {};
-  const entry = { from_hospital_id: Number(fromHospitalId), from_name: from.name || ('Hospital #' + fromHospitalId), reason, reason_label: TRANSFER_REASONS[reason], note,
+  const entry = { from_hospital_id: Number(fromHospitalId), from_name: from.name || ('Hospital #' + fromHospitalId), reason, reason_label: REASONS[reason], note, by: crew ? 'crew' : 'hospital',
     mode: b.mode, to_hospital_id: b.mode === 'hospital' ? targets[0].hospital_id : null, to_name: b.mode === 'hospital' ? targets[0].name : null,
     offered_to: targets.length, at: new Date().toISOString() };
   const expiresAt = new Date(Date.now() + hospitalsConfig.ACCEPT_WINDOW_SECONDS * 1000);
@@ -645,18 +655,26 @@ async function transferBroadcast(caseCode, fromHospitalId, body, io) {
   if (!r.ok) return { ok: false, status: 409, reason: r.reason, message: 'The case changed meanwhile — it is no longer yours to transfer.' };
   try { require('./routingService').drop(caseCode); } catch (_) {}
   audit.record(caseCode, 'TRANSFERRED', { from_hospital_id: entry.from_hospital_id, reason, mode: b.mode, to: targets.map(t => t.hospital_id) },
-    { kind: 'desk', hospital_id: Number(fromHospitalId) });
+    crew ? { kind: 'crew' } : { kind: 'desk', hospital_id: Number(fromHospitalId) });
   if (io) {
-    io.to(`hospital_${fromHospitalId}`).emit('case:transferred', { case_code: caseCode, mode: b.mode, to_name: entry.to_name, offered_to: targets.length });
+    io.to(`hospital_${fromHospitalId}`).emit('case:transferred', { case_code: caseCode, mode: b.mode, to_name: entry.to_name, offered_to: targets.length, by: entry.by, reason_label: entry.reason_label });
     for (const t of targets) io.to(`hospital_${t.hospital_id}`).emit('broadcast:new', toDashboardCard(r.record, t.hospital_id));
     io.to(`case_${caseCode}`).emit('case:status', toAmbulanceStatus(r.record));
   }
-  console.log(`🔁 ${caseCode} transferred by #${fromHospitalId} (${reason}) → ${targets.map(t => '#' + t.hospital_id).join(' + ')}`);
+  console.log(`🔁 ${caseCode} ${crew ? 'diverted by the crew from' : 'transferred by'} #${fromHospitalId} (${reason}) → ${targets.map(t => '#' + t.hospital_id).join(' + ')}`);
   return { ok: true, record: r.record, entry, offered_to: targets.map(t => ({ hospital_id: t.hospital_id, name: t.name, distance_km: t.distance_km })) };
 }
 
+/** The crew diverts an accepted case: offered to the other GoldenHour hospitals nearby. */
+async function crewDivert(caseCode, body, io) {
+  const record = await getStore().getBroadcast(caseCode);
+  if (!record) return { ok: false, status: 404, reason: 'NOT_FOUND', message: 'No such case.' };
+  if (record.status !== 'ACCEPTED' || record.arrived_at) return { ok: false, status: 409, reason: 'NOT_ACCEPTED', message: 'Only an accepted case, before arrival, can be diverted.' };
+  return transferBroadcast(caseCode, record.accepted_hospital_id, { mode: 'nearby', reason: body && body.reason, note: body && body.note }, io, 'crew');
+}
+
 module.exports = {
-  transferOptions, transferBroadcast, TRANSFER_REASONS,
+  transferOptions, transferBroadcast, crewDivert, TRANSFER_REASONS, DIVERT_REASONS,
   crewTokenValid, hashToken, callAheadOptions,
   CASE_TYPES, createBroadcast, acceptBroadcast, declineBroadcast, cancelBroadcast,
   updatePatient, markArrived, resolveTargets, toDashboardCard, toAmbulanceStatus,

@@ -93,6 +93,53 @@
     <button type="button" class="banner-cta" id="retryListsBtn">Retry</button>
   </div>
 
+  <!-- ═══ TRIP — once a hospital has accepted (or the crew is heading to the
+       nearest government hospital after nobody accepted). Like a ride app
+       mid-ride: the map and what the crew needs on the road, nothing else,
+       until they reach the hospital. -->
+  <main class="view trip-view" id="tripView" hidden>
+    <div class="trip-map-wrap">
+      <div class="nav-map trip-map" id="navMap" role="region" aria-label="Map: your position, the route and the hospital"></div>
+      <div class="nav-next trip-next" id="navNext" role="status" aria-live="polite">
+        <span class="nav-turn" id="navTurnIcon" aria-hidden="true"><svg class="i"><use href="#i-navigation"/></svg></span>
+        <span class="nav-next-text"><b id="navNextDist">—</b><span id="navNextText">Finding the route to the hospital…</span></span>
+      </div>
+      <button type="button" class="trip-recenter" id="tripRecenter" aria-label="Back to my position"><svg class="i" aria-hidden="true"><use href="#i-locate-fixed"/></svg></button>
+    </div>
+    <section class="trip-sheet nav-card" id="navCard">
+      <span class="sheet-grab" aria-hidden="true"></span>
+      <div class="trip-dest">
+        <span class="trip-dest-icon" aria-hidden="true"><svg class="i"><use href="#i-hospital"/></svg></span>
+        <span class="trip-dest-text">
+          <span class="trip-kind" id="tripKind">Accepted — going to</span>
+          <b class="trip-hospital" id="tripHospital">—</b>
+          <span class="trip-meta"><span class="trip-code mono" id="tripCode">—</span><span id="tripMeta"></span></span>
+        </span>
+      </div>
+      <div class="nav-stats trip-stats">
+        <div><span>ETA</span><b id="navEta">—</b></div>
+        <div><span>Remaining</span><b id="navRemain">—</b></div>
+        <div><span>Arrive by</span><b id="navArrive">—</b></div>
+      </div>
+      <a class="trip-go" id="navBtn" href="#" target="_blank" rel="noopener">
+        <svg class="i" aria-hidden="true"><use href="#i-navigation"/></svg>
+        <span><b>Navigate</b><small>Turn-by-turn in Google Maps</small></span>
+      </a>
+      <div class="trip-actions" role="group" aria-label="Trip options">
+        <a class="trip-act" id="callBtn" hidden href="#"><svg class="i" aria-hidden="true"><use href="#i-phone"/></svg><span>Call</span></a>
+        <button type="button" class="trip-act" id="editPatientBtn"><svg class="i" aria-hidden="true"><use href="#i-pencil-line"/></svg><span>Edit patient</span></button>
+        <button type="button" class="trip-act" id="delayedBtn"><svg class="i" aria-hidden="true"><use href="#i-clock"/></svg><span>Delay</span></button>
+        <button type="button" class="trip-act" id="divertBtn"><svg class="i" aria-hidden="true"><use href="#i-siren"/></svg><span>Divert</span></button>
+        <button type="button" class="trip-act" id="fallbackAltBtn" hidden><svg class="i" aria-hidden="true"><use href="#i-hospital"/></svg><span>Other hospitals</span></button>
+      </div>
+      <p class="tracking-line" id="activeTracking" hidden><span class="live-dot" aria-hidden="true"></span><span id="trackingText">Waiting for GPS and server confirmation…</span><button type="button" class="btn-ghost btn-sm" id="retryTrackingBtn">Retry GPS</button></p>
+      <p class="ticker" id="updateTicker" role="status"></p>
+      <details class="nav-steps" id="navStepsBox"><summary>All directions</summary><ol id="navSteps"></ol></details>
+      <p class="hint" id="navNote"></p>
+      <button type="button" class="btn-primary trip-arrived" id="arrivedBtn"><svg class="i" aria-hidden="true"><use href="#i-circle-check"/></svg><span>Reached hospital</span></button>
+    </section>
+  </main>
+
   <!-- ═══ SIGN IN (this ambulance) ═════════════════════════════════════ -->
   <main class="scroll view signin-view" id="signinView" hidden>
     <section class="signin-hero">
@@ -143,20 +190,6 @@
       </div>
       <p class="active-facility"><svg class="i" aria-hidden="true"><use href="#i-hospital"/></svg><span>Hospital: <b id="activeFacility">—</b></span></p>
       <div class="transfer-notice" id="transferNotice" role="alert" hidden></div>
-      <div class="nav-card" id="navCard" hidden>
-        <div class="nav-next" id="navNext" role="status" aria-live="polite">
-          <span class="nav-turn" id="navTurnIcon" aria-hidden="true"><svg class="i"><use href="#i-navigation"/></svg></span>
-          <span class="nav-next-text"><b id="navNextDist">—</b><span id="navNextText">Finding the route to the hospital…</span></span>
-        </div>
-        <div class="nav-map" id="navMap" role="region" aria-label="Map: your position, the route and the hospital"></div>
-        <div class="nav-stats">
-          <div><span>Remaining</span><b id="navRemain">—</b></div>
-          <div><span>ETA</span><b id="navEta">—</b></div>
-          <div><span>Arrive by</span><b id="navArrive">—</b></div>
-        </div>
-        <details class="nav-steps" id="navStepsBox"><summary>All directions</summary><ol id="navSteps"></ol></details>
-        <p class="hint" id="navNote"></p>
-      </div>
       <div class="active-grid">
         <div class="active-fact"><span>Case</span><b id="activePatientName">—</b></div>
         <div class="active-fact"><span>Patient</span><b id="activeAgeBand">—</b></div>
@@ -168,19 +201,12 @@
         <div class="active-fact fact-vital"><span>SpO<sub>2</sub></span><b id="activeSpo2">—</b></div>
       </div>
       <p class="active-case-notes" id="activeNotes">No additional notes</p>
-      <p class="tracking-line" id="activeTracking" hidden><span class="live-dot" aria-hidden="true"></span><span id="trackingText">Waiting for GPS and server confirmation…</span><button type="button" class="btn-ghost btn-sm" id="retryTrackingBtn">Retry GPS</button></p>
-      <p class="ticker" id="updateTicker" role="status"></p>
       <div class="banner banner-good" id="arrivedBanner" hidden role="status">
         <svg class="i banner-icon" aria-hidden="true"><use href="#i-circle-check"/></svg>
         <span class="banner-text">Arrival recorded. This case is closed.</span>
       </div>
       <div class="active-actions">
-        <button type="button" class="btn-secondary" id="continueCaseBtn"><svg class="i" aria-hidden="true"><use href="#i-radio-tower"/></svg><span>Continue case</span></button>
-        <button type="button" class="btn-secondary" id="editPatientBtn"><svg class="i" aria-hidden="true"><use href="#i-pencil-line"/></svg><span>Edit patient</span></button>
-        <a class="btn-secondary" id="navBtn" hidden href="#" rel="noopener"><svg class="i" aria-hidden="true"><use href="#i-navigation"/></svg><span>Navigate</span></a>
-        <a class="btn-secondary" id="callBtn" hidden href="#"><svg class="i" aria-hidden="true"><use href="#i-phone"/></svg><span>Call</span></a>
-        <button type="button" class="btn-ghost" id="delayedBtn"><svg class="i" aria-hidden="true"><use href="#i-clock"/></svg><span>Report delay</span></button>
-        <button type="button" class="btn-primary" id="arrivedBtn"><svg class="i" aria-hidden="true"><use href="#i-hospital"/></svg><span>Reached hospital</span></button>
+        <button type="button" class="btn-secondary" id="continueCaseBtn"><svg class="i" aria-hidden="true"><use href="#i-radio-tower"/></svg><span>Case status</span></button>
       </div>
     </section>
 
@@ -657,6 +683,52 @@
 
     <p class="sheet-note" id="sheetNote">You can close this and keep working. The case stays on the Home screen.</p>
     <button type="button" class="btn-primary" id="newRequestBtn"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg><span>Start new request</span></button>
+  </div>
+</div>
+
+<div class="overlay" id="fallbackOverlay" hidden role="alertdialog" aria-modal="true" aria-labelledby="fbTitle">
+  <div class="sheet">
+    <span class="sheet-grab" aria-hidden="true"></span>
+    <button type="button" class="sheet-x" data-close="fallbackOverlay" aria-label="Close"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
+    <span class="sheet-badge badge-critical" aria-hidden="true"><svg class="i"><use href="#i-hospital"/></svg></span>
+    <h2 id="fbTitle">No hospital accepted</h2>
+    <p class="sheet-sub" id="fbSub">Every hospital you alerted declined this case.</p>
+    <div class="fb-best" id="fbBest" hidden>
+      <span class="fb-tag">Nearest government hospital</span>
+      <b class="fb-name" id="fbName">—</b>
+      <span class="fb-meta" id="fbMeta"></span>
+    </div>
+    <p class="fb-empty" id="fbEmpty" hidden></p>
+    <button type="button" class="btn-primary fb-go" id="fbGoBtn" hidden><svg class="i" aria-hidden="true"><use href="#i-navigation"/></svg><span>Start directions</span></button>
+    <div class="fb-row">
+      <a class="btn-secondary" id="fbMapsBtn" hidden href="#" target="_blank" rel="noopener"><svg class="i" aria-hidden="true"><use href="#i-map-pin"/></svg><span>Google Maps</span></a>
+      <a class="btn-secondary" id="fbCallBtn" hidden href="#"><svg class="i" aria-hidden="true"><use href="#i-phone"/></svg><span>Call</span></a>
+    </div>
+    <div class="fb-alts" id="fbAlts" hidden></div>
+    <p class="sheet-note" id="fbNote">Hospitals that already declined are not shown.</p>
+    <button type="button" class="btn-ghost" id="fbRetryBtn" hidden>Try again</button>
+  </div>
+</div>
+
+<div class="overlay" id="divertOverlay" hidden role="dialog" aria-modal="true" aria-labelledby="divertTitle">
+  <div class="sheet">
+    <span class="sheet-grab" aria-hidden="true"></span>
+    <button type="button" class="sheet-x" data-close="divertOverlay" aria-label="Close"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
+    <span class="sheet-badge badge-caution" aria-hidden="true"><svg class="i"><use href="#i-siren"/></svg></span>
+    <h2 id="divertTitle">Divert to another hospital</h2>
+    <p class="sheet-sub">The hospital expecting you is told you are not coming. The case goes to the other GoldenHour hospitals nearby; the first to accept becomes your destination.</p>
+    <div class="divert-reasons" id="divertReasons" role="radiogroup" aria-label="Why are you diverting?">
+      <button type="button" class="divert-reason" role="radio" aria-checked="true" data-reason="condition">Patient got worse — needs a nearer hospital</button>
+      <button type="button" class="divert-reason" role="radio" aria-checked="false" data-reason="road">Road blocked or very heavy traffic</button>
+      <button type="button" class="divert-reason" role="radio" aria-checked="false" data-reason="specialty">Needs a different specialty</button>
+      <button type="button" class="divert-reason" role="radio" aria-checked="false" data-reason="family">Family asked for another hospital</button>
+      <button type="button" class="divert-reason" role="radio" aria-checked="false" data-reason="other">Other reason</button>
+    </div>
+    <label class="field-label" for="divertNote">Note for the next hospital <span class="opt-mark">Needed for “Other reason”</span></label>
+    <textarea id="divertNote" class="input textarea" rows="2" maxlength="200" placeholder="e.g. GCS dropping, needs neurosurgery"></textarea>
+    <p class="sheet-note" id="divertStatus" role="status"></p>
+    <button type="button" class="btn-primary" id="divertSendBtn"><svg class="i" aria-hidden="true"><use href="#i-send"/></svg><span>Divert now</span></button>
+    <button type="button" class="btn-ghost" data-close="divertOverlay">Keep going</button>
   </div>
 </div>
 

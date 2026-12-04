@@ -554,3 +554,28 @@ h1, h2, h3 { font-family: var(--font-head); }
 .look-glass .case .actions .warn { font-size: 13px; font-weight: 600; }
 .look-glass .case .actions .why { margin-left: auto; font-size: 12.5px; color: #64748B; }
 @media (max-width: 720px) { .look-glass .case-top { grid-template-columns: auto 1fr; } .look-glass .case-top .eta { grid-column: 1 / -1; align-items: flex-start; text-align: left; padding-left: 0; } }
+
+/* ── v9.6 Case cards: one even rhythm ─────────────────────────────────────
+   Since the live map moved out of the cards (v9), the card body lost the
+   column layout it had when it sat beside its own map: every block stacked
+   flush against the next. One column, one gap, padded tiles. */
+.look-glass .case .body { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.look-glass .case .body > * { margin-top: 0; margin-bottom: 0; }
+.look-glass .case .live-line { padding: 12px 16px; }
+.look-glass .case .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.look-glass .case .stat { padding: 14px 16px; gap: 4px; min-width: 0; }
+.look-glass .case .stat .v { font-size: 24px; line-height: 1.1; white-space: nowrap; }
+.look-glass .case .stat .s { line-height: 1.35; }
+.look-glass .case .body { container-type: inline-size; }
+.look-glass .case .vitals { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+@container (min-width: 760px) { .look-glass .case .vitals { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+.look-glass .case .vital { padding: 12px 14px; gap: 4px; min-width: 0; }
+.look-glass .case .vital .v { font-size: clamp(17px, 1.35vw, 21px); line-height: 1.15; white-space: nowrap; }
+.look-glass .case .chips { gap: 8px 10px; }
+.look-glass .case .chips .chip { padding: 6px 14px; }
+.look-glass .case .shots { gap: 10px; }
+.look-glass .case .note-block { padding: 12px 16px; line-height: 1.5; }
+.look-glass .case .actions { margin-top: 2px; padding-top: 18px; gap: 12px; }
+.look-glass .case .actions .g-btn-transfer { margin-left: auto; }
+.look-glass .case .case-top { gap: 8px 16px; }
+@media (max-width: 720px) { .look-glass .case .stats { grid-template-columns: 1fr 1fr; } .look-glass .case .stat-fix { grid-column: 1 / -1; } }

@@ -112,6 +112,24 @@ async function main() {
     assert.strictEqual(r.status, 409);
   });
 
+  await check('the crew can divert an accepted case: the desk is told, the case is offered again', async () => {
+    const c = (await newCase()).body, crewH = { 'X-Crew-Token': c.crew_token };
+    const early = await call('POST', '/requests/' + c.id + '/divert', { reason: 'road' }, null, crewH);
+    assert.strictEqual(early.status, 409, 'not before a hospital accepts');
+    await call('POST', '/desk/accept/' + c.id, {}, A);
+    const bad = await call('POST', '/requests/' + c.id + '/divert', { reason: 'nope' }, null, crewH);
+    assert.strictEqual(bad.status, 400);
+    const other = await call('POST', '/requests/' + c.id + '/divert', { reason: 'road' }, null, { 'X-Crew-Token': 'x' });
+    assert.strictEqual(other.status, 404, 'another phone cannot divert');
+    const r = await call('POST', '/requests/' + c.id + '/divert', { reason: 'condition', note: 'GCS dropping' }, null, crewH);
+    assert.strictEqual(r.status, 200, JSON.stringify(r.body));
+    assert.strictEqual(r.body.status, 'PENDING');
+    assert.strictEqual(r.body.transfer.by, 'crew');
+    assert.ok(/worse/.test(r.body.transfer.reason));
+    const board = await call('GET', '/desk/queue', undefined, B);
+    const card = JSON.stringify(board.body);
+    assert.ok(card.indexOf(c.id) !== -1, 'offered to the other desk');
+  });
   console.log(`\n${failed ? 'FAIL' : 'PASS'} — ${passed} passed, ${failed} failed`);
   server.close();
   process.exit(failed ? 1 : 0);

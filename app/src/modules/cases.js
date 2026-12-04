@@ -20,6 +20,8 @@ const OPEN_STATUSES = ['PENDING', 'ACCEPTED'];
 
 /* How long an arrived case stays on the Home screen as confirmation. */
 const RECENT_ARRIVAL_MS = 5 * 60 * 1000;
+/* How long a drive to a fallback hospital stays the trip (a forgotten one clears itself). */
+const FALLBACK_TRIP_MS = 3 * 60 * 60 * 1000;
 
 export function createCaseBook(storage) {
   let items = read();
@@ -55,6 +57,10 @@ export function createCaseBook(storage) {
     current(now) {
       const open = this.active();
       if (open) return open;
+      /* Nobody accepted and the crew is driving to a government hospital. */
+      const heading = items.find(c => c.fallback_active &&
+        (now || Date.now()) - new Date(c.updated_at || c.created_at).getTime() < FALLBACK_TRIP_MS);
+      if (heading) return heading;
       const cutoff = (now || Date.now()) - RECENT_ARRIVAL_MS;
       return items.find(c => c.status === 'ARRIVED' &&
         new Date(c.updated_at || c.created_at).getTime() > cutoff) || null;

@@ -750,7 +750,7 @@ sub{ font-size: .7em; line-height: 0; }
 .ticker{ margin:0; min-height: 0; font-size: var(--t-small); color: var(--good-ink); }
 .ticker:empty{ display: none; }
 .active-actions{ display:grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: var(--s-2); }
-.active-actions .btn-primary, #delayedBtn{ grid-column: 1 / -1; }
+.active-actions .btn-primary, .active-actions #delayedBtn{ grid-column: 1 / -1; }
 .active-actions .btn-secondary, .active-actions .btn-ghost{ padding: 0 12px; gap: 8px; white-space: nowrap; font-size: 14.5px; }
 
 /* ── Form controls ────────────────────────────────────────────────────── */
@@ -1703,3 +1703,82 @@ button:disabled:active{ transform: none; }
 .unit-actions { display: grid; gap: 10px; margin-top: 16px; }
 .unit-actions .hint { margin: 0; }
 #unitLockWarn { margin: 0 0 14px; }
+
+/* ── v9.6 Trip: the app once a hospital accepts (or the crew heads to a
+   fallback hospital). Map first, one big Navigate, the road options below. */
+.trip-view { padding: 0 0 calc(var(--safe-b) + 18px); gap: 0; }
+.trip-view > * { animation: none; }
+.trip-map-wrap { position: relative; margin: 10px 12px 0; border-radius: 26px; overflow: hidden;
+  box-shadow: 0 18px 40px -22px rgba(7, 52, 61, .55), inset 0 0 0 1px var(--hairline); background: #E4EEF0; }
+.trip-map { height: 50vh; min-height: 300px; max-height: 560px; }
+@supports (height: 1dvh) { .trip-map { height: 50dvh; } }
+.trip-next { position: absolute; z-index: 800; top: 10px; left: 10px; right: 10px; border-radius: 18px;
+  box-shadow: 0 10px 24px -10px rgba(20, 6, 20, .55); }
+.trip-recenter { position: absolute; z-index: 500; right: 12px; bottom: 12px; width: 46px; height: 46px; border-radius: 50%;
+  display: grid; place-items: center; border: 0; background: #fff; color: var(--brand-ink); box-shadow: 0 6px 16px -6px rgba(7, 52, 61, .5); }
+.trip-recenter .i { width: 22px; height: 22px; }
+.trip-sheet.nav-card { position: relative; z-index: 2; margin: -22px 0 0; padding: 10px 16px 6px; border: 0; border-radius: 26px 26px 0 0;
+  background: var(--glass-solid); box-shadow: 0 -10px 28px -18px rgba(7, 52, 61, .45); overflow: visible; display: flex; flex-direction: column; gap: 14px; animation: none; }
+.trip-sheet .sheet-grab { align-self: center; width: 44px; height: 5px; border-radius: 3px; background: var(--hairline-strong); margin: 2px 0 0; }
+.trip-dest { display: grid; grid-template-columns: 48px 1fr; gap: 12px; align-items: center; }
+.trip-dest-icon { width: 48px; height: 48px; border-radius: 15px; display: grid; place-items: center; background: var(--good-wash); color: var(--good-ink); box-shadow: inset 0 0 0 1px rgba(31, 145, 105, .25); }
+.trip-dest-icon .i { width: 24px; height: 24px; }
+.trip-dest-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.trip-kind { font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--good-ink); }
+.trip-hospital { font-size: 19px; line-height: 1.25; color: var(--ink); }
+.trip-meta { font-size: 13.5px; color: var(--muted); }
+.trip-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.trip-code { font-size: 12px; font-weight: 700; letter-spacing: .04em; color: var(--brand-ink); background: var(--brand-wash); border-radius: 999px; padding: 2px 9px; }
+.trip-stats.nav-stats { border: 0; gap: 8px; }
+.trip-stats.nav-stats div { border: 0; border-radius: 14px; background: var(--well); padding: 10px 12px; }
+.trip-stats.nav-stats b { font-size: 19px; color: var(--ink); white-space: nowrap; }
+.trip-go { display: flex; align-items: center; justify-content: center; gap: 14px; min-height: 68px; padding: 10px 20px; border-radius: 22px;
+  text-decoration: none; color: #fff; font-size: 20px;
+  background: linear-gradient(180deg, rgba(255,255,255,.22), rgba(255,255,255,0) 50%), linear-gradient(135deg, #0B8A5E, #0F9D74 45%, #0A7F8F);
+  box-shadow: 0 16px 30px -14px rgba(11, 138, 94, .85), inset 0 1px 0 rgba(255,255,255,.35);
+  transition: transform var(--d-fast) var(--ease); }
+.trip-go:active { transform: scale(.98); }
+.trip-go .i { width: 30px; height: 30px; flex: none; }
+.trip-go span { display: flex; flex-direction: column; line-height: 1.15; }
+.trip-go b { font-size: 21px; letter-spacing: .01em; }
+.trip-go small { font-size: 13px; opacity: .9; font-weight: 500; }
+.trip-actions { display: flex; gap: 8px; }
+.trip-actions > * { flex: 1 1 0; min-width: 0; }
+.trip-act { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 76px; padding: 10px 4px;
+  border-radius: 18px; border: 1px solid var(--hairline-strong); background: var(--surface); color: var(--ink);
+  font: 600 12.5px/1.2 var(--font-sans); text-align: center; text-decoration: none; }
+.trip-act .i { width: 22px; height: 22px; color: var(--brand-ink); }
+.trip-act[hidden] { display: none; }
+.trip-act:disabled { opacity: .45; }
+#divertBtn .i { color: var(--critical-ink); }
+.trip-sheet .tracking-line { margin: 0; }
+.trip-sheet .nav-steps { border: 1px solid var(--hairline); border-radius: 16px; padding: 4px 14px; }
+.trip-sheet .hint { padding: 0; margin: -4px 0 0; }
+.trip-arrived { min-height: 60px; font-size: 18px; }
+body.on-trip .topbar .brand-sub { display: none; }
+
+/* Fallback prompt */
+.fb-best { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; margin: 4px 0 2px; border-radius: 18px;
+  background: var(--good-wash); box-shadow: inset 0 0 0 1px rgba(31, 145, 105, .3); }
+.fb-tag { font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--good-ink); }
+.fb-name { font-size: 19px; color: var(--ink); line-height: 1.25; }
+.fb-meta { font-size: 14px; color: var(--muted); }
+.fb-empty { margin: 6px 0; padding: 12px 14px; border-radius: 14px; background: var(--well); color: var(--ink); font-size: 14.5px; }
+.fb-go { min-height: 62px; font-size: 18px; margin-top: 6px; }
+.fb-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 8px; }
+.fb-row:not(:has(a:not([hidden]))) { display: none; }
+.fb-alts { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
+.fb-alts-head { font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+.fb-alt { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 14px; border: 1px solid var(--hairline-strong); }
+.fb-alt span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.fb-alt small { color: var(--muted); font-size: 12.5px; }
+
+/* Divert */
+.divert-reasons { display: flex; flex-direction: column; gap: 8px; margin: 6px 0 4px; }
+.divert-reason { text-align: left; min-height: 50px; padding: 12px 14px 12px 44px; border-radius: 14px; position: relative;
+  border: 1px solid var(--hairline-strong); background: var(--surface); color: var(--ink); font: 500 15px/1.3 var(--font-sans); }
+.divert-reason::before { content: ""; position: absolute; left: 14px; top: 50%; width: 18px; height: 18px; margin-top: -9px; border-radius: 50%; border: 2px solid var(--line-strong); }
+.divert-reason[aria-checked="true"] { border-color: var(--critical-line); background: var(--critical-wash); }
+.divert-reason[aria-checked="true"]::before { border-color: var(--critical-fill); box-shadow: inset 0 0 0 4px #fff; background: var(--critical-fill); }
+
+.trip-map .leaflet-bottom.leaflet-left { margin-bottom: 30px; }
