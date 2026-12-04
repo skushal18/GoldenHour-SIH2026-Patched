@@ -131,6 +131,23 @@ export function fetchRoute(fetcher, apiRoot, caseCode, crewToken) {
   return call(fetcher, apiRoot + '/requests/' + encodeURIComponent(caseCode) + '/route', { headers: { 'X-Crew-Token': crewToken || '' } });
 }
 
+/** Nobody accepted: the nearest government hospital (never one that declined). */
+export function fetchFallback(fetcher, apiRoot, caseCode, crewToken, here, hospitalId) {
+  const q = [];
+  if (here && here.lat != null && here.lng != null) q.push('lat=' + encodeURIComponent(here.lat), 'lng=' + encodeURIComponent(here.lng));
+  if (hospitalId != null) q.push('hospital_id=' + encodeURIComponent(hospitalId));
+  return call(fetcher, apiRoot + '/requests/' + encodeURIComponent(caseCode) + '/fallback' + (q.length ? '?' + q.join('&') : ''), { headers: { 'X-Crew-Token': crewToken || '' } });
+}
+/** The crew diverts an accepted case: offered to the other hospitals nearby. */
+export function sendDivert(fetcher, apiRoot, caseCode, crewToken, reason, note) {
+  return call(fetcher, apiRoot + '/requests/' + encodeURIComponent(caseCode) + '/divert', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Crew-Token': crewToken || '' }, body: JSON.stringify({ reason, note: note || null }) });
+}
+/** Google Maps turn-by-turn to a point (opens the Maps app on a phone). */
+export function mapsUrl(lat, lng) {
+  return 'https://www.google.com/maps/dir/?api=1&destination=' + lat + ',' + lng + '&travelmode=driving&dir_action=navigate';
+}
+
 /** A server answer that means "this phone is no longer signed in". */
 export function isSignedOut(err) {
   return !!err && (err.reason === 'AMBULANCE_SIGN_IN' || err.reason === 'AMBULANCE_DISABLED');

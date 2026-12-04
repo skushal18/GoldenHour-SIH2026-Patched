@@ -948,6 +948,22 @@
   function fetchRoute(fetcher, apiRoot, caseCode, crewToken) {
     return call(fetcher, apiRoot + "/requests/" + encodeURIComponent(caseCode) + "/route", { headers: { "X-Crew-Token": crewToken || "" } });
   }
+  function fetchFallback(fetcher, apiRoot, caseCode, crewToken, here, hospitalId) {
+    const q = [];
+    if (here && here.lat != null && here.lng != null) q.push("lat=" + encodeURIComponent(here.lat), "lng=" + encodeURIComponent(here.lng));
+    if (hospitalId != null) q.push("hospital_id=" + encodeURIComponent(hospitalId));
+    return call(fetcher, apiRoot + "/requests/" + encodeURIComponent(caseCode) + "/fallback" + (q.length ? "?" + q.join("&") : ""), { headers: { "X-Crew-Token": crewToken || "" } });
+  }
+  function sendDivert(fetcher, apiRoot, caseCode, crewToken, reason, note) {
+    return call(fetcher, apiRoot + "/requests/" + encodeURIComponent(caseCode) + "/divert", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Crew-Token": crewToken || "" },
+      body: JSON.stringify({ reason, note: note || null })
+    });
+  }
+  function mapsUrl(lat, lng) {
+    return "https://www.google.com/maps/dir/?api=1&destination=" + lat + "," + lng + "&travelmode=driving&dir_action=navigate";
+  }
   function isSignedOut(err) {
     return !!err && (err.reason === "AMBULANCE_SIGN_IN" || err.reason === "AMBULANCE_DISABLED");
   }
@@ -1533,6 +1549,7 @@
   const MAX_KEPT = 12;
   const OPEN_STATUSES = ["PENDING", "ACCEPTED"];
   const RECENT_ARRIVAL_MS = 5 * 60 * 1e3;
+  const FALLBACK_TRIP_MS = 3 * 60 * 60 * 1e3;
   function createCaseBook(storage) {
     let items = read();
     function read() {
@@ -1570,6 +1587,8 @@
       current(now) {
         const open = this.active();
         if (open) return open;
+        const heading = items.find((c) => c.fallback_active && (now || Date.now()) - new Date(c.updated_at || c.created_at).getTime() < FALLBACK_TRIP_MS);
+        if (heading) return heading;
         const cutoff = (now || Date.now()) - RECENT_ARRIVAL_MS;
         return items.find((c) => c.status === "ARRIVED" && new Date(c.updated_at || c.created_at).getTime() > cutoff) || null;
       },
@@ -1749,12 +1768,17 @@
     let flushTimer = null;
     let socket = null;
     let geoWatch = null;
-    const VIEWS = { home: "homeView", new: "formScroll", cases: "casesView", settings: "settingsView", signin: "signinView" };
-    const VIEW_IDS = ["homeView", "formScroll", "casesView", "settingsView", "signinView"];
+    const VIEWS = { home: "homeView", new: "formScroll", cases: "casesView", settings: "settingsView", signin: "signinView", trip: "tripView" };
+    const VIEW_IDS = ["homeView", "formScroll", "casesView", "settingsView", "signinView", "tripView"];
     function showView(name) {
       if (!state.demo && !auth) name = "signin";
+      const onTrip = name !== "signin" && tripMode();
+      if (onTrip) name = "trip";
+      else if (name === "trip") name = "home";
+      state.view = name;
       const tabs = $("tabbar");
-      if (tabs) tabs.hidden = name === "signin";
+      if (tabs) tabs.hidden = name === "signin" || name === "trip";
+      doc.body.classList.toggle("on-trip", name === "trip");
       const target = VIEWS[name] || VIEWS.home;
       VIEW_IDS.forEach((id) => {
         const el2 = $(id);
@@ -1769,6 +1793,17 @@
       if (name === "home") renderHome();
       if (name === "cases") renderCaseList();
       if (name === "settings") renderSettings();
+      if (name === "trip") {
+        paintTrip();
+        setTimeout(() => {
+          if (nav.map) {
+            try {
+              nav.map.invalidateSize();
+            } catch (_) {
+            }
+          }
+        }, 60);
+      }
       const el = $(target);
       if (el && typeof el.scrollTo === "function") el.scrollTo({ top: 0 });
       else if (el) el.scrollTop = 0;
@@ -2452,6 +2487,7 @@
       state.lastClientRequestId = crid;
       try {
         const res = await transport.broadcast(payload, crid);
+        beginCase(res.id);
         state.lastResponse = res;
         state.activeCaseCode = res.id;
         state.lastClientRequestId = null;
@@ -2460,6 +2496,7 @@
         openSuccess(res, payload);
         startPolling(res.id);
         followCase(res.id);
+        resetForNewCase();
         return res;
       } catch (err) {
         if (err && err.network && !state.demo) queueForLater(payload);
@@ -2485,6 +2522,7 @@
       $("successOverlay").hidden = true;
       openOverlay("outboxOverlay");
       recordCase({ id: queued.id }, payload, "QUEUED");
+      resetForNewCase();
     }
     on($("submitBtn"), "click", () => {
       submitLoop();
@@ -2508,6 +2546,7 @@
       const el = $(id);
       if (!el || el.hidden) return;
       el.hidden = true;
+      if ((id === "successOverlay" || id === "outboxOverlay") && state.view === "new") showView("home");
       const back = overlayReturn[id];
       overlayReturn[id] = null;
       if (back && doc.contains(back) && typeof back.focus === "function") {
@@ -2601,7 +2640,7 @@
         return;
       }
       chip.className = "status-chip status-pending";
-      text.textContent = body && body.transfer ? "Transferring — waiting for another hospital…" : "Waiting for a hospital to accept…";
+      text.textContent = body && body.transfer ? body.transfer.by === "crew" ? "Diverting — waiting for another hospital…" : "Transferring — waiting for another hospital…" : "Waiting for a hospital to accept…";
       if (accepted) accepted.hidden = true;
       paintTransfer(body && body.transfer);
     }
@@ -2614,9 +2653,11 @@
         return;
       }
       box.hidden = false;
-      box.innerHTML = "<b>" + escapeHtml(t.from || "The hospital") + " can no longer take this patient</b><span>" + escapeHtml(t.reason || "") + (t.note ? " — " + escapeHtml(t.note) : "") + "</span><span>" + (t.to ? "Sent to " + escapeHtml(t.to) + ". Waiting for them to accept." : "Offered to nearby hospitals. The first to accept becomes your destination.") + "</span>";
+      const crewDiverted = t.by === "crew";
+      box.innerHTML = "<b>" + (crewDiverted ? "You diverted away from " + escapeHtml(t.from || "the hospital") : escapeHtml(t.from || "The hospital") + " can no longer take this patient") + "</b><span>" + escapeHtml(t.reason || "") + (t.note ? " — " + escapeHtml(t.note) : "") + "</span><span>" + (t.to ? "Sent to " + escapeHtml(t.to) + ". Waiting for them to accept." : "Offered to nearby hospitals. The first to accept becomes your destination.") + "</span>";
       if (t.at && t.at !== lastTransferAt) {
         lastTransferAt = t.at;
+        if (crewDiverted) return;
         toast((t.from || "The hospital") + " cannot take the patient — finding another hospital");
         if (navigator.vibrate) {
           try {
@@ -2677,7 +2718,7 @@
       const nav2 = $("navBtn");
       if (nav2) {
         if (hospital.lat != null && hospital.lng != null) {
-          nav2.setAttribute("href", "https://www.google.com/maps/dir/?api=1&destination=" + hospital.lat + "," + hospital.lng + "&travelmode=driving");
+          nav2.setAttribute("href", mapsUrl(hospital.lat, hospital.lng));
           nav2.setAttribute("target", "_blank");
           nav2.hidden = false;
         } else nav2.hidden = true;
@@ -2886,7 +2927,7 @@
       }
       ambulanceSignedOut("Signed out. Enter a new sign-in code from your administrator to sign in again.");
     });
-    const nav = { code: null, timer: null, data: null, map: null, layers: null, userAt: 0, fitted: false, loading: null, resize: null };
+    const nav = { code: null, mode: null, hospitalId: null, timer: null, data: null, map: null, layers: null, userAt: 0, fitted: false, loading: null, resize: null };
     function loadLeaflet() {
       if (win.L) return Promise.resolve(win.L);
       if (nav.loading) return nav.loading;
@@ -2910,9 +2951,10 @@
       if (state.demo || !code) return;
       const card = $("navCard");
       if (card) card.hidden = false;
-      if (nav.code === code && nav.timer) return;
+      if (nav.code === code && nav.timer && nav.mode === "case") return;
       stopNav(true);
       nav.code = code;
+      nav.mode = "case";
       refreshNav();
       nav.timer = setInterval(refreshNav, 15e3);
     }
@@ -2922,8 +2964,11 @@
         nav.timer = null;
       }
       nav.code = null;
+      nav.mode = null;
+      nav.hospitalId = null;
       nav.data = null;
       nav.fitted = false;
+      stopTripWatch();
       if (nav.resize) {
         try {
           nav.resize.disconnect();
@@ -2948,7 +2993,7 @@
       const code = nav.code;
       if (!code) return;
       try {
-        const body = await fetchRoute(fetcher, env.apiRoot, code, crewTokenFor(code));
+        const body = nav.mode === "fallback" ? fallbackNavData(await fetchFallback(fetcher, env.apiRoot, code, crewTokenFor(code), hereNow(), nav.hospitalId)) : await fetchRoute(fetcher, env.apiRoot, code, crewTokenFor(code));
         if (nav.code !== code) return;
         nav.data = body;
         paintNav();
@@ -2976,7 +3021,8 @@
         if (el) el.textContent = v;
       };
       const remainingM = r ? r.distance_m : d.live && d.live.distance_km != null ? d.live.distance_km * 1e3 : here && d.hospital ? metres(here, d.hospital) : null;
-      const etaMin = d.live && d.live.live_eta_minutes != null ? d.live.live_eta_minutes : r ? Math.max(1, Math.round(r.duration_s / 60)) : d.live ? d.live.est_eta_minutes : null;
+      let etaMin = d.live && d.live.live_eta_minutes != null ? d.live.live_eta_minutes : r ? Math.max(1, Math.round(r.duration_s / 60)) : d.live ? d.live.est_eta_minutes : null;
+      if (etaMin == null && remainingM != null) etaMin = Math.max(1, Math.round(remainingM * 1.3 / 1e3 / 25 * 60));
       setT("navRemain", formatDistance(remainingM) + (r ? " by road" : ""));
       setT("navEta", etaMin != null ? etaMin + " min" : "—");
       if (etaMin != null) setT("activeEta", etaMin + " min");
@@ -2987,12 +3033,30 @@
       if (box) box.hidden = !(r && r.steps && r.steps.length);
       const note = $("navNote");
       if (note) note.textContent = r ? "Route on OpenStreetMap roads, updated as you drive. " + (d.hospital && d.hospital.source === "desk" ? "Ends at the ER desk’s location." : "Ends at the hospital’s address.") : "Road route unavailable — the line shows the direction to the hospital.";
-      if (d.navigate_url) {
+      const hh = d.hospital || {};
+      if (hh.lat != null && hh.lng != null) {
+        const n = $("navBtn");
+        if (n) {
+          n.setAttribute("href", mapsUrl(hh.lat, hh.lng));
+          n.hidden = false;
+        }
+      } else if (d.navigate_url) {
         const n = $("navBtn");
         if (n) {
           n.setAttribute("href", d.navigate_url);
           n.hidden = false;
         }
+      }
+      if (hh.phone) {
+        const c = $("callBtn");
+        if (c) {
+          c.setAttribute("href", "tel:" + String(hh.phone).split(/[,/]/)[0].replace(/[^\d+]/g, ""));
+          c.hidden = false;
+        }
+      }
+      if (hh.name) {
+        const t = $("tripHospital");
+        if (t) t.textContent = hh.name;
       }
       paintNavPosition();
       loadLeaflet().then(drawNavMap).catch(() => {
@@ -3031,7 +3095,8 @@
       el.hidden = false;
       const here = hereFor(d), hosp = d.hospital && d.hospital.lat != null ? [d.hospital.lat, d.hospital.lng] : null;
       if (!nav.map) {
-        nav.map = L.map(el, { zoomControl: true, attributionControl: true });
+        nav.map = L.map(el, { zoomControl: false, attributionControl: true });
+        L.control.zoom({ position: "bottomleft" }).addTo(nav.map);
         L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap contributors", referrerPolicy: "strict-origin-when-cross-origin" }).addTo(nav.map);
         nav.map.on("dragstart", () => {
           nav.userAt = Date.now();
@@ -3078,6 +3143,353 @@
       else if (pts.length) nav.map.setView(pts[0], 15);
       nav.fitted = true;
     }
+    function tripMode() {
+      if (state.demo) return null;
+      const cur = caseBook.current();
+      if (!cur) return null;
+      if (cur.status === "ACCEPTED") return "case";
+      if (cur.fallback_active && cur.fallback) return "fallback";
+      return null;
+    }
+    function syncTrip() {
+      const mode = tripMode();
+      if (mode && state.view !== "trip" && state.view !== "signin") {
+        ["successOverlay", "fallbackOverlay", "outboxOverlay"].forEach(closeOverlay);
+        showView("trip");
+      } else if (!mode && state.view === "trip") showView("home");
+      paintTrip();
+    }
+    function paintTrip() {
+      const mode = tripMode(), cur = caseBook.current();
+      if (!mode || !cur) return;
+      const fb = mode === "fallback" ? cur.fallback : null;
+      const setT = (id, v) => {
+        const el = $(id);
+        if (el) el.textContent = v;
+      };
+      const show = (id, on2) => {
+        const el = $(id);
+        if (el) el.hidden = !on2;
+      };
+      setT("tripCode", cur.case_code);
+      setT("tripKind", fb ? "Nearest govt. hospital" : "Accepted — going to");
+      const navH = nav.data && nav.data.hospital;
+      setT("tripHospital", fb ? fb.name : cur.accepted_by || navH && navH.name || "the hospital");
+      const bits = [];
+      if (fb) {
+        bits.push("No hospital accepted");
+        if (fb.district) bits.push(fb.district);
+      } else {
+        bits.push("Expecting you");
+        if (navH && navH.phone) bits.push("☎ " + String(navH.phone).replace(/-/g, "‑"));
+      }
+      setT("tripMeta", bits.join(" · "));
+      show("editPatientBtn", !fb);
+      show("delayedBtn", !fb);
+      show("divertBtn", !fb);
+      show("fallbackAltBtn", !!fb);
+      if (fb) {
+        const call2 = $("callBtn");
+        if (call2) {
+          if (fb.phone) {
+            call2.setAttribute("href", "tel:" + String(fb.phone).split(/[,/]/)[0].replace(/[^\d+]/g, ""));
+            call2.hidden = false;
+          } else call2.hidden = true;
+        }
+        const n = $("navBtn");
+        if (n && fb.lat != null) n.setAttribute("href", mapsUrl(fb.lat, fb.lng));
+        const tr = $("activeTracking");
+        if (tr) tr.hidden = true;
+      }
+      const arrived = $("arrivedBtn");
+      if (arrived) {
+        arrived.hidden = false;
+        arrived.disabled = false;
+      }
+      const card = $("navCard");
+      if (card) card.hidden = false;
+    }
+    on($("tripRecenter"), "click", () => {
+      nav.userAt = 0;
+      const here = hereFor(nav.data);
+      if (nav.map && here) {
+        try {
+          nav.map.setView([here.lat, here.lng], 16, { animate: true });
+        } catch (_) {
+        }
+      }
+    });
+    function beginCase(code) {
+      stopNav();
+      stopSharingPosition();
+      if (socket) {
+        try {
+          socket.disconnect();
+        } catch (_) {
+        }
+        socket = null;
+      }
+      paintTransfer(null);
+      lastTransferAt = null;
+      const banner = $("arrivedBanner");
+      if (banner) banner.hidden = true;
+      caseBook.all().forEach((c) => {
+        if (c.fallback_active) caseBook.setStatus(c.case_code, c.status, { fallback_active: false });
+      });
+      closeOverlay("fallbackOverlay");
+      fallbackData = null;
+      state.lastFix = null;
+    }
+    const fallbackAsked = {};
+    let fallbackData = null;
+    function hereNow() {
+      if (state.lastFix) return state.lastFix;
+      const l = state.location;
+      return l && l.lat != null && l.lng != null ? { lat: l.lat, lng: l.lng } : null;
+    }
+    function fallbackNavData(body) {
+      const h = body && body.hospital;
+      return {
+        hospital: h ? { name: h.name, phone: h.phone, lat: h.lat, lng: h.lng, source: "directory" } : null,
+        route: body ? body.route : null,
+        from: body ? body.from : null,
+        live: null,
+        navigate_url: body ? body.navigate_url : null
+      };
+    }
+    function fallbackMeta(h) {
+      const bits = [];
+      if (h.drive_minutes != null) bits.push("about " + h.drive_minutes + " min by road");
+      bits.push((h.road_km != null ? h.road_km : Number(h.distance_km).toFixed(1)) + " km");
+      if (h.district) bits.push(h.district);
+      return bits.join(" · ");
+    }
+    function paintFallback(body, status, phase, message) {
+      const setT = (id, v) => {
+        const el = $(id);
+        if (el) el.textContent = v;
+      };
+      const show = (id, on2) => {
+        const el = $(id);
+        if (el) el.hidden = !on2;
+      };
+      const notified = Number(status && status.hospitals_notified) || 0;
+      if (status && status.status === "REJECTED") {
+        setT("fbTitle", "No hospital accepted");
+        setT("fbSub", "Every hospital you alerted declined this case.");
+      } else if (notified === 0) {
+        setT("fbTitle", "No GoldenHour hospital in range");
+        setT("fbSub", "No hospital on GoldenHour was inside your radius.");
+      } else {
+        setT("fbTitle", "No hospital answered in time");
+        setT("fbSub", "None of the " + notified + " hospitals you alerted accepted before the alert ran out.");
+      }
+      const h = body && body.hospital;
+      show("fbBest", !!h);
+      show("fbGoBtn", !!h);
+      show("fbMapsBtn", !!h);
+      show("fbCallBtn", !!(h && h.phone));
+      show("fbRetryBtn", phase === "error");
+      const empty = $("fbEmpty");
+      if (empty) {
+        empty.hidden = !!h;
+        empty.textContent = phase === "loading" ? "Finding the nearest government hospital…" : phase === "error" ? message || "Could not find a hospital. Check the signal and try again." : body && body.message || "No government emergency hospital found nearby. Call 108 control for a destination.";
+      }
+      if (h) {
+        setT("fbName", h.name);
+        setT("fbMeta", fallbackMeta(h));
+        const maps = $("fbMapsBtn");
+        if (maps) maps.setAttribute("href", mapsUrl(h.lat, h.lng));
+        const call2 = $("fbCallBtn");
+        if (call2 && h.phone) call2.setAttribute("href", "tel:" + String(h.phone).split(/[,/]/)[0].replace(/[^\d+]/g, ""));
+      }
+      const alts = $("fbAlts");
+      const list = body && body.alternatives || [];
+      if (alts) {
+        alts.hidden = !list.length;
+        alts.innerHTML = list.length ? '<span class="fb-alts-head">Other government hospitals</span>' + list.map((a, i) => '<div class="fb-alt"><span><b>' + escapeHtml(a.name) + "</b><small>" + escapeHtml(fallbackMeta(a)) + '</small></span><button type="button" class="btn-secondary btn-sm" data-fb-alt="' + i + '">Go here</button></div>').join("") : "";
+      }
+      const declined = body ? Number(body.declined) || 0 : 0;
+      setT("fbNote", declined ? "The " + declined + " hospital" + (declined === 1 ? "" : "s") + " that declined " + (declined === 1 ? "is" : "are") + " not shown." : "Hospitals already alerted are not shown.");
+    }
+    async function offerFallback(code, status) {
+      const entry = caseBook.get(code);
+      if (state.demo || !code || fallbackAsked[code] || entry && (entry.fallback_active || entry.fallback_reached_at)) return;
+      fallbackAsked[code] = status;
+      paintFallback(null, status, "loading");
+      closeOverlay("successOverlay");
+      openOverlay("fallbackOverlay");
+      if (win.navigator && win.navigator.vibrate) {
+        try {
+          win.navigator.vibrate([300, 120, 300]);
+        } catch (_) {
+        }
+      }
+      try {
+        const body = await fetchFallback(fetcher, env.apiRoot, code, crewTokenFor(code), hereNow(), null);
+        if (state.activeCaseCode !== code) return;
+        fallbackData = { code, body };
+        paintFallback(body, status);
+      } catch (e) {
+        paintFallback(null, status, "error", e && e.network ? "No signal — could not look up a hospital. Try again in a moment." : e && e.message);
+      }
+    }
+    on($("fbRetryBtn"), "click", () => {
+      const code = state.activeCaseCode;
+      const status = fallbackAsked[code];
+      if (!code || !status) return;
+      fallbackAsked[code] = null;
+      offerFallback(code, status);
+    });
+    function startFallbackTrip(h) {
+      const code = fallbackData && fallbackData.code;
+      const entry = code && caseBook.get(code);
+      if (!entry || !h) return;
+      caseBook.setStatus(code, entry.status, { fallback_active: true, fallback: {
+        hospital_id: h.hospital_id,
+        name: h.name,
+        phone: h.phone || null,
+        lat: h.lat,
+        lng: h.lng,
+        distance_km: h.distance_km,
+        drive_minutes: h.drive_minutes,
+        district: h.district || null
+      } });
+      closeOverlay("fallbackOverlay");
+      const seed = fallbackData.body && fallbackData.body.hospital && fallbackData.body.hospital.hospital_id === h.hospital_id ? fallbackData.body : null;
+      startFallbackNav(code, caseBook.get(code).fallback, seed);
+      syncTrip();
+      renderHome();
+      toast("Directions to " + h.name);
+    }
+    on($("fbGoBtn"), "click", () => startFallbackTrip(fallbackData && fallbackData.body && fallbackData.body.hospital));
+    on($("fbAlts"), "click", (e) => {
+      const b = e.target.closest("[data-fb-alt]");
+      if (!b || !fallbackData) return;
+      startFallbackTrip((fallbackData.body.alternatives || [])[Number(b.getAttribute("data-fb-alt"))]);
+    });
+    on($("fallbackAltBtn"), "click", () => {
+      const cur = caseBook.current();
+      if (!cur || !cur.fallback_active) return;
+      if (!fallbackData || fallbackData.code !== cur.case_code) {
+        fallbackData = { code: cur.case_code, body: { hospital: null, alternatives: [] } };
+        paintFallback(null, { status: cur.status, hospitals_notified: 1 }, "loading");
+        openOverlay("fallbackOverlay");
+        fetchFallback(fetcher, env.apiRoot, cur.case_code, crewTokenFor(cur.case_code), hereNow(), null).then((body) => {
+          fallbackData = { code: cur.case_code, body };
+          paintFallback(body, { status: cur.status, hospitals_notified: 1 });
+        }).catch((e) => paintFallback(null, { status: cur.status, hospitals_notified: 1 }, "error", e && e.message));
+        return;
+      }
+      paintFallback(fallbackData.body, { status: cur.status, hospitals_notified: 1 });
+      openOverlay("fallbackOverlay");
+    });
+    function startFallbackNav(code, h, seedBody) {
+      if (state.demo || !code || !h) return;
+      stopNav(true);
+      nav.code = code;
+      nav.mode = "fallback";
+      nav.hospitalId = h.hospital_id;
+      nav.data = seedBody ? fallbackNavData(seedBody) : { hospital: { name: h.name, phone: h.phone, lat: h.lat, lng: h.lng, source: "directory" }, route: null, from: hereNow(), live: null };
+      const card = $("navCard");
+      if (card) card.hidden = false;
+      paintNav();
+      if (!seedBody || !seedBody.route) refreshNav();
+      nav.timer = setInterval(refreshNav, 15e3);
+      startTripWatch();
+    }
+    function endFallbackTrip() {
+      const cur = caseBook.current();
+      if (!cur || !cur.fallback_active) return;
+      caseBook.setStatus(cur.case_code, cur.status, { fallback_active: false, fallback_reached_at: (/* @__PURE__ */ new Date()).toISOString() });
+      stopNav();
+      syncTrip();
+      renderHome();
+      toast("Trip ended at " + (cur.fallback && cur.fallback.name || "the hospital"));
+    }
+    let tripWatch = null;
+    function startTripWatch() {
+      if (tripWatch != null || state.demo) return;
+      const geo = win.navigator && win.navigator.geolocation;
+      try {
+        tripWatch = watchPosition({
+          native: isCapacitorRuntime(win),
+          plugin: Geolocation$1,
+          geolocation: geo,
+          onPosition: (pos) => {
+            const c0 = pos && pos.coords;
+            if (c0 && Number.isFinite(c0.latitude) && Number.isFinite(c0.longitude)) {
+              state.lastFix = { lat: c0.latitude, lng: c0.longitude, accuracy: c0.accuracy, at: Date.now() };
+              paintNavPosition();
+            }
+          },
+          onError: () => {
+          }
+        });
+      } catch (_) {
+        tripWatch = null;
+      }
+    }
+    function stopTripWatch() {
+      if (tripWatch != null) {
+        try {
+          tripWatch();
+        } catch (_) {
+        }
+        tripWatch = null;
+      }
+    }
+    let divertReason = "condition";
+    on($("divertBtn"), "click", () => {
+      if (tripMode() !== "case") return;
+      const st = $("divertStatus");
+      if (st) st.textContent = "";
+      openOverlay("divertOverlay");
+    });
+    on($("divertReasons"), "click", (e) => {
+      const b = e.target.closest("[data-reason]");
+      if (!b) return;
+      divertReason = b.getAttribute("data-reason");
+      pickIn("divertReasons", "data-reason", divertReason);
+    });
+    on($("divertSendBtn"), "click", async () => {
+      const st = $("divertStatus");
+      const cur = caseBook.current();
+      const code = state.activeCaseCode || cur && cur.case_code;
+      if (!code || tripMode() !== "case") {
+        closeOverlay("divertOverlay");
+        return;
+      }
+      const note = ($("divertNote") && $("divertNote").value || "").trim();
+      if (divertReason === "other" && !note) {
+        if (st) st.textContent = "Add a short note so the next hospital knows why.";
+        return;
+      }
+      if (state.demo) {
+        if (st) st.textContent = "Demo mode — nothing was sent.";
+        return;
+      }
+      const name = cur && cur.accepted_by || "The hospital";
+      if (win.confirm && !win.confirm(name + " will be told you are not coming, and the case goes to other hospitals nearby. Divert?")) return;
+      const btn = $("divertSendBtn");
+      if (btn) btn.disabled = true;
+      if (st) st.textContent = "Sending…";
+      try {
+        const body = await sendDivert(fetcher, env.apiRoot, code, crewTokenFor(code), divertReason, note);
+        closeOverlay("divertOverlay");
+        if ($("divertNote")) $("divertNote").value = "";
+        applyStatus(body);
+        const n = (body.offered_to || []).length;
+        const info = $("broadcastInfo");
+        if (info) info.textContent = "Diverted. Offered to " + n + " hospital" + (n === 1 ? "" : "s") + " nearby.";
+        openOverlay("successOverlay");
+        toast("Diverting — waiting for another hospital");
+      } catch (e) {
+        if (st) st.textContent = e && e.network ? "No signal — not sent. " + name + " still expects you." : e && e.message || "The divert was refused.";
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    });
     function stopPolling() {
       if (pollTimer) {
         clearTimeout(pollTimer);
@@ -3109,7 +3521,7 @@
       }
       let stopped = false;
       const tick = async () => {
-        if (stopped) return;
+        if (stopped || caseCode !== state.activeCaseCode) return;
         try {
           const body = await transport.status(caseCode, crewTokenFor(caseCode));
           applyStatus(body);
@@ -3125,6 +3537,8 @@
     }
     function applyStatus(body) {
       if (!body) return;
+      if (body.id && state.activeCaseCode && body.id !== state.activeCaseCode) return;
+      const before = state.activeCaseCode ? (caseBook.get(state.activeCaseCode) || {}).status : null;
       updateStatusChip(body);
       if (state.activeCaseCode) {
         const extra = {};
@@ -3144,7 +3558,7 @@
       }
       if (["ARRIVED", "CANCELLED", "EXPIRED", "REJECTED"].includes(body.status)) {
         stopSharingPosition();
-        stopNav();
+        if (nav.mode !== "fallback") stopNav();
       }
       if (body.status === "ACCEPTED") paintTracking(body);
       if (body.status === "ARRIVED") {
@@ -3153,12 +3567,31 @@
         stopSharingPosition();
       }
       renderHome();
+      syncTrip();
+      if (body.status === "ACCEPTED" && before !== "ACCEPTED") {
+        const who = body.accepted_hospital && body.accepted_hospital.name || body.accepted_by || "A hospital";
+        toast(who + " accepted — directions started");
+        if (win.navigator && win.navigator.vibrate) {
+          try {
+            win.navigator.vibrate([200, 80, 200]);
+          } catch (_) {
+          }
+        }
+      }
+      if ((body.status === "REJECTED" || body.status === "EXPIRED") && state.activeCaseCode) offerFallback(state.activeCaseCode, body);
     }
     function crewTokenFor(caseCode) {
       const entry = caseBook.get(caseCode);
       return entry && entry.crew_token || state.crewTokens[caseCode] || null;
     }
     function followCase(caseCode) {
+      if (socket) {
+        try {
+          socket.disconnect();
+        } catch (_) {
+        }
+        socket = null;
+      }
       if (state.demo || !env.realtime || !win.io) return;
       try {
         socket = win.io(env.serverBase || void 0, { transports: ["websocket", "polling"] });
@@ -3337,6 +3770,12 @@
     });
     let arrivalInFlight = false;
     on($("arrivedBtn"), "click", async () => {
+      if (tripMode() === "fallback") {
+        const fb = (caseBook.current() || {}).fallback || {};
+        if (win.confirm && !win.confirm("Reached " + (fb.name || "the hospital") + "? This ends the trip.")) return;
+        endFallbackTrip();
+        return;
+      }
       if (!state.activeCaseCode || arrivalInFlight) return;
       const entry = caseBook.get(state.activeCaseCode);
       if (entry && entry.status === "ARRIVED") {
@@ -3354,6 +3793,7 @@
         if (banner) banner.hidden = false;
         toast("Arrival recorded");
         renderHome();
+        syncTrip();
       } catch (err) {
         toast("Arrival could not be recorded — try again");
       } finally {
@@ -3612,6 +4052,7 @@
         });
       }
       renderRecentInto("homeRecentList", 4);
+      paintTrip();
     }
     function renderRecentInto(containerId, limit) {
       const list = $(containerId);
@@ -3776,7 +4217,17 @@
     if (!state.demo && auth) {
       on(win, "online", sendHeartbeat);
       const cur = caseBook.current();
+      if (cur && (cur.status === "ACCEPTED" || cur.status === "PENDING") && crewTokenFor(cur.case_code)) {
+        state.activeCaseCode = cur.case_code;
+        startPolling(cur.case_code);
+        followCase(cur.case_code);
+      }
       if (cur && cur.status === "ACCEPTED") startNav(cur.case_code);
+      if (cur && cur.fallback_active && cur.fallback) {
+        state.activeCaseCode = cur.case_code;
+        startFallbackNav(cur.case_code, cur.fallback, null);
+      }
+      syncTrip();
     }
     if (state.demo) {
       setNetPill("demo");

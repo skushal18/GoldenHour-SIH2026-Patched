@@ -426,7 +426,7 @@ async function main() {
     assert.strictEqual($("navBtn").hidden, false);
     /* Directions, not just a pin: the Google Maps directions link opens turn-by-turn
        guidance in the phone's maps app (Android hands it to Google Maps). */
-    assert.strictEqual($("navBtn").getAttribute("href"), "https://www.google.com/maps/dir/?api=1&destination=12.9899,77.5921&travelmode=driving");
+    assert.strictEqual($("navBtn").getAttribute("href"), "https://www.google.com/maps/dir/?api=1&destination=12.9899,77.5921&travelmode=driving&dir_action=navigate");
   });
   check("polling has stopped (no further status changes)", function () {
     var before = $("statusChipText").textContent;

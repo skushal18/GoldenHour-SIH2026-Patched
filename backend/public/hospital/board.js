@@ -155,6 +155,8 @@
   function transferredHtml(card) {
     var t = card.transferred_from;
     if (!t) return '';
+    if (t.by === 'crew') return '<div class="transfer-note" role="note"><b>Ambulance diverted from ' + esc(t.from_name) + '</b> — ' + esc(t.reason_label || '') +
+      (t.note ? ': ' + esc(t.note) : '') + ' · ' + esc(GH.timeOf(t.at)) + '</div>';
     return '<div class="transfer-note" role="note"><b>Transferred from ' + esc(t.from_name) + '</b> — ' + esc(t.reason_label || 'could not take the patient') +
       (t.note ? ': ' + esc(t.note) : '') + ' · ' + esc(GH.timeOf(t.at)) + (t.mode === 'hospital' ? ' · sent to you directly' : '') + '</div>';
   }
@@ -1046,7 +1048,8 @@
     s.on('case:transferred', function (d) {
       if (!state.active[d.case_code]) return;
       delete state.active[d.case_code]; paint();
-      GH.toast(d.case_code + ' was transferred' + (d.to_name ? ' to ' + d.to_name : ' to nearby hospitals'), 5000);
+      if (d.by === 'crew') GH.toast('The ambulance for ' + d.case_code + ' is diverting — not coming here' + (d.reason_label ? ' (' + d.reason_label + ')' : ''), 8000);
+      else GH.toast(d.case_code + ' was transferred' + (d.to_name ? ' to ' + d.to_name : ' to nearby hospitals'), 5000);
     });
     ['broadcast:expired', 'broadcast:cancelled', 'broadcast:declined'].forEach(function (ev) {
       s.on(ev, function (d) { delete state.pending[d.case_code]; paint(); });
