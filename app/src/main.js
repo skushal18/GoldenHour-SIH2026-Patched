@@ -1195,9 +1195,12 @@ function boot(win, doc) {
       ['App', d.app_version ? 'GoldenHour ' + d.app_version + (d.platform === 'android' ? ' (Android app)' : ' (browser)') : '—'],
       ['Screen', d.screen || '—'], ['Battery', d.battery_pct != null ? Math.round(d.battery_pct) + '%' + (d.charging ? ' · charging' : '') : '—'],
       ['Network', d.network ? d.network.toUpperCase() : '—'], ['Location', d.location_permission || '—'],
+      ['Screen lock', d.screen_lock === true ? 'On' : d.screen_lock === false ? 'Off' : '—'],
     ];
     const dl = $('deviceList');
-    if (dl) dl.innerHTML = rows.map(r => '<div class="setting-row"><span class="setting-label">' + escapeHtml(r[0]) + '</span><b class="setting-value">' + escapeHtml(r[1]) + '</b></div>').join('');
+    if (dl) dl.innerHTML = rows.map(r => '<div class="setting-row"><span class="setting-label">' + escapeHtml(r[0]) + '</span><b class="setting-value">' + escapeHtml(r[1]) + '</b></div>').join('') +
+      /* No screen lock: anyone who picks up this phone can send alerts as this ambulance. */
+      (d.screen_lock === false ? '<p class="lock-warning" role="note"><b>This phone has no screen lock.</b> Set a PIN or fingerprint lock in Android Settings → Security, so nobody else can send alerts as this ambulance. GoldenHour adds no extra step before an alert.</p>' : '');
   }
   function escapeHtml(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]); }
 

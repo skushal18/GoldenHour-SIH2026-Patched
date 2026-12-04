@@ -459,9 +459,11 @@
     var name = [d.manufacturer, d.model].filter(Boolean).join(' ') || (d.platform === 'web' ? 'Web browser' : 'Phone');
     var line1 = [d.os ? d.os + (d.os_version ? ' ' + d.os_version : '') : null, d.platform === 'android' ? 'Android app' : (d.platform === 'web' ? 'Browser' : d.platform), d.app_version ? 'App ' + d.app_version : null].filter(Boolean).join(' · ');
     var line2 = [d.battery_pct != null ? 'Battery ' + Math.round(d.battery_pct) + '%' + (d.charging ? ' (charging)' : '') : null, d.network ? d.network.toUpperCase() : null,
-      d.location_permission ? 'Location ' + d.location_permission : null].filter(Boolean).join(' · ');
+      d.location_permission ? 'Location ' + d.location_permission : null,
+      d.screen_lock === true ? 'Screen lock on' : null].filter(Boolean).join(' · ');
     var line3 = [d.screen ? 'Screen ' + d.screen : null, d.memory_gb ? d.memory_gb + ' GB RAM' : null, d.cpu_cores ? d.cpu_cores + ' cores' : null].filter(Boolean).join(' · ');
     return '<b>' + esc(name) + '</b><div class="sub">' + esc(line1) + '</div>' + (line2 ? '<div class="sub">' + esc(line2) + '</div>' : '') +
+      (d.screen_lock === false ? '<div class="sub lock-off">⚠ No screen lock on this phone</div>' : '') +
       (line3 ? '<div class="sub">' + esc(line3) + '</div>' : '') +
       '<div class="sub">Signed in ' + esc(GH.dateTime(a.paired_at)) + (d.installation_id ? ' · install ' + esc(String(d.installation_id).slice(0, 8)) : '') + '</div>';
   }

@@ -302,7 +302,7 @@ const card = () => ({ case_code: 'GH-TEST', status: 'ACCEPTED', priority: 'RED',
     await delay(40);
     assert.ok(t.$('#pendingList .case[data-case="GH-IN"]'), 'the incoming card shows');
     assert.strictEqual(t.$('#pendingList .mapbox'), null, 'an incoming card has no map of its own');
-    assert.strictEqual(t.$('#opsMapEmpty').hidden, false, 'the live map waits for an accepted case');
+    assert.strictEqual(t.$('#opsMapPanel').hidden, true, 'no live map on the desk until a case is accepted');
     const before = markers.length;
     active = [Object.assign({}, incoming, { status: 'ACCEPTED', accepted_hospital_id: 12179, accepted_at: new Date().toISOString(),
       last_position: { lat: 12.92, lng: 77.61, at: new Date().toISOString(), accuracy_m: 10 }, track: [] })];
@@ -311,9 +311,9 @@ const card = () => ({ case_code: 'GH-TEST', status: 'ACCEPTED', priority: 'RED',
     await delay(40);
     assert.ok(t.$('#activeList .case[data-case="GH-IN"]'), 'accepted: the card moves to En route');
     assert.strictEqual(t.$('#activeList .mapbox'), null, 'and does not repeat a second map');
-    assert.strictEqual(t.$('#opsMapEmpty').hidden, true, 'the live map now shows it');
+    assert.strictEqual(t.$('#opsMapPanel').hidden, false, 'the live map appears once a case is accepted');
     assert.ok(markers.length > before, 'its ambulance is placed on the live map');
-    ok('incoming alerts have no map; the live map shows an ambulance once its case is accepted');
+    ok('no live map until a case is accepted; then it appears with the ambulance, and incoming cards have no map');
     t.dom.window.close();
   }
 

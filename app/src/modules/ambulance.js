@@ -11,7 +11,7 @@
    Self-contained (no imports) so the unit tests can load it on its own.
    ========================================================================== */
 
-export const APP_VERSION = '7.2.0';
+export const APP_VERSION = '9.0.0';
 export const AUTH_KEY = 'goldenhour.ambulance';
 export const INSTALL_KEY = 'goldenhour.installationId';
 export const CREW_ROLES = ['Driver', 'EMT', 'Paramedic', 'Nurse', 'Doctor', 'Other'];
@@ -81,7 +81,17 @@ export async function describeDevice(win, storage, native) {
     language: nav.language || null,
     user_agent: ua.slice(0, 300),
     battery_pct: null, charging: null, location_permission: null,
+    /* true / false from the Android app's native check; null in a browser,
+       which cannot tell. */
+    screen_lock: null,
   };
+  try {
+    const ds = native && win.Capacitor && win.Capacitor.Plugins && win.Capacitor.Plugins.DeviceSecurity;
+    if (ds && ds.isSecure) {
+      const r = await Promise.race([ds.isSecure(), new Promise(res => setTimeout(() => res(null), 800))]);
+      if (r && typeof r.secure === 'boolean') out.screen_lock = r.secure;
+    }
+  } catch (_) {}
   try {
     if (nav.getBattery) {
       const b = await Promise.race([nav.getBattery(), new Promise(r => setTimeout(() => r(null), 800))]);

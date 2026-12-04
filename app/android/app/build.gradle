@@ -7,8 +7,10 @@ android {
         applicationId "com.goldenhour.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        /* CI sets these (build-apk.yml): a versionCode that only goes up, so a
+           phone accepts each new release over the last one. */
+        versionCode((System.getenv("GH_VERSION_CODE") ?: "1") as Integer)
+        versionName(System.getenv("GH_VERSION_NAME") ?: "9.0.0")
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -16,8 +18,23 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    /* Release signing, only when the key is provided (GitHub Actions secrets;
+       the master copy is in AWS Secrets Manager, goldenhour/android-signing).
+       Without it a release build stays unsigned, exactly as before. */
+    def ks = System.getenv("GH_KEYSTORE_FILE")
+    signingConfigs {
+        if (ks) {
+            release {
+                storeFile file(ks)
+                storePassword System.getenv("GH_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("GH_KEY_ALIAS")
+                keyPassword System.getenv("GH_KEY_PASSWORD")
+            }
+        }
+    }
     buildTypes {
         release {
+            if (ks) signingConfig signingConfigs.release
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }

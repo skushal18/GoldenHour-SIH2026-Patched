@@ -98,6 +98,8 @@ function cleanDevice(d, previous) {
     battery_pct: num(s.battery_pct, 0, 100), charging: s.charging == null ? null : !!s.charging,
     network: str(s.network, 20), online: s.online == null ? null : !!s.online,
     location_permission: str(s.location_permission, 20), language: str(s.language, 20), user_agent: str(s.user_agent, 300),
+    /* true / false from the Android app; null when the phone cannot tell (browser). */
+    screen_lock: s.screen_lock == null ? null : !!s.screen_lock,
   };
   /* A heartbeat without the installation id keeps the one from sign-in. */
   if (!out.installation_id && previous && previous.installation_id) out.installation_id = previous.installation_id;

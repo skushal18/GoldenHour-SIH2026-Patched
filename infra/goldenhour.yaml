@@ -329,6 +329,13 @@ Resources:
               - Effect: Allow
                 Action: secretsmanager:GetSecretValue
                 Resource: [!Ref AppSecret, !GetAtt Database.MasterUserSecret.SecretArn]
+        - PolicyName: amazon-location-routes
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: geo-routes:CalculateRoutes
+                Resource: !Sub 'arn:aws:geo-routes:${AWS::Region}::provider/default'
       Tags: [{ Key: Project, Value: GoldenHour }]
 
   EbInstanceProfile:
@@ -395,6 +402,8 @@ Resources:
         - { Namespace: 'aws:elasticbeanstalk:application:environment', OptionName: GH_DB_SECRET_ARN, Value: !GetAtt Database.MasterUserSecret.SecretArn }
         - { Namespace: 'aws:elasticbeanstalk:application:environment', OptionName: GH_APP_SECRET_ARN, Value: !Ref AppSecret }
         - { Namespace: 'aws:elasticbeanstalk:application:environment', OptionName: DESK_AUTH, Value: jwt }
+        # Road routes for crews from Amazon Location Service in this Region (OSRM is the fallback).
+        - { Namespace: 'aws:elasticbeanstalk:application:environment', OptionName: ROUTING_PROVIDER, Value: amazon }
         - { Namespace: 'aws:elasticbeanstalk:application:environment', OptionName: HACKATHON_MODE, Value: 'false' }
         - { Namespace: 'aws:elasticbeanstalk:application:environment', OptionName: ALLOW_MANUAL_HOSPITAL_OVERRIDE, Value: 'false' }
         - { Namespace: 'aws:elasticbeanstalk:application:environment', OptionName: CORS_ORIGIN, Value: 'https://localhost' }

@@ -137,3 +137,5 @@
 .logo-preview img { width: 100%; height: 100%; object-fit: contain; }
 .logo-preview span { font: 800 28px/1 "Plus Jakarta Sans", Inter, sans-serif; color: #10243A; }
 .logo-pick { cursor: pointer; display: inline-flex; align-items: center; }
+
+.lock-off { color: #8A5A0B; font-weight: 650; }
