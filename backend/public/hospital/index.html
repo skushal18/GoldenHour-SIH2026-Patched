@@ -187,7 +187,6 @@
 <div id="viewBoard" hidden>
   <header class="deskbar glass">
     <div class="brand"><span class="mark gh-mark" data-logo aria-hidden="true"></span>GoldenHour <small>ER desk</small></div>
-    <div class="who-hosp"><span id="hospLogo" class="hosp-logo is-monogram" aria-hidden="true"></span><div class="hosp-text"><b id="hospName">—</b><span id="hospMeta"></span><span id="hereNote" class="here-note" role="status"></span></div></div>
     <div class="spacer"></div>
     <span id="livePill" class="live-pill is-down" role="status"><i aria-hidden="true"></i><span id="liveText">Connecting…</span></span>
     <button id="divertBtn" type="button" class="g-btn g-btn-divert" aria-pressed="false">Go on diversion</button>
@@ -195,11 +194,27 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5z"/><path id="soundWaves" d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>
     </button>
     <div class="acct">
-      <span class="avatar" id="acctInitials" aria-hidden="true">ER</span>
-      <div class="who"><span id="acctName"></span><small id="acctRole">ER desk login</small><span class="who-actions"><button id="securityBtn" type="button">Security</button> · <button id="signOutBtn" type="button">Sign out</button></span></div>
+      <button type="button" id="acctBtn" class="acct-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="acctMenu" title="Account">
+        <span class="avatar" id="acctInitials" aria-hidden="true">ER</span><span class="sr-only">Account</span>
+        <svg class="caret" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+      </button>
+      <div id="acctMenu" class="acct-menu" role="menu" hidden>
+        <div class="acct-who"><b id="acctName"></b><small id="acctRole">ER desk login</small></div>
+        <button id="securityBtn" type="button" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 4.4 3.4 8.2 8 9 4.6-.8 8-4.6 8-9V6z"/></svg>Security</button>
+        <button id="signOutBtn" type="button" role="menuitem" class="danger"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/></svg>Sign out</button>
+      </div>
     </div>
   </header>
   <div id="diversionBand" class="diversion-band" hidden>Your hospital is on diversion. Ambulances still see your cases, flagged so their crews can choose elsewhere.</div>
+
+  <section class="desk-hero" aria-labelledby="hospName">
+    <span id="hospLogo" class="hosp-logo is-monogram" aria-hidden="true"></span>
+    <div class="desk-hero-text">
+      <span class="desk-hero-kicker">Emergency department</span>
+      <h1 id="hospName">—</h1>
+      <p><span id="hospMeta"></span><span id="hereNote" class="here-note" role="status"></span></p>
+    </div>
+  </section>
 
   <section class="ops-strip" aria-label="Emergency operations now">
     <div class="ops" id="opsIncoming"><i aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3v3M5.6 5.6l2.1 2.1M3 12h3M18.4 5.6l-2.1 2.1M21 12h-3"/><circle cx="12" cy="14" r="5"/></svg></i><b id="statIncoming">0</b><span>Incoming alerts</span></div>
@@ -236,8 +251,8 @@
     <aside class="board-side" aria-label="Hospital panel">
       <div class="side-tabs" role="tablist" aria-label="Hospital panel">
         <button type="button" role="tab" id="tabCap" data-side="cap" aria-selected="true" aria-controls="paneCap">Capacity</button>
-        <button type="button" role="tab" id="tabNear" data-side="near" aria-selected="false" aria-controls="paneNear">Nearby</button>
         <button type="button" role="tab" id="tabToday" data-side="today" aria-selected="false" aria-controls="paneToday">Today</button>
+        <span class="tab-ink" aria-hidden="true"></span>
       </div>
 
       <section class="side-panel glass cap-panel" id="paneCap" role="tabpanel" aria-labelledby="hCap" data-side-pane="cap">
@@ -264,11 +279,6 @@
         <p class="fine">Crews and other desks see this. Keep it current — a stale strip is marked stale after an hour.</p>
       </section>
 
-      <section class="side-panel glass" id="paneNear" role="tabpanel" aria-labelledby="hNear" data-side-pane="near" hidden>
-        <div class="head"><h2 id="hNear">Nearby hospitals</h2><span>within 5 km</span></div>
-        <div id="nearList"><div class="map-readout">Loading…</div></div>
-        <p class="fine">From the national hospital directory. Locations marked ≈ are pincode estimates.</p>
-      </section>
 
       <section class="side-panel glass" id="paneToday" role="tabpanel" aria-labelledby="hToday" data-side-pane="today" hidden>
         <div class="head"><h2 id="hToday">Our numbers</h2><span id="storeNote"></span></div>

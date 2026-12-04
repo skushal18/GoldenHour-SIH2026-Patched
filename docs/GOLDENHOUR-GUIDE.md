@@ -97,3 +97,17 @@ Every push that changes the app builds the APK in GitHub Actions (**Actions → 
 ## Phone security (ambulance crews)
 
 Give each ambulance phone a **screen lock** (PIN, pattern or fingerprint) in Android Settings → Security. The app shows *Screen lock: On/Off* under **This phone**, warns when it is off, and the administrator sees *No screen lock on this phone* on the Ambulances tab. A lost phone: the administrator presses **Switch off** (or issues a new code) and that phone is signed out at once.
+
+## Transferring a case (ER desk)
+
+If your hospital accepted a case but **cannot take the patient after all** (no bed, equipment down, specialist unavailable, overcrowded), press **Transfer…** on the en-route card:
+
+1. Choose **why** (and add a short note — required for “Other”). The next hospital sees it.
+2. Choose **where**: **every nearby hospital on GoldenHour** (the first to accept takes the patient; hospitals on diversion are skipped), or **one hospital** — search for your other branch or a neighbour; the list shows distance from the ambulance and each hospital's free resus beds and ventilators.
+3. Confirm. The case leaves your desk at once; the ambulance crew is told who stepped back and why, and their navigation stops until the new hospital accepts — then they get the new destination.
+
+Only the hospital that accepted can transfer, and only before arrival. Every transfer is in the case timeline and the audit log.
+
+## The ER desk screen
+
+The hospital's name and logo are the page heading. Your login, **Security** and **Sign out** are in the round account button at the top right. The side panel has two tabs — **Capacity** (resus beds, ventilators, services) and **Today**.

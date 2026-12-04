@@ -131,6 +131,29 @@ function createMysqlStore(pool) {
         await conn.commit();
       }catch(e){ await conn.rollback(); } finally{ conn.release(); }
     },
+    /* Transfer: the accepting hospital cannot take the patient after all.
+       Only while it holds the case (ACCEPTED, not arrived). The case goes
+       back to PENDING for the new targets (first to accept wins, as ever);
+       the old hospital is marked DECLINED so the case leaves its desk. */
+    async transfer(code, fromHid, targets, expiresAt, entry){ const from=Number(fromHid); const conn=await pool.getConnection();
+      try{ await conn.beginTransaction();
+        const [cur]=await conn.query('SELECT payload, status, accepted_hospital_id, arrived_at FROM broadcasts WHERE case_code=? FOR UPDATE',[code]);
+        if (!cur.length){ await conn.commit(); return { ok:false, reason:'NOT_FOUND' }; }
+        const c=cur[0];
+        if (c.status!=='ACCEPTED' || Number(c.accepted_hospital_id)!==from || c.arrived_at){ await conn.commit(); return { ok:false, reason:'NOT_YOURS' }; }
+        const snap=parseJson(c.payload, {}); snap.transfers=(snap.transfers||[]).concat([entry]);
+        await conn.query(`UPDATE broadcasts SET status='PENDING', accepted_hospital_id=NULL, accepted_at=NULL, expires_at=?, payload=? WHERE case_code=?`,
+          [new Date(expiresAt), JSON.stringify(snap), code]);
+        await conn.query(`UPDATE broadcast_targets SET status='DECLINED' WHERE case_code=? AND hospital_id=?`,[code, from]);
+        for (const t of targets){
+          const [u]=await conn.query(`UPDATE broadcast_targets SET status='PENDING', distance_km=? WHERE case_code=? AND hospital_id=?`,[t.distance_km, code, t.hospital_id]);
+          if (!u.affectedRows) await conn.query(`INSERT INTO broadcast_targets (case_code, hospital_id, hospital_name, hospital_contact, hospital_lat, hospital_lng, distance_km, status) VALUES (?,?,?,?,?,?,?,'PENDING')`,
+            [code, t.hospital_id, t.name, t.contact||null, t.lat, t.lng, t.distance_km]);
+        }
+        await conn.commit();
+      }catch(e){ await conn.rollback(); throw e; } finally{ conn.release(); }
+      return { ok:true, record: await loadOne(pool, code) };
+    },
     async markArrived(code){ const conn=await pool.getConnection();
       try{ await conn.beginTransaction();
         const [u]=await conn.query(`UPDATE broadcasts SET status='ARRIVED', arrived_at=NOW() WHERE case_code=? AND status='ACCEPTED'`,[code]);
