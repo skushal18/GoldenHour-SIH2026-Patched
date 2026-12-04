@@ -504,8 +504,7 @@
     var bits = [];
     if (d.battery_pct != null) bits.push('<span class="amb-chip' + (d.battery_pct < 20 && !d.charging ? ' is-low' : '') + '">🔋 ' + Math.round(d.battery_pct) + '%' + (d.charging ? ' ⚡' : '') + '</span>');
     bits.push(a.online ? '<span class="amb-chip is-on"><i></i>Connected</span>' : '<span class="amb-chip"><i></i>Offline</span>');
-    return '<b class="amb-phone">' + esc(name) + '</b><div class="amb-chips">' + bits.join('') + '</div>' +
-      (d.screen_lock === false ? '<div class="sub lock-off">⚠ No screen lock</div>' : '');
+    return '<b class="amb-phone">' + esc(name) + '</b><div class="amb-chips">' + bits.join('') + '</div>';
   }
   function ambCrew(a) {
     if (!a.crew || !a.crew.length) return '<span class="sub">Not entered yet — the crew adds it in the app</span>';
