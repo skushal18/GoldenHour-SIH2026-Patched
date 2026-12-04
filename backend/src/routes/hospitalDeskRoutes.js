@@ -97,6 +97,23 @@ router.post('/accept/:caseCode', async (req, res) => {
   }catch(e){ res.status(500).json({ success:false }); }
 });
 
+/* Transfer an accepted case: this hospital cannot take the patient after all. */
+router.get('/transfer-options/:caseCode', async (req, res, next) => {
+  try {
+    const r = await require('../services/broadcastService').transferOptions(req.params.caseCode, req.hospital.hospital_id);
+    if (!r.ok) return res.status(r.status).json({ success: false, reason: r.reason, message: r.message });
+    res.json({ success: true, from_point: r.from_point, radius_km: r.radius_km, hospitals: r.hospitals, reasons: r.reasons });
+  } catch (e) { next(e); }
+});
+router.post('/transfer/:caseCode', async (req, res, next) => {
+  try {
+    const r = await require('../services/broadcastService').transferBroadcast(req.params.caseCode, req.hospital.hospital_id, req.body, req.app.get('io'));
+    if (!r.ok) return res.status(r.status).json({ success: false, reason: r.reason, message: r.message });
+    res.json({ success: true, message: r.entry.mode === 'hospital' ? 'Offered to ' + r.entry.to_name : 'Offered to ' + r.offered_to.length + ' nearby hospital' + (r.offered_to.length === 1 ? '' : 's'),
+      offered_to: r.offered_to, transfer: r.entry });
+  } catch (e) { next(e); }
+});
+
 router.post('/decline/:caseCode', async (req, res) => {
   try{
     const r = await declineBroadcast(req.params.caseCode, req.hospital.hospital_id, req.app.get('io'));

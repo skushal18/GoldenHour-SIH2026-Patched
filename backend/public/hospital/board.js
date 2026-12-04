@@ -151,12 +151,20 @@
     return 'expires in ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
   }
 
+  /* A case another hospital accepted and then handed on: who, why, when. */
+  function transferredHtml(card) {
+    var t = card.transferred_from;
+    if (!t) return '';
+    return '<div class="transfer-note" role="note"><b>Transferred from ' + esc(t.from_name) + '</b> — ' + esc(t.reason_label || 'could not take the patient') +
+      (t.note ? ': ' + esc(t.note) : '') + ' · ' + esc(GH.timeOf(t.at)) + (t.mode === 'hospital' ? ' · sent to you directly' : '') + '</div>';
+  }
+
   /* ── pending card ────────────────────────────────────────────────────── */
   function pendingBody(card) {
     var miss = unmet(card), diverting = state.capacity.diversion_active;
     var label = (miss.length || diverting) ? 'Accept anyway' : 'Accept';
     var warn = miss.length ? 'You reported no ' + miss.join(', ') + ' free' : (diverting ? 'You are on diversion' : '');
-    var others = Math.max(0, (card.hospitals_notified || 1) - 1);
+    var others = Math.max(0, (card.offered_now != null ? card.offered_now : (card.hospitals_notified || 1)) - 1);
     var eta = card.eta_minutes != null ? card.eta_minutes + ' min' : '—';
     var dist = card.distance_km != null ? card.distance_km.toFixed(1) + ' km' : '';
     return '' +
@@ -164,6 +172,7 @@
         '<div class="titles"><h3>' + esc(card.chief_complaint || 'Emergency') + '</h3><span class="sub">' + subline(card) + '</span></div>' +
         '<div class="eta"><b>' + esc(eta) + '</b><span>' + esc(dist) + (dist ? ' · ' : '') + '<span class="countdown" data-expires="' + esc(card.expires_at || '') + '">' + esc(countdown(card.expires_at)) + '</span></span></div>' +
       '</div>' +
+      transferredHtml(card) +
       sentFromHtml(card) +
       vitalsHtml(card.patient) + flagsHtml(card) + needsHtml(card) + shotsHtml(card) +
       (card.notes ? '<p class="note-block"><b>Crew note:</b> ' + esc(card.notes) + '</p>' : '') +
@@ -304,6 +313,7 @@
         (arrived ? '' : '<button type="button" class="g-btn g-btn-act" data-act="arrived" data-cc="' + esc(card.case_code) + '"' + (state.arrivals[card.case_code] ? ' disabled' : '') + '>' + (state.arrivals[card.case_code] ? 'Recording…' : 'Mark arrived') + '</button>') +
         '<button type="button" class="g-btn" data-act="handover" data-cc="' + esc(card.case_code) + '">Handover sheet</button>' +
         '<button type="button" class="g-btn" data-act="timeline" data-cc="' + esc(card.case_code) + '">Timeline</button>' +
+        (arrived ? '' : '<button type="button" class="g-btn g-btn-transfer" data-act="transfer" data-cc="' + esc(card.case_code) + '">Transfer…</button>') +
       '</div>';
   }
 
@@ -660,6 +670,7 @@
   }
 
   function loadNearby() {
+    if (!$('#nearList')) return;     // v9.3: the Nearby tab was removed from the desk
     GH.api('/desk/nearby?km=5').then(function (b) {
       var list = b.hospitals || [];
       $('#nearList').innerHTML = list.length ? list.slice(0, 8).map(function (h) {
@@ -738,6 +749,55 @@
     if (act === 'arrived') return arrived(code);
     if (act === 'handover') return handover(code);
     if (act === 'timeline') return timeline(code);
+    if (act === 'transfer') return transferSheet(code);
+  }
+
+  /* ── Transfer: we accepted, but cannot take the patient after all ──────── */
+  function transferSheet(code) {
+    var card = state.active[code];
+    GH.api('/desk/transfer-options/' + encodeURIComponent(code)).then(function (b) {
+      var reasons = b.reasons || {};
+      var hs = b.hospitals || [];
+      var capLine = function (h) {
+        var c = h.capacity;
+        if (!c) return 'capacity not reported';
+        return (c.diversion_active ? 'on diversion · ' : '') + (c.resus_bays_available | 0) + ' resus · ' + (c.ventilators_available | 0) + ' vent.';
+      };
+      GH.openSheet('Transfer ' + code,
+        '<p class="sub">Use this when your hospital accepted ' + esc(card ? (card.chief_complaint || 'this case') : 'this case') +
+        ' but cannot take the patient now. The ambulance is told at once, and the case goes to the hospital you choose — first to accept takes it.</p>' +
+        '<h3 class="tx-h">Why?</h3><div class="tx-reasons">' + Object.keys(reasons).map(function (k, i) {
+          return '<label><input type="radio" name="txReason" value="' + esc(k) + '"' + (i === 0 ? ' checked' : '') + '> ' + esc(reasons[k]) + '</label>';
+        }).join('') + '</div>' +
+        '<label class="c-field tx-note">Note for the next hospital (optional; required for “Other”)<input id="txNote" maxlength="200" placeholder="e.g. CT down until 6 pm"></label>' +
+        '<h3 class="tx-h">Send to</h3>' +
+        '<label class="tx-dest tx-all"><input type="radio" name="txDest" value="nearby" checked><span><b>Every nearby hospital on GoldenHour</b><small>First to accept takes the patient (hospitals on diversion are skipped)</small></span></label>' +
+        '<input id="txSearch" class="tx-search" type="search" placeholder="Or find one hospital — your other branch, a neighbour" aria-label="Find a hospital">' +
+        '<div class="tx-list" id="txList">' + (hs.length ? hs.map(function (h) {
+          return '<label class="tx-dest" data-name="' + esc((h.name + ' ' + (h.district || '')).toLowerCase()) + '"><input type="radio" name="txDest" value="' + h.hospital_id + '"><span><b>' + esc(h.name) + '</b><small>' +
+            (h.distance_km != null ? GH.km(h.distance_km) + ' from the ambulance · ' : '') + esc(capLine(h)) + '</small></span></label>';
+        }).join('') : '<p class="sub">No other hospital is on GoldenHour yet.</p>') + '</div>' +
+        '<div id="txError" class="c-alert c-alert-error" role="alert" hidden></div>' +
+        '<div class="tx-actions"><button type="button" class="g-btn g-btn-act" id="txSend" data-cc="' + esc(code) + '">Transfer the case</button>' +
+        '<button type="button" class="g-btn" id="txCancel">Keep it</button></div>');
+    }).catch(function (e) { GH.toast(e.message); });
+  }
+  function transferSend(btn) {
+    var code = btn.dataset.cc, err = $('#txError');
+    var reason = (document.querySelector('input[name="txReason"]:checked') || {}).value;
+    var dest = (document.querySelector('input[name="txDest"]:checked') || {}).value;
+    var body = { reason: reason, note: $('#txNote').value.trim() || null };
+    if (dest === 'nearby') body.mode = 'nearby'; else { body.mode = 'hospital'; body.hospital_id = Number(dest); }
+    var to = dest === 'nearby' ? 'every nearby hospital on GoldenHour' : ((document.querySelector('input[name="txDest"]:checked').closest('.tx-dest').querySelector('b') || {}).textContent || 'that hospital');
+    if (!window.confirm('Transfer ' + code + ' to ' + to + '? Your hospital stops receiving this patient and the ambulance is told now.')) return;
+    btn.disabled = true; err.hidden = true;
+    GH.api('/desk/transfer/' + encodeURIComponent(code), { method: 'POST', body: body }).then(function (b) {
+      GH.closeSheet();
+      var el = state.els[code];
+      if (el) el.classList.add('is-leaving');
+      setTimeout(function () { delete state.active[code]; paint(); }, 300);
+      GH.toast(code + ' transferred — ' + b.message.toLowerCase() + '. The ambulance has been told.', 6000);
+    }).catch(function (e) { err.textContent = e.message; err.hidden = false; btn.disabled = false; });
   }
 
   /* ── actions ─────────────────────────────────────────────────────────── */
@@ -983,6 +1043,11 @@
         GH.toast(d.accepted_by ? d.case_code + ' was taken by ' + d.accepted_by : d.case_code + ' was taken by another hospital');
       } else if (mine) { delete state.pending[d.case_code]; refreshQueue(); }
     });
+    s.on('case:transferred', function (d) {
+      if (!state.active[d.case_code]) return;
+      delete state.active[d.case_code]; paint();
+      GH.toast(d.case_code + ' was transferred' + (d.to_name ? ' to ' + d.to_name : ' to nearby hospitals'), 5000);
+    });
     ['broadcast:expired', 'broadcast:cancelled', 'broadcast:declined'].forEach(function (ev) {
       s.on(ev, function (d) { delete state.pending[d.case_code]; paint(); });
     });
@@ -1085,12 +1150,47 @@
     });
     $('#signOutBtn').addEventListener('click', function () { window.GHSignOut(); });
     $('#historyBtn').addEventListener('click', history);
-    /* Side rail tabs: Capacity · Nearby · Today. */
-    $$('.side-tabs [data-side]').forEach(function (tab) {
+    /* Side rail tabs (Capacity · Today): a gold-and-navy pill slides to the
+       chosen tab, and the panel glides in from the side it came from. */
+    var tabs = $$('.side-tabs [data-side]'), bar = $('.side-tabs');
+    if (bar) bar.style.setProperty('--n', tabs.length);
+    tabs.forEach(function (tab, i) {
       tab.addEventListener('click', function () {
-        $$('.side-tabs [data-side]').forEach(function (t) { t.setAttribute('aria-selected', t === tab ? 'true' : 'false'); });
-        $$('[data-side-pane]').forEach(function (p) { p.hidden = p.dataset.sidePane !== tab.dataset.side; });
+        var from = tabs.findIndex(function (t) { return t.getAttribute('aria-selected') === 'true'; });
+        if (from === i) return;
+        bar.style.setProperty('--i', i);
+        tabs.forEach(function (t) { t.setAttribute('aria-selected', t === tab ? 'true' : 'false'); });
+        $$('[data-side-pane]').forEach(function (p) {
+          var show = p.dataset.sidePane === tab.dataset.side;
+          p.hidden = !show;
+          if (show) { p.classList.remove('slide-l', 'slide-r'); void p.offsetWidth; p.classList.add(i > from ? 'slide-r' : 'slide-l'); }
+        });
       });
+    });
+    /* The account menu: name, Security, Sign out — out of the way until needed. */
+    var acctBtn = $('#acctBtn'), acctMenu = $('#acctMenu');
+    var closeAcct = function () { if (acctMenu && !acctMenu.hidden) { acctMenu.hidden = true; acctBtn.setAttribute('aria-expanded', 'false'); } };
+    if (acctBtn) {
+      acctBtn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        var open = acctMenu.hidden;
+        acctMenu.hidden = !open; acctBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+        if (open) { var first = acctMenu.querySelector('button'); if (first) first.focus(); }
+      });
+      document.addEventListener('click', function (e) { if (!e.target.closest || !e.target.closest('#acctMenu')) closeAcct(); });
+      document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { closeAcct(); } });
+      acctMenu.addEventListener('click', function (e) { if (e.target.closest('button')) closeAcct(); });
+    }
+    /* Transfer sheet. */
+    $('#sheetBody').addEventListener('click', function (e) {
+      if (!state || !e.target) return;
+      if (e.target.id === 'txSend') transferSend(e.target);
+      if (e.target.id === 'txCancel') GH.closeSheet();
+    });
+    $('#sheetBody').addEventListener('input', function (e) {
+      if (!e.target || e.target.id !== 'txSearch') return;
+      var q = e.target.value.trim().toLowerCase();
+      $$('#txList .tx-dest').forEach(function (l) { l.hidden = !!q && l.dataset.name.indexOf(q) === -1; });
     });
     if ($('#opsMapFit')) $('#opsMapFit').addEventListener('click', function () { if (state && state.ov) { state.ov.userAt = 0; state.selected = null; markSelected(); ovFit(true); } });
     if ($('#securityBtn')) $('#securityBtn').addEventListener('click', function () { if (window.GHSecurity) window.GHSecurity.open(); });

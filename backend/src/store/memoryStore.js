@@ -65,6 +65,16 @@ function createMemoryStore() {
       if (r.status!=='ACCEPTED' || r.arrived_at) return { ok:false, reason:'NOT_ACTIVE' };
       Object.assign(r, patch); return { ok:true, record:r }; },
     async appendHistory(code, history){ const r=broadcasts.get(code); if (!r) return; r.patient_history = history; },
+    async transfer(code, fromHid, targets, expiresAt, entry){ const from=Number(fromHid); const r=broadcasts.get(code);
+      if (!r) return { ok:false, reason:'NOT_FOUND' };
+      if (r.status!=='ACCEPTED' || Number(r.accepted_hospital_id)!==from || r.arrived_at) return { ok:false, reason:'NOT_YOURS' };
+      r.status='PENDING'; r.accepted_hospital_id=null; r.accepted_at=null; r.expires_at=new Date(expiresAt).toISOString();
+      r.transfers=(r.transfers||[]).concat([entry]);
+      r.targets.forEach(x=>{ if (x.hospital_id===from) x.status='DECLINED'; });
+      for (const t of targets){ const ex=r.targets.find(x=>x.hospital_id===Number(t.hospital_id));
+        if (ex){ ex.status='PENDING'; ex.distance_km=t.distance_km; } else r.targets.push(Object.assign({}, t, { status:'PENDING' })); }
+      return { ok:true, record:r };
+    },
     async markArrived(code){ const r=broadcasts.get(code); if (!r) return { ok:false, reason:'NOT_FOUND' };
       if (r.status==='ARRIVED') return { ok:true, record:r, already:true };
       if (r.status!=='ACCEPTED') return { ok:false, reason:'NOT_ACCEPTED' };

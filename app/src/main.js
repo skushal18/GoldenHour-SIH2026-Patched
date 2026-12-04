@@ -1034,6 +1034,7 @@ function boot(win, doc) {
 
     if (status === 'ACCEPTED' || status === 'ARRIVED') {
       paintCallAhead(null, 1);
+      paintTransfer(null);
       chip.className = 'status-chip status-accepted';
       const name = (body.accepted_hospital && body.accepted_hospital.name) || body.accepted_by || 'a hospital';
       text.textContent = status === 'ARRIVED' ? 'Arrived at ' + name : 'Accepted by ' + name;
@@ -1049,8 +1050,27 @@ function boot(win, doc) {
       return;
     }
     chip.className = 'status-chip status-pending';
-    text.textContent = 'Waiting for a hospital to accept…';
+    text.textContent = body && body.transfer ? 'Transferring — waiting for another hospital…' : 'Waiting for a hospital to accept…';
     if (accepted) accepted.hidden = true;
+    paintTransfer(body && body.transfer);
+  }
+
+  /* The hospital that accepted could not take the patient after all and
+     handed the case on. Say who, why, and where it is going now. */
+  let lastTransferAt = null;
+  function paintTransfer(t) {
+    const box = $('transferNotice');
+    if (!box) return;
+    if (!t) { box.hidden = true; return; }
+    box.hidden = false;
+    box.innerHTML = '<b>' + escapeHtml(t.from || 'The hospital') + ' can no longer take this patient</b>' +
+      '<span>' + escapeHtml(t.reason || '') + (t.note ? ' — ' + escapeHtml(t.note) : '') + '</span>' +
+      '<span>' + (t.to ? 'Sent to ' + escapeHtml(t.to) + '. Waiting for them to accept.' : 'Offered to nearby hospitals. The first to accept becomes your destination.') + '</span>';
+    if (t.at && t.at !== lastTransferAt) {
+      lastTransferAt = t.at;
+      toast((t.from || 'The hospital') + ' cannot take the patient — finding another hospital');
+      if (navigator.vibrate) { try { navigator.vibrate([200, 100, 200]); } catch (_) {} }
+    }
   }
 
   /* Hospitals near the ambulance that are not on GoldenHour, with phone
@@ -1416,6 +1436,8 @@ function boot(win, doc) {
       caseBook.setStatus(state.activeCaseCode, body.status, extra);
     }
     if (body.status === 'ACCEPTED') { startSharingPosition(body); startNav(state.activeCaseCode); }
+    /* Transferred: no destination until another hospital accepts. */
+    if (body.status === 'PENDING' && body.transfer) { stopSharingPosition(); stopNav(); }
     if (['ARRIVED', 'CANCELLED', 'EXPIRED', 'REJECTED'].includes(body.status)) { stopSharingPosition(); stopNav(); }
     if (body.status === 'ACCEPTED') paintTracking(body);
     if (body.status === 'ARRIVED') {

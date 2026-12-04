@@ -1686,3 +1686,7 @@ button:disabled:active{ transform: none; }
 
 /* No screen lock on this phone (Settings → This phone). */
 .lock-warning { margin: 10px 0 0; padding: 10px 12px; border-radius: 12px; background: #FDF5E6; color: #7A4C05; font-size: 13.5px; line-height: 1.4; border: 1px solid #F1D29B; }
+
+/* The accepting hospital handed the case on (transfer). */
+.transfer-notice { display: grid; gap: 4px; margin: 10px 0; padding: 12px 14px; border-radius: 14px; background: #FDF4E3; border: 1px solid #F1D29B; color: #6B4500; font-size: 14px; line-height: 1.4; }
+.transfer-notice b { color: #4A2F00; }
