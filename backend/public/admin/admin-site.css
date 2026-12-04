@@ -232,3 +232,20 @@
 .site-admin .admin-wrap[data-tab="ambulances"] .admin-side, .site-admin .admin-wrap[data-tab="live"] .admin-side,
 .site-admin .admin-wrap[data-tab="metrics"] .admin-side, .site-admin .admin-wrap[data-tab="audit"] .admin-side { display: none; }
 .site-admin .table-box { overflow-x: auto; }
+
+/* ── v9.5 Ambulances table: calm, even spacing ───────────────────────────── */
+.site-admin [data-pane="ambulances"] .admin-head { align-items: flex-end; gap: 12px 16px; margin-bottom: 18px; }
+.site-admin [data-pane="ambulances"] .admin-head .title p { margin-bottom: 0; }
+.site-admin [data-pane="ambulances"] .admin-head .c-btn { min-height: 44px; }
+.site-admin .amb-table { table-layout: fixed; width: 100%; }
+.site-admin .amb-table th:nth-child(1) { width: 21%; } .site-admin .amb-table th:nth-child(2) { width: 13%; }
+.site-admin .amb-table th:nth-child(3) { width: 19%; } .site-admin .amb-table th:nth-child(4) { width: 18%; }
+.site-admin .amb-table th:nth-child(5) { width: 18%; } .site-admin .amb-table th:nth-child(6) { width: 11%; }
+.site-admin .amb-table th, .site-admin .amb-table td { padding: 16px 18px; vertical-align: middle; }
+.site-admin .amb-table td > * + * { margin-top: 6px; }
+.site-admin .amb-table .status { display: inline-block; }
+.site-admin .amb-table td .sub { font-size: 12.5px; line-height: 1.4; }
+.site-admin .amb-chips { flex-wrap: nowrap; gap: 6px; margin-top: 8px; }
+.site-admin .amb-chip { white-space: nowrap; }
+.site-admin .amb-table .actions { width: auto; text-align: right; }
+.site-admin .amb-table .acc-opts { min-width: 96px; }
