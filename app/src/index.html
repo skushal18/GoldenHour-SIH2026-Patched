@@ -496,15 +496,20 @@
     <section class="card">
       <div class="card-head"><h2><span class="head-icon" aria-hidden="true"><svg class="i"><use href="#i-ambulance"/></svg></span>This vehicle</h2></div>
       <div id="unitSigned" hidden>
-        <div class="unit-head"><b class="unit-reg" id="unitReg">—</b><span class="tag tag-brand" id="unitType">—</span></div>
-        <p class="unit-name" id="unitName">—</p>
+        <div class="unit-head">
+          <b class="unit-reg" id="unitReg">—</b>
+          <div class="unit-sub"><span class="unit-name" id="unitName">—</span><span class="tag tag-brand unit-type" id="unitType">—</span></div>
+        </div>
+        <p class="lock-warning" id="unitLockWarn" role="note" hidden><b>This phone has no screen lock.</b> Set a PIN or fingerprint lock in Android Settings → Security, so nobody else can send alerts as this ambulance.</p>
         <div class="setting-list">
           <div class="setting-row"><span class="setting-label">Operator</span><b class="setting-value" id="unitOperator">—</b></div>
           <div class="setting-row"><span class="setting-label">Base</span><b class="setting-value" id="unitBase">—</b></div>
           <div class="setting-row"><span class="setting-label">Signed in on this phone</span><b class="setting-value" id="unitSince">—</b></div>
         </div>
-        <button type="button" class="btn-ghost" id="unitSignOutBtn">Sign this phone out</button>
-        <p class="hint">Signing out needs a new code from your administrator to sign in again.</p>
+        <div class="unit-actions">
+          <button type="button" class="btn-ghost" id="unitSignOutBtn">Sign this phone out</button>
+          <p class="hint">Signing out needs a new code from your administrator to sign in again.</p>
+        </div>
       </div>
       <div id="unitManual">
         <label class="field-label" for="ambulanceId">Ambulance unit ID</label>
@@ -538,7 +543,8 @@
       <p class="hint">Reported to your GoldenHour administrator when you sign in and every few minutes while the app is open.</p>
     </section>
 
-    <section class="card">
+    <!-- Technical details: still filled in by the app, never shown to crews. -->
+    <section class="card" id="connCard" hidden>
       <div class="card-head"><h2><span class="head-icon" aria-hidden="true"><svg class="i"><use href="#i-radio-tower"/></svg></span>Connection</h2></div>
       <div class="setting-list">
         <div class="setting-row">

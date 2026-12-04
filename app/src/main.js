@@ -1184,7 +1184,8 @@ function boot(win, doc) {
     const signed = !!(auth && auth.ambulance);
     const a = signed ? auth.ambulance : null;
     const show = (id, v) => { const el = $(id); if (el) el.hidden = !v; };
-    show('unitSigned', signed); show('unitManual', !signed); show('crewCard', signed); show('deviceCard', signed);
+    /* The phone's details go to the administrator; the crew does not need them on screen. */
+    show('unitSigned', signed); show('unitManual', !signed); show('crewCard', signed); show('deviceCard', false);
     const sub = doc.querySelector('.brand-sub');
     if (sub) sub.textContent = signed ? a.registration + (a.unit_name ? ' · ' + a.unit_name : '') : 'Pre-arrival emergency coordination';
     if (!signed) return;
@@ -1217,6 +1218,8 @@ function boot(win, doc) {
       ['Network', d.network ? d.network.toUpperCase() : '—'], ['Location', d.location_permission || '—'],
       ['Screen lock', d.screen_lock === true ? 'On' : d.screen_lock === false ? 'Off' : '—'],
     ];
+    const lockWarn = $('unitLockWarn');
+    if (lockWarn) lockWarn.hidden = d.screen_lock !== false;
     const dl = $('deviceList');
     if (dl) dl.innerHTML = rows.map(r => '<div class="setting-row"><span class="setting-label">' + escapeHtml(r[0]) + '</span><b class="setting-value">' + escapeHtml(r[1]) + '</b></div>').join('') +
       /* No screen lock: anyone who picks up this phone can send alerts as this ambulance. */

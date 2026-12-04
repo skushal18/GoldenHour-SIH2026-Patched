@@ -515,3 +515,42 @@ h1, h2, h3 { font-family: var(--font-head); }
   .look-glass [data-side-pane].slide-r, .look-glass [data-side-pane].slide-l, .acct-menu, .desk-hero { animation: none; }
 }
 .look-glass .deskbar { overflow: visible; }
+
+/* ── v9.4: controls off the top bar ──────────────────────────────────────── */
+/* diversion: the first thing in the Capacity panel */
+.look-glass .divert-row { width: 100%; justify-content: center; min-height: 46px; border-radius: 999px; font-weight: 700;
+  background: rgba(255, 255, 255, .75); border: 1px dashed rgba(233, 162, 59, .6); color: #8A5A0B; }
+.look-glass .divert-row:hover { background: #FFF8EC; }
+.look-glass .divert-row.is-on { background: linear-gradient(135deg, #F8D27E, #E9A23B); border: 0; color: #3A2400; box-shadow: 0 10px 22px -14px rgba(180, 110, 0, .9); }
+/* sound: a switch in the account menu */
+.acct-menu .menu-toggle { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border: 0; border-radius: 12px; background: transparent;
+  font: inherit; font-size: 14.5px; font-weight: 600; color: #10243A; cursor: pointer; text-align: left; }
+.acct-menu .menu-toggle:hover { background: rgba(36, 119, 212, .08); }
+.acct-menu .menu-toggle svg { width: 18px; height: 18px; flex: none; }
+.acct-menu .menu-toggle span { flex: 1; }
+.acct-menu .menu-state { width: 38px; height: 22px; border-radius: 999px; background: #CBD5E1; position: relative; transition: background .25s ease; flex: none; }
+.acct-menu .menu-state::after { content: ''; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .25); transition: transform .25s cubic-bezier(.22, .8, .24, 1); }
+.acct-menu .menu-toggle[aria-pressed="true"] .menu-state { background: linear-gradient(135deg, #F8D27E, #E9A23B); }
+.acct-menu .menu-toggle[aria-pressed="true"] .menu-state::after { transform: translateX(16px); }
+
+/* ── alert cards: even spacing and clean alignment ───────────────────────── */
+.look-glass .case-split .body, .look-glass .case:not(.case-split) { padding: 22px 24px 20px 26px; gap: 14px; }
+.look-glass .case-top { display: grid; grid-template-columns: auto 1fr auto; align-items: start; gap: 6px 14px; }
+.look-glass .case-top .prio { margin-top: 2px; }
+.look-glass .case-top .titles { gap: 4px; }
+.look-glass .case-top .titles h3 { line-height: 1.25; }
+.look-glass .case-top .eta { align-items: flex-end; text-align: right; gap: 4px; padding-left: 8px; }
+.look-glass .case-top .eta b { font-size: 24px; }
+.look-glass .case-top .eta span { white-space: nowrap; }
+.look-glass .transfer-note, .look-glass .live-line { margin: 0; }
+.look-glass .vitals { gap: 10px; }
+.look-glass .vital { padding: 10px 12px; }
+.look-glass .chips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; }
+.look-glass .chips .lead { margin-right: 2px; font-size: 12.5px; font-weight: 650; color: #5B6B80; }
+.look-glass .chip { padding: 5px 12px; font-size: 12.5px; }
+.look-glass .case .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; margin-top: 4px; padding-top: 14px; border-top: 1px solid rgba(16, 36, 58, .07); }
+.look-glass .case .actions .g-btn { min-height: 44px; padding: 10px 22px; }
+.look-glass .case .actions .warn { font-size: 13px; font-weight: 600; }
+.look-glass .case .actions .why { margin-left: auto; font-size: 12.5px; color: #64748B; }
+@media (max-width: 720px) { .look-glass .case-top { grid-template-columns: auto 1fr; } .look-glass .case-top .eta { grid-column: 1 / -1; align-items: flex-start; text-align: left; padding-left: 0; } }

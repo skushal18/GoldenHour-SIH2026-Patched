@@ -1179,7 +1179,8 @@
       });
       document.addEventListener('click', function (e) { if (!e.target.closest || !e.target.closest('#acctMenu')) closeAcct(); });
       document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { closeAcct(); } });
-      acctMenu.addEventListener('click', function (e) { if (e.target.closest('button')) closeAcct(); });
+      /* Sound is a switch: the menu stays open to show it change. */
+      acctMenu.addEventListener('click', function (e) { var b = e.target.closest('button'); if (b && b.id !== 'soundBtn') closeAcct(); });
     }
     /* Transfer sheet. */
     $('#sheetBody').addEventListener('click', function (e) {

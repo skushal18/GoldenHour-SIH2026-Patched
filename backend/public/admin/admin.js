@@ -493,7 +493,7 @@
   function ambStatus(a) {
     var st = AMB_STATE[a.state] || AMB_STATE.ACTIVE;
     var sub = '';
-    if (a.state === 'ACTIVE') sub = (a.online ? '<span class="amb-dot is-on" aria-hidden="true"></span>Online' : '<span class="amb-dot" aria-hidden="true"></span>Offline') + (a.last_seen_at ? ' · seen ' + esc(GH.ago(a.last_seen_at)) : '');
+    if (a.state === 'ACTIVE') sub = a.last_seen_at ? 'Last seen ' + esc(GH.ago(a.last_seen_at)) : '';
     else if (a.state === 'WAITING' && a.code_expires_at) sub = 'Code valid until ' + esc(GH.dateTime(a.code_expires_at));
     return '<span class="status ' + st[1] + '">' + esc(st[0]) + '</span>' + (sub ? '<div class="sub">' + sub + '</div>' : '');
   }
@@ -501,15 +501,11 @@
     var d = a.device;
     if (!d || a.state === 'WAITING' || a.state === 'SIGNED_OUT' || a.state === 'CODE_EXPIRED') return '<span class="sub">No phone signed in</span>';
     var name = [d.manufacturer, d.model].filter(Boolean).join(' ') || (d.platform === 'web' ? 'Web browser' : 'Phone');
-    var line1 = [d.os ? d.os + (d.os_version ? ' ' + d.os_version : '') : null, d.platform === 'android' ? 'Android app' : (d.platform === 'web' ? 'Browser' : d.platform), d.app_version ? 'App ' + d.app_version : null].filter(Boolean).join(' · ');
-    var line2 = [d.battery_pct != null ? 'Battery ' + Math.round(d.battery_pct) + '%' + (d.charging ? ' (charging)' : '') : null, d.network ? d.network.toUpperCase() : null,
-      d.location_permission ? 'Location ' + d.location_permission : null,
-      d.screen_lock === true ? 'Screen lock on' : null].filter(Boolean).join(' · ');
-    var line3 = [d.screen ? 'Screen ' + d.screen : null, d.memory_gb ? d.memory_gb + ' GB RAM' : null, d.cpu_cores ? d.cpu_cores + ' cores' : null].filter(Boolean).join(' · ');
-    return '<b>' + esc(name) + '</b><div class="sub">' + esc(line1) + '</div>' + (line2 ? '<div class="sub">' + esc(line2) + '</div>' : '') +
-      (d.screen_lock === false ? '<div class="sub lock-off">⚠ No screen lock on this phone</div>' : '') +
-      (line3 ? '<div class="sub">' + esc(line3) + '</div>' : '') +
-      '<div class="sub">Signed in ' + esc(GH.dateTime(a.paired_at)) + (d.installation_id ? ' · install ' + esc(String(d.installation_id).slice(0, 8)) : '') + '</div>';
+    var bits = [];
+    if (d.battery_pct != null) bits.push('<span class="amb-chip' + (d.battery_pct < 20 && !d.charging ? ' is-low' : '') + '">🔋 ' + Math.round(d.battery_pct) + '%' + (d.charging ? ' ⚡' : '') + '</span>');
+    bits.push(a.online ? '<span class="amb-chip is-on"><i></i>Connected</span>' : '<span class="amb-chip"><i></i>Offline</span>');
+    return '<b class="amb-phone">' + esc(name) + '</b><div class="amb-chips">' + bits.join('') + '</div>' +
+      (d.screen_lock === false ? '<div class="sub lock-off">⚠ No screen lock</div>' : '');
   }
   function ambCrew(a) {
     if (!a.crew || !a.crew.length) return '<span class="sub">Not entered yet — the crew adds it in the app</span>';
@@ -530,13 +526,11 @@
       kpi('ambulances', ambData.filter(function (a) { return a.state === 'ACTIVE'; }).length);
       $('#ambRows').innerHTML = ambData.map(function (a) {
         var off = a.state === 'DISABLED';
-        return '<tr' + (off ? ' class="is-off"' : '') + '><td><b class="mono amb-reg">' + esc(a.registration) + '</b><div>' + esc(a.unit_name || '') + '</div>' +
-          '<div class="sub">' + esc([a.operator, a.vehicle_type, a.base_location].filter(Boolean).join(' · ')) + '</div>' + (a.phone ? '<div class="sub">' + esc(a.phone) + '</div>' : '') + '</td>' +
+        return '<tr' + (off ? ' class="is-off"' : '') + '><td><b class="mono amb-reg">' + esc(a.registration) + '</b>' +
+          '<div class="amb-unit">' + esc(a.unit_name || '') + (a.vehicle_type ? ' <span class="amb-type">' + esc(a.vehicle_type) + '</span>' : '') + '</div></td>' +
           '<td>' + ambStatus(a) + '</td><td>' + ambDevice(a) + '</td><td>' + ambCrew(a) + '</td><td>' + ambNow(a) + '</td>' +
-          '<td class="actions"><button type="button" class="c-btn-link" data-amb="code" data-id="' + a.ambulance_id + '">' + (a.state === 'ACTIVE' ? 'Sign in a new phone' : 'New sign-in code') + '</button>' +
-          '<button type="button" class="c-btn-link" data-amb="edit" data-id="' + a.ambulance_id + '">Edit</button>' +
-          '<button type="button" class="c-btn-link' + (off ? '' : ' danger') + '" data-amb="' + (off ? 'enable' : 'disable') + '" data-id="' + a.ambulance_id + '">' + (off ? 'Switch on' : 'Switch off') + '</button></td></tr>';
-      }).join('') || '<tr><td colspan="6" class="table-empty">No ambulances yet. Register the first one above.</td></tr>';
+          '<td class="actions"><button type="button" class="c-btn acc-opts" data-amb-opts="' + a.ambulance_id + '" aria-haspopup="dialog">Options</button></td></tr>';
+      }).join('') || '<tr><td colspan="6" class="table-empty">No ambulances yet. Use “＋ Register ambulance”.</td></tr>';
     }).catch(function (e) { $('#ambRows').innerHTML = '<tr><td colspan="6" class="table-empty">' + esc(e.message) + '</td></tr>'; });
   }
   function ambShowCode(b, again) {
@@ -562,11 +556,30 @@
     var btn = $('#ambSubmit'); btn.disabled = true; $('#ambError').hidden = true;
     var req = ambEditing ? GH.api('/admin/ambulances/' + ambEditing, { method: 'PUT', body: body }) : GH.api('/admin/ambulances', { method: 'POST', body: body });
     req.then(function (b) {
+      $('#ambBack').hidden = true;
       if (b.sign_in_code) ambShowCode(b, false); else GH.toast('Saved');
       ambFormReset(); loadAmbulances();
     }).catch(function (err) { $('#ambError').textContent = err.message; $('#ambError').hidden = false; })
       .then(function () { btn.disabled = false; });
   }
+  function ambOptions(id) {
+    var a = ambData.filter(function (x) { return String(x.ambulance_id) === String(id); })[0];
+    if (!a) return;
+    var off = a.state === 'DISABLED', d = a.device || {};
+    var opt = function (act, label, hint, cls) {
+      return '<button type="button" class="opt' + (cls ? ' ' + cls : '') + '" data-amb="' + act + '" data-id="' + a.ambulance_id + '"><b>' + esc(label) + '</b><span>' + esc(hint) + '</span></button>';
+    };
+    var facts = [['Operator', a.operator], ['Base', a.base_location], ['Vehicle phone', a.phone],
+      ['App', d.app_version ? 'GoldenHour ' + d.app_version + (d.os ? ' · ' + d.os + (d.os_version ? ' ' + d.os_version : '') : '') : null],
+      ['Signed in', a.paired_at ? GH.dateTime(a.paired_at) : null]].filter(function (f) { return f[1]; });
+    GH.openSheet('Options',
+      '<div class="opt-head"><span class="acc-logo is-mono">🚑</span><div><b class="mono">' + esc(a.registration) + '</b><div class="sub">' + esc([a.unit_name, a.vehicle_type].filter(Boolean).join(' · ')) + '</div></div></div>' +
+      (facts.length ? '<dl class="amb-facts">' + facts.map(function (f) { return '<dt>' + esc(f[0]) + '</dt><dd>' + esc(f[1]) + '</dd>'; }).join('') + '</dl>' : '') +
+      '<div class="opt-group"><h3>Phone</h3>' + opt('code', a.state === 'ACTIVE' ? 'Sign in a new phone' : 'New sign-in code', a.state === 'ACTIVE' ? 'The phone signed in now is signed out.' : 'The crew enters it once in the app.') + '</div>' +
+      '<div class="opt-group"><h3>Details</h3>' + opt('edit', 'Edit details', 'Registration, unit, operator, type, base, phone.') + '</div>' +
+      '<div class="opt-group"><h3>Access</h3>' + (off ? opt('enable', 'Switch on', 'It can sign in and send cases again.') : opt('disable', 'Switch off', 'Its phone is signed out; it cannot send cases.', 'danger')) + '</div>');
+  }
+
   function ambAction(id, act, btn) {
     var a = ambData.filter(function (x) { return String(x.ambulance_id) === String(id); })[0];
     if (!a) return;
@@ -575,12 +588,14 @@
       $('#ambReg').value = a.registration; $('#ambUnit').value = a.unit_name || ''; $('#ambOperator').value = a.operator || '';
       $('#ambType').value = a.vehicle_type || ''; $('#ambBase').value = a.base_location || ''; $('#ambPhone').value = a.phone || '';
       $('#ambFormTitle').textContent = 'Edit ' + a.registration; $('#ambSubmit').textContent = 'Save changes'; $('#ambCancelEdit').hidden = false;
-      $('#ambReg').focus(); return;
+      GH.closeSheet(); $('#ambBack').hidden = false;
+      setTimeout(function () { $('#ambReg').focus(); }, 30); return;
     }
     if (act === 'code' && a.state === 'ACTIVE' && !window.confirm('Issue a new sign-in code for ' + a.registration + '?\n\nThe phone signed in now will be signed out.')) return;
     if (act === 'disable' && !window.confirm('Switch off ' + a.registration + '?\n\nIts phone is signed out and it cannot send cases until switched on again.')) return;
     btn.disabled = true;
     GH.api('/admin/ambulances/' + id + '/' + act, { method: 'POST', body: {} }).then(function (b) {
+      GH.closeSheet();
       if (act === 'code') ambShowCode(b, a.state === 'ACTIVE'); else GH.toast(act === 'disable' ? a.registration + ' switched off' : a.registration + ' switched on');
       loadAmbulances();
     }).catch(function (err) { GH.toast(err.message); btn.disabled = false; });
@@ -619,6 +634,8 @@
   function showTab(tab) {
     $$('.adminnav button').forEach(function (b) { if (b.dataset.tab === tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
     $$('[data-pane]').forEach(function (p) { p.hidden = p.dataset.pane !== tab; });
+    /* Coverage is about hospitals: only beside the hospital tabs, so the others get the full width. */
+    var wrap = $('.admin-wrap'); if (wrap) wrap.dataset.tab = tab;
     if (tab === 'accounts') loadAccounts();
     if (tab === 'directory') { loadDirectory(); loadCatalogue(); }
     if (tab === 'live') loadLive();
@@ -743,8 +760,16 @@
     $('#liveRefresh').addEventListener('click', loadLive);
     $('#ambRefresh').addEventListener('click', loadAmbulances);
     $('#ambForm').addEventListener('submit', ambSubmit);
-    $('#ambCancelEdit').addEventListener('click', ambFormReset);
-    $('#ambRows').addEventListener('click', function (e) { var b = e.target.closest('[data-amb]'); if (b) ambAction(b.dataset.id, b.dataset.amb, b); });
+    $('#ambCancelEdit').addEventListener('click', function () { ambFormReset(); $('#ambBack').hidden = true; });
+    $('#ambRows').addEventListener('click', function (e) { var b = e.target.closest('[data-amb-opts]'); if (b) ambOptions(b.dataset.ambOpts); });
+    /* the Options box acts from the sheet */
+    $('#sheetBody').addEventListener('click', function (e) { var b = e.target.closest('[data-amb][data-id]'); if (b) ambAction(b.dataset.id, b.dataset.amb, b); });
+    /* Register / edit: a dialog */
+    $('#ambAddBtn').addEventListener('click', function () { ambFormReset(); $('#ambBack').hidden = false; setTimeout(function () { $('#ambReg').focus(); }, 30); });
+    var closeAmb = function () { $('#ambBack').hidden = true; ambFormReset(); };
+    $('#ambClose').addEventListener('click', closeAmb);
+    $('#ambBack').addEventListener('click', function (e) { if (e.target.id === 'ambBack') closeAmb(); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$('#ambBack').hidden) closeAmb(); });
     $('#ambCopy').addEventListener('click', function () {
       var t = $('#ambSecretCode').textContent;
       if (navigator.clipboard) navigator.clipboard.writeText(t).then(function () { GH.toast('Copied'); }, function () { GH.toast('Copy failed — select it by hand'); });

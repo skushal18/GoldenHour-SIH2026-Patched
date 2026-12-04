@@ -207,3 +207,28 @@
 .site-admin .adminbar { z-index: 30; }
 .create-sheet { background: #fff; border-radius: 20px; padding: 24px 26px; box-shadow: 0 30px 80px -30px rgba(16, 36, 58, .55); border: 1px solid #E3E9F0; }
 .site-admin .kpis { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+
+/* ── v9.4 Ambulances tab: even spacing, brief phone details, Options ─────── */
+.site-admin .amb-table th, .site-admin .amb-table td { padding: 14px 16px; vertical-align: middle; }
+.site-admin .amb-table td:first-child { min-width: 170px; }
+.site-admin .amb-reg { font-size: 15px; letter-spacing: .04em; color: #10243A; }
+.site-admin .amb-unit { margin-top: 4px; font-size: 13px; color: #5B6B80; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.site-admin .amb-type { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: #EAF3FC; color: #175AA6; }
+.site-admin .amb-phone { display: block; font-size: 14px; color: #10243A; }
+.site-admin .amb-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.site-admin .amb-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; background: #F1F4F8; color: #5B6B80; font-size: 12px; font-weight: 650; }
+.site-admin .amb-chip i { width: 7px; height: 7px; border-radius: 50%; background: #94A3B8; }
+.site-admin .amb-chip.is-on { background: #E6F5EE; color: #1C7A57; } .site-admin .amb-chip.is-on i { background: #269B70; }
+.site-admin .amb-chip.is-low { background: #FDECEC; color: #B4232A; }
+.site-admin .amb-crew { margin: 0; padding: 0; list-style: none; display: grid; gap: 3px; font-size: 13.5px; }
+.site-admin .amb-table .actions { text-align: right; width: 1%; white-space: nowrap; }
+.site-admin .amb-secret { margin-bottom: 4px; }
+.amb-facts { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 14px 0 4px; padding: 12px 14px; border-radius: 14px; background: #F7F9FC; font-size: 13.5px; }
+.amb-facts dt { color: #64748B; } .amb-facts dd { margin: 0; color: #10243A; font-weight: 600; text-align: right; }
+.create-sheet .amb-form { display: grid; gap: 14px; }
+.create-sheet .amb-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 14px; }
+@media (max-width: 640px) { .create-sheet .amb-grid { grid-template-columns: 1fr; } }
+
+.site-admin .admin-wrap[data-tab="ambulances"] .admin-side, .site-admin .admin-wrap[data-tab="live"] .admin-side,
+.site-admin .admin-wrap[data-tab="metrics"] .admin-side, .site-admin .admin-wrap[data-tab="audit"] .admin-side { display: none; }
+.site-admin .table-box { overflow-x: auto; }
