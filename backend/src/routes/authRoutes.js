@@ -7,6 +7,11 @@
    POST /api/v1/auth/logout           ends every session of this login
    POST /api/v1/auth/activate/lookup  { code } → which hospital the activation code is for
    POST /api/v1/auth/activate         { code, username, password } → the hospital's first session
+   POST /api/v1/auth/mfa/verify       { mfa_token, code } → session (second step of sign-in)
+   GET  /api/v1/auth/mfa              this login's second-factor status
+   POST /api/v1/auth/mfa/setup        → { secret, otpauth_uri, qr_svg } (not yet active)
+   POST /api/v1/auth/mfa/confirm      { code } → { recovery_codes, session } (now active)
+   POST /api/v1/auth/mfa/recovery     { code } → new recovery codes (old ones stop working)
 
    There is no public registration: accounts are created by an administrator
    (routes/adminRoutes.js) or at first run (authService.bootstrap). A
@@ -30,33 +35,82 @@ const activationLimiter = createRateLimiter({ windowMs: 15 * 60_000, max: 20, na
 
 router.post('/login', loginLimiter, async (req, res, next) => {
   try {
-    const { username, password } = req.body || {};
-    const result = await auth.login(username, password);
+    const { username, password, site } = req.body || {};
+    const result = await auth.login(username, password, site === 'admin' || site === 'desk' ? site : null);
+    if (result.ok && result.mfa) {
+      audit.record('AUTH', 'PASSWORD_OK_MFA_PENDING', { username: result.mfa.username }, { kind: 'auth' });
+      return res.json({ success: true, mfa_required: true, mfa_token: result.mfa.mfa_token, expires_in: result.mfa.expires_in });
+    }
     if (!result.ok) {
       if (result.retry_after) res.setHeader('Retry-After', String(result.retry_after));
       audit.record('AUTH', 'SIGN_IN_FAILED', { username: String(username || '').slice(0, 64).toLowerCase(), reason: result.reason }, { kind: 'auth' });
-      return res.status(result.status).json({ success: false, reason: result.reason, message: result.message });
+      return res.status(result.status).json({ success: false, reason: result.reason, message: result.message, site: result.site });
     }
     audit.record('AUTH', 'SIGNED_IN', { username: result.session.account.username, hospital_id: result.session.account.hospital_id }, { kind: 'auth' });
     res.json(Object.assign({ success: true }, result.session));
   } catch (err) { next(err); }
 });
 
-router.get('/me', requireAuth(null, { allowPasswordChange: true }), (req, res) => {
-  res.json({ success: true, account: publicView(req.account), hospital: auth.hospitalFor(req.account) });
+router.get('/me', requireAuth(null, { allowPasswordChange: true, allowMfaSetup: true }), (req, res) => {
+  res.json({ success: true, account: publicView(req.account), hospital: auth.hospitalFor(req.account), security: auth.securityView(req.account) });
 });
 
-router.post('/change-password', loginLimiter, requireAuth(null, { allowPasswordChange: true }), async (req, res, next) => {
+/* ── second factor ──────────────────────────────────────────────────────── */
+router.post('/mfa/verify', loginLimiter, async (req, res, next) => {
+  try {
+    const { mfa_token, code } = req.body || {};
+    const result = await auth.verifyMfa(mfa_token, code);
+    if (!result.ok) {
+      if (result.retry_after) res.setHeader('Retry-After', String(result.retry_after));
+      audit.record('AUTH', 'MFA_FAILED', { reason: result.reason }, { kind: 'auth' });
+      return res.status(result.status).json({ success: false, reason: result.reason, message: result.message });
+    }
+    audit.record('AUTH', result.used_recovery ? 'SIGNED_IN_RECOVERY_CODE' : 'SIGNED_IN',
+      { username: result.session.account.username, mfa: true, recovery_left: result.recovery_left }, { kind: 'auth' });
+    res.json(Object.assign({ success: true, used_recovery: result.used_recovery, recovery_left: result.recovery_left }, result.session));
+  } catch (err) { next(err); }
+});
+
+const mfaRoute = requireAuth(['SUPER_ADMIN'], { allowMfaSetup: true });
+router.get('/mfa', mfaRoute, (req, res) => res.json({ success: true, mfa: auth.mfaStatus(req.account) }));
+
+router.post('/mfa/setup', loginLimiter, mfaRoute, async (req, res, next) => {
+  try {
+    const r = await auth.startMfaEnrolment(req.account);
+    if (!r.ok) return res.status(r.status).json({ success: false, reason: r.reason, message: r.message });
+    res.json({ success: true, secret: r.secret, otpauth_uri: r.otpauth_uri, qr_svg: r.qr_svg });
+  } catch (err) { next(err); }
+});
+
+router.post('/mfa/confirm', loginLimiter, mfaRoute, async (req, res, next) => {
+  try {
+    const r = await auth.confirmMfaEnrolment(req.account, (req.body || {}).code);
+    if (!r.ok) return res.status(r.status).json({ success: false, reason: r.reason, message: r.message });
+    audit.record('AUTH', 'MFA_ENABLED', { username: req.account.username }, { kind: 'auth' });
+    res.json(Object.assign({ success: true, recovery_codes: r.recovery_codes }, r.session));
+  } catch (err) { next(err); }
+});
+
+router.post('/mfa/recovery', loginLimiter, requireAuth(['SUPER_ADMIN']), async (req, res, next) => {
+  try {
+    const r = await auth.regenerateRecovery(req.account, (req.body || {}).code);
+    if (!r.ok) return res.status(r.status).json({ success: false, reason: r.reason, message: r.message });
+    audit.record('AUTH', 'MFA_RECOVERY_REGENERATED', { username: req.account.username }, { kind: 'auth' });
+    res.json({ success: true, recovery_codes: r.recovery_codes });
+  } catch (err) { next(err); }
+});
+
+router.post('/change-password', loginLimiter, requireAuth(null, { allowPasswordChange: true, allowMfaSetup: true }), async (req, res, next) => {
   try {
     const { current_password, new_password } = req.body || {};
-    const result = await auth.changePassword(req.account, current_password, new_password);
+    const result = await auth.changePassword(req.account, current_password, new_password, req.mfa);
     if (!result.ok) return res.status(result.status).json({ success: false, reason: result.reason, message: result.message });
     audit.record('AUTH', 'PASSWORD_CHANGED', { username: req.account.username }, { kind: 'auth' });
     res.json(Object.assign({ success: true }, result.session));
   } catch (err) { next(err); }
 });
 
-router.post('/logout', requireAuth(null, { allowPasswordChange: true }), async (req, res, next) => {
+router.post('/logout', requireAuth(null, { allowPasswordChange: true, allowMfaSetup: true }), async (req, res, next) => {
   try { await auth.signOutEverywhere(req.account); res.json({ success: true }); }
   catch (err) { next(err); }
 });

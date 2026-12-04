@@ -4,7 +4,9 @@
    Verifies the bearer token and the account behind it (see authService.verify)
    on every request, puts the account on req.account, and refuses an account
    that still has to change its temporary password unless the route opts in
-   with { allowPasswordChange: true } (the change-password route itself).
+   with { allowPasswordChange: true } (the change-password route itself), and
+   an administrator who must still enrol a second factor (ADMIN_MFA=required)
+   unless the route opts in with { allowMfaSetup: true }.
    ========================================================================== */
 'use strict';
 const auth = require('../services/authService');
@@ -23,7 +25,11 @@ function requireAuth(roles, options) {
       if (account.must_change_password && !opts.allowPasswordChange) {
         return res.status(403).json({ success: false, reason: 'PASSWORD_CHANGE_REQUIRED', message: 'Set a new password before continuing.' });
       }
+      if (result.mfa_setup_required && !opts.allowMfaSetup) {
+        return res.status(403).json({ success: false, reason: 'MFA_SETUP_REQUIRED', message: 'Set up your authenticator app before continuing.' });
+      }
       req.account = account;
+      req.mfa = !!result.mfa;
       next();
     } catch (err) { next(err); }
   };

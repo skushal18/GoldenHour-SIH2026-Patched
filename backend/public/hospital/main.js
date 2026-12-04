@@ -1,10 +1,10 @@
 /* ============================================================================
-   GoldenHour desk — sign-in, password change and routing.
+   GoldenHour ER desk — sign-in, password change and routing.
 
    Nothing but the sign-in form shows until the server has confirmed who this
-   is. The screen that opens is decided by the account the server returns:
-   a hospital login opens that hospital's ER board, an administrator login
-   opens the console. The URL cannot choose a hospital.
+   is. A hospital login opens that hospital's ER board; the URL cannot choose
+   a hospital. This site signs in hospital logins only: administrators have
+   their own site at /admin/ (the server answers WRONG_SITE here).
 
    A hospital whose login waits for activation opens #activate: it enters its
    one-time code, sees which hospital the code is for, then chooses its own
@@ -13,7 +13,7 @@
 (function () {
   'use strict';
   var GH = window.GH, $ = GH.$;
-  var VIEWS = ['viewLogin', 'viewActivate', 'viewPassword', 'viewBoard', 'viewAdmin'];
+  var VIEWS = ['viewLogin', 'viewActivate', 'viewPassword', 'viewBoard'];
 
   function show(id) {
     VIEWS.forEach(function (v) { $('#' + v).hidden = v !== id; });
@@ -22,14 +22,12 @@
 
   function route(me) {
     var account = me.account, hospital = me.hospital;
-    if (account.must_change_password) return showPassword(account, hospital);
-    if (account.role === 'SUPER_ADMIN') {
-      document.title = 'GoldenHour · Administration';
-      if (location.pathname.indexOf('/admin') !== 0 && history.replaceState) history.replaceState(null, '', '/admin/');
-      show('viewAdmin');
-      window.GHAdmin.start(account);
-      return;
+    GH.applySecurity(me.security);
+    if (account.role !== 'HOSPITAL_STAFF') {
+      GH.saveSession(null);
+      return showLogin('Administrators sign in at /admin/.');
     }
+    if (account.must_change_password) return showPassword(account, hospital);
     document.title = 'GoldenHour · ' + (hospital ? hospital.name : 'ER desk');
     if (location.pathname.indexOf('/hospital') !== 0 && history.replaceState) history.replaceState(null, '', '/hospital/');
     show('viewBoard');
@@ -38,7 +36,6 @@
 
   function showLogin(message) {
     if (window.GHBoard) window.GHBoard.stop();
-    if (window.GHAdmin) window.GHAdmin.stop();
     document.title = 'GoldenHour · Sign in';
     show('viewLogin');
     var err = $('#loginError');
@@ -63,12 +60,15 @@
     var err = $('#loginError'), btn = $('#loginBtn');
     if (!user || !pass) { err.textContent = 'Enter your username and password.'; err.hidden = false; return; }
     btn.disabled = true; btn.textContent = 'Signing in…'; err.hidden = true;
-    GH.api('/auth/login', { method: 'POST', body: { username: user, password: pass }, anonymous: true })
+    GH.api('/auth/login', { method: 'POST', body: { username: user, password: pass, site: 'desk' }, anonymous: true })
       .then(function (body) {
         GH.saveSession({ token: body.token, username: body.account.username });
         route(body);
       })
-      .catch(function (e2) { err.textContent = e2.message; err.hidden = false; $('#loginPass').select(); })
+      .catch(function (e2) {
+        err.textContent = e2.message; err.hidden = false; $('#loginPass').select();
+        if (e2.reason === 'WRONG_SITE') err.innerHTML = GH.esc(e2.message) + ' <a href="/admin/">Open the administrator sign-in</a>.';
+      })
       .then(function () { btn.disabled = false; btn.textContent = 'Sign in'; });
   });
 
@@ -76,7 +76,6 @@
   var actCode = null;
   function showActivate() {
     if (window.GHBoard) window.GHBoard.stop();
-    if (window.GHAdmin) window.GHAdmin.stop();
     document.title = 'GoldenHour · Activate your login';
     show('viewActivate');
     actCode = null;

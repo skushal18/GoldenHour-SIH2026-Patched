@@ -28,6 +28,12 @@ const TABLES = {
     activation_code_hash CHAR(64) NULL,
     activation_expires_at DATETIME NULL,
     activated_at DATETIME NULL,
+    mfa_secret VARCHAR(255) NULL,
+    mfa_pending_secret VARCHAR(255) NULL,
+    mfa_enabled_at DATETIME NULL,
+    mfa_recovery TEXT NULL,
+    mfa_last_step BIGINT NULL,
+    relogin_minutes INT NULL,
     created_by VARCHAR(64) NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -136,6 +142,14 @@ const ADDED_COLUMNS = [
   ['accounts', 'activation_code_hash', 'CHAR(64) NULL'],
   ['accounts', 'activation_expires_at', 'DATETIME NULL'],
   ['accounts', 'activated_at', 'DATETIME NULL'],
+  /* v8.1: the administrator's second factor. */
+  ['accounts', 'mfa_secret', 'VARCHAR(255) NULL'],
+  ['accounts', 'mfa_pending_secret', 'VARCHAR(255) NULL'],
+  ['accounts', 'mfa_enabled_at', 'DATETIME NULL'],
+  ['accounts', 'mfa_recovery', 'TEXT NULL'],
+  ['accounts', 'mfa_last_step', 'BIGINT NULL'],
+  /* v8.1: how long a desk may be left before it asks for the password again. */
+  ['accounts', 'relogin_minutes', 'INT NULL'],
 ];
 
 /* Columns whose definition changed after they first shipped, widened in place

@@ -62,38 +62,65 @@
     GH.api('/admin/accounts?q=' + encodeURIComponent(q) + '&state=' + encodeURIComponent(st) + '&status=' + encodeURIComponent(status)).then(function (b) {
       var rows = (b.accounts || []).map(function (a) {
         var s = statusOf(a), h = a.hospital;
-        var who = a.role === 'SUPER_ADMIN' ? '<div style="font-weight:500">GoldenHour administrator</div><div class="sub">Console access only</div>'
-          : '<div style="font-weight:500">' + esc(h ? h.name : 'Hospital #' + a.hospital_id) + '</div><div class="sub">' + esc(h ? [h.district, h.state, h.ownership].filter(Boolean).join(' · ') : '') + '</div>';
+        var who = a.role === 'SUPER_ADMIN' ? '<div style="font-weight:500">GoldenHour administrator</div><div class="sub">Console access only · authenticator ' + (a.mfa_enabled ? 'on' : 'off') + '</div>'
+          : '<div style="font-weight:500">' + esc(h ? h.name : 'Hospital #' + a.hospital_id) + '</div><div class="sub">' + esc(h ? [h.district, h.state, h.ownership].filter(Boolean).join(' · ') : '') + '</div>' +
+            (a.relogin_minutes == null ? '' : '<div class="sub relogin-note">' + (a.relogin_minutes === 0 ? 'Dedicated screen · stays signed in' : 'Asks for the password after ' + reloginLabel(a.relogin_minutes) + ' away') + '</div>');
         var self = me && a.account_id === me.account_id;
         var pending = a.state === 'PENDING' || a.state === 'EXPIRED';
         var btn = function (what, label, cls) { return '<button type="button" class="c-btn-link' + (cls ? ' ' + cls : '') + '" data-acc="' + a.account_id + '" data-do="' + what + '">' + label + '</button>'; };
         var acts = self ? '<span class="sub">you</span>'
           : pending ? btn('code', a.state === 'EXPIRED' ? 'Issue a new code' : 'Re-issue code')
-          : (a.role === 'HOSPITAL_STAFF' ? btn('code', 'New activation code') : '') + btn('reset', 'Reset password') +
+          : (a.role === 'HOSPITAL_STAFF' ? btn('code', 'New activation code') + btn('relogin', 'Sign-in timeout') : '') + btn('reset', 'Reset password') +
+            (a.role === 'SUPER_ADMIN' && a.mfa_enabled ? btn('mfa', 'Reset authenticator') : '') +
             (a.status === 'DISABLED' ? btn('enable', 'Enable') : btn('disable', 'Disable', 'danger'));
         var user = a.username ? esc(a.username) : '<span class="sub">chosen at activation</span>';
         var when = pending ? (a.activation_expires_at ? 'Code expires ' + esc(GH.dateTime(a.activation_expires_at)) : '—') : esc(GH.dateTime(a.last_login_at));
-        return '<tr data-name="' + esc(a.username || (h ? h.name : '')) + '"><td>' + who + '</td><td class="mono">' + user + '</td><td><span class="status ' + s[1] + '">' + s[0] + '</span></td><td>' + when + '</td><td class="actions">' + acts + '</td></tr>';
+        return '<tr data-name="' + esc(a.username || (h ? h.name : '')) + '" data-relogin="' + (a.relogin_minutes == null ? '' : a.relogin_minutes) + '"><td>' + who + '</td><td class="mono">' + user + '</td><td><span class="status ' + s[1] + '">' + s[0] + '</span></td><td>' + when + '</td><td class="actions">' + acts + '</td></tr>';
       }).join('');
       $('#accRows').innerHTML = rows || '<tr><td colspan="5" class="table-empty">No logins match. Create them with “Create logins for all hospitals”, or one at a time with the form on the right.</td></tr>';
     }).catch(function (e) { $('#accRows').innerHTML = '<tr><td colspan="5" class="table-empty">' + esc(e.message) + '</td></tr>'; });
   }
 
+  function reloginLabel(m) { return m >= 60 ? (m / 60) + ' hour' + (m === 60 ? '' : 's') : m + ' minutes'; }
+  /* How long this hospital's desk may be left before it asks for the password. */
+  function reloginSheet(id, name, current) {
+    var opts = [['default', 'Server default (5 minutes unless changed on the server)'], ['5', '5 minutes — a shared computer'], ['15', '15 minutes'],
+      ['30', '30 minutes'], ['60', '1 hour'], ['240', '4 hours'], ['720', '12 hours'], ['0', 'Never — a dedicated ER screen in a staffed area']];
+    var cur = current == null ? 'default' : String(current);
+    GH.openSheet('Sign-in timeout · ' + name,
+      '<p>How long the ER desk page can be closed, or the computer left, before GoldenHour asks for the password again. While the page stays open on screen it stays signed in.</p>' +
+      '<div class="relogin-opts">' + opts.map(function (o) {
+        return '<label><input type="radio" name="relogin" value="' + o[0] + '"' + (o[0] === cur ? ' checked' : '') + '> ' + esc(o[1]) + '</label>';
+      }).join('') + '</div>' +
+      '<p class="sub">Choose “Never” only for a screen that is always in a staffed area. Anyone at that screen can accept cases for the hospital.</p>' +
+      '<button type="button" class="c-btn c-btn-primary" id="reloginSave" data-acc="' + id + '">Save</button>');
+  }
+  function saveRelogin(btn) {
+    var picked = document.querySelector('input[name="relogin"]:checked');
+    if (!picked) return;
+    btn.disabled = true;
+    GH.api('/admin/accounts/' + btn.dataset.acc + '/relogin', { method: 'PUT', body: { minutes: picked.value === 'default' ? null : Number(picked.value) } })
+      .then(function () { GH.closeSheet(); GH.toast('Sign-in timeout saved. It applies at this hospital\'s next sign-in or page load.'); loadAccounts(); })
+      .catch(function (e) { GH.toast(e.message); btn.disabled = false; });
+  }
+
   function accountAction(id, what, btn) {
     var name = btn.closest('tr').dataset.name;
+    if (what === 'relogin') return reloginSheet(id, name, btn.closest('tr').dataset.relogin === '' ? null : Number(btn.closest('tr').dataset.relogin));
     var ask = { reset: 'Reset the password for ' + name + '? Their current sessions end and they get a new temporary password.',
       code: 'Issue a new activation code for ' + name + '? Any earlier code stops working; if the login is in use, its password stops working and the hospital chooses a new username and password with the code.',
-      disable: 'Disable ' + name + '? Their ER desk is signed out at once.', enable: 'Enable ' + name + ' again?' }[what];
+      disable: 'Disable ' + name + '? Their ER desk is signed out at once.', enable: 'Enable ' + name + ' again?',
+      mfa: 'Reset the authenticator app for ' + name + '? Do this only if they lost their phone and their recovery codes. They are signed out and set it up again at their next sign-in.' }[what];
     if (!window.confirm(ask)) return;
     btn.disabled = true;
-    var path = { reset: 'reset-password', code: 'activation', disable: 'disable', enable: 'enable' }[what];
+    var path = { reset: 'reset-password', code: 'activation', disable: 'disable', enable: 'enable', mfa: 'reset-mfa' }[what];
     GH.api('/admin/accounts/' + id + '/' + path, { method: 'POST', body: {} }).then(function (b) {
       if (what === 'reset') {
         GH.openSheet('New temporary password',
           '<p>Give this to <b>' + esc(b.account.username) + '</b> privately. It is shown only now; they must change it at first sign-in.</p>' +
           '<div class="secret"><code>' + esc(b.temporary_password) + '</code></div>');
       } else if (what === 'code') showCode('New activation code', b);
-      else GH.toast(what === 'disable' ? name + ' disabled' : name + ' enabled');
+      else GH.toast({ disable: name + ' disabled', enable: name + ' enabled', mfa: 'Authenticator reset for ' + name }[what]);
       loadAccounts(); loadCoverage();
     }).catch(function (e) { GH.toast(e.message); btn.disabled = false; });
   }
@@ -542,10 +569,43 @@
     });
     $('#auditRefresh').addEventListener('click', loadAudit);
     $('#adminSignOut').addEventListener('click', function () { window.GHSignOut(); });
+    $('#adminSecurity').addEventListener('click', openSecurity);
+    $('#sheetBody').addEventListener('click', function (e) {
+      var t = e.target.closest('[data-sec]');
+      if (!t) return;
+      if (t.dataset.sec === 'setup') { GH.closeSheet(); stop(); window.GHShowMfaSetup(t._account || { username: $('#adminName').textContent }, false); }
+      if (t.dataset.sec === 'recovery') newRecoveryCodes(t);
+    });
+    $('#sheetBody').addEventListener('click', function (e) { if (e.target && e.target.id === 'reloginSave') saveRelogin(e.target); });
     document.addEventListener('click', function (e) { if (!e.target.closest('.picker')) $('#createPicker').hidden = true; });
   }
 
-  function start(account) {
+  /* ── this login's security: authenticator app, recovery codes ───────────── */
+  function openSecurity() {
+    GH.api('/auth/mfa').then(function (b) {
+      var m = b.mfa || {};
+      var html = m.enabled
+        ? '<p><span class="status status-active">Authenticator app on</span> since ' + esc(GH.dateTime(m.enabled_at)) + '.</p>' +
+          '<p>' + m.recovery_left + ' of 10 recovery codes left. Making new ones replaces all the old ones.</p>' +
+          '<div class="sec-row"><label class="c-field" style="margin:0"><input id="secCode" class="mfa-code" inputmode="numeric" maxlength="7" placeholder="Code from app" aria-label="Current code from your authenticator app" style="max-width:190px"></label>' +
+          '<button type="button" class="c-btn" data-sec="recovery">Make new recovery codes</button></div><div id="secOut"></div>'
+        : '<p><span class="status status-change">Authenticator app off</span></p><p>Without it, your password alone opens the console that controls every hospital and ambulance login.' +
+          (m.policy === 'required' ? ' It is required on this server.' : ' Turn it on now — it takes a minute.') + '</p>' +
+          '<button type="button" class="c-btn c-btn-primary" data-sec="setup">Set up authenticator app</button>';
+      GH.openSheet('Security', html + '<p class="sub" style="margin-top:14px">Another administrator can reset your authenticator if you lose both your phone and your recovery codes.</p>');
+    }).catch(function (e) { GH.toast(e.message); });
+  }
+  function newRecoveryCodes(btn) {
+    var code = ($('#secCode') || {}).value || '';
+    btn.disabled = true;
+    GH.api('/auth/mfa/recovery', { method: 'POST', body: { code: code.trim() } }).then(function (b) {
+      var codes = b.recovery_codes || [];
+      $('#secOut').innerHTML = '<p style="margin-top:12px">New recovery codes. They are shown only now; the old ones no longer work.</p><ol class="mfa-recovery">' +
+        codes.map(function (c) { return '<li>' + esc(c) + '</li>'; }).join('') + '</ol>';
+    }).catch(function (e) { GH.toast(e.message); }).then(function () { btn.disabled = false; });
+  }
+
+  function start(account, security) {
     stop();
     me = account;
     bindOnce();
@@ -556,7 +616,8 @@
     timers.push(setInterval(function () { if (!$('[data-pane="live"]').hidden) loadLive(); }, 10000));
     /* Idle sign-out: the console controls every login, so it does not stay
        open on an unattended screen. */
-    var idleMs = Math.max(1, Number((GH.cfg || {}).ADMIN_IDLE_MINUTES) || 30) * 60000;
+    var idleMin = security && security.idle_minutes ? security.idle_minutes : Number((GH.cfg || {}).ADMIN_IDLE_MINUTES) || 30;
+    var idleMs = Math.max(1, idleMin) * 60000;
     lastActivity = Date.now();
     timers.push(setInterval(function () {
       if (me && Date.now() - lastActivity > idleMs) {

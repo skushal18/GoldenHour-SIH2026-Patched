@@ -89,11 +89,15 @@ app.set('io', io);
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
 const APP_DIR = path.join(__dirname, '..', '..', 'app', 'www');
 
-/* /hospital is the ER desk and /admin the administrator console: the same
-   single-page app, which shows whichever screen the signed-in account may
-   use. Neither shows anything before sign-in. */
+/* Two sites: /hospital is the ER desk (hospital logins only) and /admin the
+   administrator console (administrator logins only, with an authenticator
+   code). /admin has its own page and scripts and shares the common files
+   (common.js, logo.js, config.js, desk.css) with /hospital. Neither shows
+   anything before sign-in. */
 app.use('/hospital', express.static(path.join(PUBLIC_DIR, 'hospital')));
-app.use('/admin', express.static(path.join(PUBLIC_DIR, 'hospital')));
+app.use('/admin', express.static(path.join(PUBLIC_DIR, 'admin')));
+const ADMIN_SHARED = new Set(['/common.js', '/logo.js', '/config.js', '/desk.css']);
+app.use('/admin', (req, res, next) => (ADMIN_SHARED.has(req.path) ? express.static(path.join(PUBLIC_DIR, 'hospital'))(req, res, next) : next()));
 app.use('/ambulance', express.static(APP_DIR));
 app.use('/', express.static(path.join(PUBLIC_DIR, 'landing')));
 /* Vendored client libraries: socket.io (shared with the ambulance app) and Leaflet. */

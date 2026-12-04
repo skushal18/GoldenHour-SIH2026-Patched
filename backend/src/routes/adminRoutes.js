@@ -87,6 +87,25 @@ router.post('/accounts/:id/reset-password', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
+/* How long this hospital's desk may be left before it asks for the password
+   again: null = server default, 0 = a dedicated ER screen. */
+router.put('/accounts/:id/relogin', async (req, res, next) => {
+  try {
+    const result = await auth.setReloginMinutes(req.params.id, (req.body || {}).minutes);
+    if (result.ok) audit.record('ADMIN', 'RELOGIN_TIME_SET', { username: result.account.username, minutes: result.account.relogin_minutes, by: req.account.username }, { kind: 'admin' });
+    send(res, result);
+  } catch (err) { next(err); }
+});
+
+/* Another administrator lost their phone: clear their second factor. */
+router.post('/accounts/:id/reset-mfa', async (req, res, next) => {
+  try {
+    const result = await auth.resetMfa(req.params.id, req.account);
+    if (result.ok) audit.record('ADMIN', 'MFA_RESET', { username: result.account.username, by: req.account.username }, { kind: 'admin' });
+    send(res, result);
+  } catch (err) { next(err); }
+});
+
 for (const [path, status, event] of [['disable', 'DISABLED', 'ACCOUNT_DISABLED'], ['enable', 'ACTIVE', 'ACCOUNT_ENABLED']]) {
   router.post('/accounts/:id/' + path, async (req, res, next) => {
     try {
