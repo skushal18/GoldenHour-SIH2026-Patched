@@ -210,9 +210,10 @@ const card = () => ({ case_code: 'GH-TEST', status: 'ACCEPTED', priority: 'RED',
   /* ── 6. Live map: desk location, tiles, the live statement ─────────── */
   {
     const tiles = [];
-    const chain = o => Object.assign(o, { addTo() { return o; }, bindTooltip() { return o; }, setLatLng() { return o; }, setIcon() { return o; }, setLatLngs() { return o; }, setRadius() { return o; } });
+    const chain = o => Object.assign(o, { addTo() { return o; }, bindTooltip() { return o; }, setLatLng() { return o; }, setIcon() { return o; }, setLatLngs() { return o; }, setRadius() { return o; },
+      on() { return o; }, openTooltip() { return o; }, getLatLng: () => ({ lat: 12.93, lng: 77.62 }) });
     const fakeL = {
-      map: () => chain({ on() {}, setView() {}, invalidateSize() {}, fitBounds() {}, removeLayer() {}, remove() {},
+      map: () => chain({ on() {}, setView() {}, invalidateSize() {}, fitBounds() {}, removeLayer() {}, remove() {}, getZoom: () => 14,
         getBounds: () => ({ pad: () => ({ contains: () => true }) }) }),
       tileLayer: (url, o) => { tiles.push({ url, o }); return chain({}); },
       polyline: () => chain({}), marker: () => chain({}), circle: () => chain({}), divIcon: o => o,
@@ -282,6 +283,39 @@ const card = () => ({ case_code: 'GH-TEST', status: 'ACCEPTED', priority: 'RED',
     t.dom.window.close();
   }
 
+
+  /* ── 6b. One live map: incoming cards have none; an ambulance appears on
+         the live map once its case is accepted ─────────────────────────── */
+  {
+    const chain = o => Object.assign(o, { addTo() { return o; }, bindTooltip() { return o; }, setLatLng() { return o; }, setIcon() { return o; }, setLatLngs() { return o; },
+      setRadius() { return o; }, on() { return o; }, openTooltip() { return o; }, getLatLng: () => ({ lat: 12.93, lng: 77.62 }) });
+    const markers = [];
+    const fakeL = { map: () => chain({ on() {}, setView() {}, invalidateSize() {}, fitBounds() {}, removeLayer() {}, remove() {}, getZoom: () => 14,
+        getBounds: () => ({ pad: () => ({ contains: () => true }) }) }),
+      tileLayer: () => chain({}), polyline: () => chain({}), marker: (ll) => { markers.push(ll); return chain({}); }, circle: () => chain({}), divIcon: o => o,
+      latLngBounds: () => ({ pad: () => ({}) }), layerGroup: () => chain({ clearLayers() {} }) };
+    const incoming = Object.assign(card(), { case_code: 'GH-IN', status: 'PENDING', accepted_hospital_id: null, accepted_at: null,
+      expires_at: new Date(Date.now() + 120000).toISOString(), origin: { lat: 12.9166, lng: 77.605, source: 'gps', accuracy_m: 15 } });
+    let active = [];
+    const t = boot({ session: { token: 'M1', username: 'er.test' }, before: w => { w.L = fakeL; },
+      route: (u) => (u === '/auth/me' ? { body: STAFF } : u.startsWith('/desk/queue') ? { body: { pending: active.length ? [] : [incoming], active } } : { body: {} }) });
+    await delay(40);
+    assert.ok(t.$('#pendingList .case[data-case="GH-IN"]'), 'the incoming card shows');
+    assert.strictEqual(t.$('#pendingList .mapbox'), null, 'an incoming card has no map of its own');
+    assert.strictEqual(t.$('#opsMapEmpty').hidden, false, 'the live map waits for an accepted case');
+    const before = markers.length;
+    active = [Object.assign({}, incoming, { status: 'ACCEPTED', accepted_hospital_id: 12179, accepted_at: new Date().toISOString(),
+      last_position: { lat: 12.92, lng: 77.61, at: new Date().toISOString(), accuracy_m: 10 }, track: [] })];
+    t.w.__sock._h['broadcast:claimed'] && t.w.__sock._h['broadcast:claimed']({ case_code: 'GH-IN', accepted_hospital_id: 12179 });
+    for (const fn of t.intervals) { try { fn(); } catch (_) {} }
+    await delay(40);
+    assert.ok(t.$('#activeList .case[data-case="GH-IN"]'), 'accepted: the card moves to En route');
+    assert.strictEqual(t.$('#activeList .mapbox'), null, 'and does not repeat a second map');
+    assert.strictEqual(t.$('#opsMapEmpty').hidden, true, 'the live map now shows it');
+    assert.ok(markers.length > before, 'its ambulance is placed on the live map');
+    ok('incoming alerts have no map; the live map shows an ambulance once its case is accepted');
+    t.dom.window.close();
+  }
 
   /* ── 7. Leaving the site ends the session ──────────────────────────── */
   {

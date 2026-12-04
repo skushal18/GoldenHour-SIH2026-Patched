@@ -29,6 +29,7 @@ const { getAccounts } = require('../store');
 const { publicView } = require('../store/accountStore');
 const directory = require('./directoryService');
 const mfa = require('./mfaService');
+const sessions = require('./sessionService');
 
 const BCRYPT_ROUNDS = Number(process.env.BCRYPT_ROUNDS) || 11;
 const MIN_PASSWORD = 10;
@@ -92,19 +93,40 @@ function hospitalFor(account) {
   return {
     hospital_id: h.hospital_id, name: h.name, state: h.state, district: h.district, pincode: h.pincode,
     lat: h.lat, lng: h.lng, contact: h.contact, ownership: h.ownership, coord_source: h.coord_source,
+    logo_url: require('./brandingService').logoUrl(h.hospital_id),
   };
 }
 
 /* mf: 1 marks a session that passed the second factor. */
-function issueToken(account, withMfa) {
+/* meta { userAgent, ip }: when given (every sign-in through the API), the
+   token gets a session (`sid`) the login can see and end. */
+function issueToken(account, withMfa, meta) {
   const claims = { sub: String(account.account_id), role: account.role, hospital_id: account.hospital_id, tv: account.token_version || 0 };
   if (withMfa) claims.mf = 1;
+  if (meta) claims.sid = sessions.create(account, Object.assign({}, meta, { mfa: !!withMfa })).session_id;
   return jwt.sign(claims, secret(), { expiresIn: TOKEN_TTL, algorithm: 'HS256' });
 }
 
 /* Whether this administrator still has to enrol a second factor. */
+/* Hospital logins: HOSPITAL_MFA = optional (default: each login may turn
+   it on) | required (every hospital login) | off (not offered); and an
+   administrator can require it for one hospital login (mfa_required). */
+function hospitalMfaPolicy(account) {
+  const v = String(process.env.HOSPITAL_MFA || '').trim().toLowerCase();
+  const base = ['required', 'optional', 'off'].includes(v) ? v : 'optional';
+  if (account && account.mfa_required) return 'required';
+  return base;
+}
+function mfaPolicyFor(account) {
+  if (!account) return 'off';
+  return account.role === 'SUPER_ADMIN' ? mfa.policy() : hospitalMfaPolicy(account);
+}
 function mfaSetupRequired(account) {
-  return !!account && account.role === 'SUPER_ADMIN' && !account.mfa_enabled_at && mfa.policy() === 'required';
+  return !!account && !account.mfa_enabled_at && mfaPolicyFor(account) === 'required';
+}
+function tokenTtlMs() {
+  const m = /^(\d+)\s*([smhd])$/.exec(String(TOKEN_TTL).trim());
+  return m ? Number(m[1]) * { s: 1e3, m: 6e4, h: 36e5, d: 864e5 }[m[2]] : 12 * 36e5;
 }
 /* ── Sign-in timeouts ──────────────────────────────────────────────────────
    relogin_minutes: how long a page may be closed (or the browser left)
@@ -130,7 +152,7 @@ function reloginMinutes(account) {
 function securityView(account) {
   const admin = !!account && account.role === 'SUPER_ADMIN';
   return {
-    mfa_policy: admin ? mfa.policy() : 'off', mfa_setup_required: mfaSetupRequired(account),
+    mfa_policy: mfaPolicyFor(account), mfa_enabled: !!(account && account.mfa_enabled_at), mfa_setup_required: mfaSetupRequired(account),
     relogin_minutes: reloginMinutes(account),
     idle_minutes: admin ? envMinutes('ADMIN_IDLE_MINUTES', 30, 5, 240) : 0,
   };
@@ -158,7 +180,7 @@ function sessionBody(account, token) {
 /* site: 'admin' (the console at /admin/) or 'desk' (the ER desk at
    /hospital/). Each site signs in only its own kind of login; without a site
    (older clients, scripts) both are accepted. */
-async function login(username, password, site) {
+async function login(username, password, site, meta) {
   const accounts = getAccounts();
   const name = normaliseUsername(username);
   if (!name || !password) return { ok: false, status: 400, reason: 'MISSING', message: 'Enter your username and password.' };
@@ -208,7 +230,7 @@ async function login(username, password, site) {
     return { ok: true, mfa: { mfa_token: ticket, expires_in: MFA_TICKET_S, username: account.username } };
   }
   const updated = await accounts.update(account.account_id, { failed_attempts: 0, locked_until: null, last_login_at: new Date().toISOString() });
-  return { ok: true, session: sessionBody(updated, issueToken(updated)) };
+  return { ok: true, session: sessionBody(updated, issueToken(updated, false, meta)) };
 }
 
 const MFA_TICKET_S = 300;
@@ -229,7 +251,7 @@ async function failedAttempt(account) {
  * Second step of sign-in: the ticket from login() plus a 6-digit code from
  * the authenticator app, or one of the recovery codes.
  */
-async function verifyMfa(ticket, code) {
+async function verifyMfa(ticket, code, meta) {
   const accounts = getAccounts();
   let claims;
   try { claims = jwt.verify(String(ticket || ''), secret(), { algorithms: ['HS256'] }); }
@@ -260,7 +282,7 @@ async function verifyMfa(ticket, code) {
     return { ok: false, status: 401, reason: 'MFA_INVALID', message: 'That code is not right. Use the current 6-digit code from your authenticator app, or a recovery code.' };
   }
   const updated = await accounts.update(account.account_id, patch);
-  return { ok: true, used_recovery: usedRecovery, recovery_left: recoveryLeft, session: sessionBody(updated, issueToken(updated, true)) };
+  return { ok: true, used_recovery: usedRecovery, recovery_left: recoveryLeft, session: sessionBody(updated, issueToken(updated, true, meta)) };
 }
 
 /* Enrolment: a new secret waits (sealed) until a code from it is confirmed. */
@@ -272,7 +294,7 @@ async function startMfaEnrolment(account) {
   return { ok: true, secret: secretB32.replace(/(.{4})/g, '$1 ').trim(), otpauth_uri: uri, qr_svg: await mfa.qrSvg(uri) };
 }
 
-async function confirmMfaEnrolment(account, code) {
+async function confirmMfaEnrolment(account, code, meta) {
   const fresh = await getAccounts().findById(account.account_id);
   const pending = fresh && mfa.open(fresh.mfa_pending_secret);
   if (!pending) return { ok: false, status: 400, reason: 'MFA_NOT_STARTED', message: 'Start the set-up again.' };
@@ -284,7 +306,7 @@ async function confirmMfaEnrolment(account, code) {
     mfa_recovery: JSON.stringify(codes.map(mfa.hashRecovery)), token_version: (fresh.token_version || 0) + 1,
   });
   /* Every other session ends; this one continues with the second factor. */
-  return { ok: true, recovery_codes: codes, session: sessionBody(updated, issueToken(updated, true)) };
+  return { ok: true, recovery_codes: codes, session: sessionBody(updated, issueToken(updated, true, meta)) };
 }
 
 /* New recovery codes (the old ones stop working); needs a current code. */
@@ -311,8 +333,45 @@ async function resetMfa(accountId, actor) {
   return { ok: true, account: publicView(updated) };
 }
 
+/* Turn the second factor off for your own login — only where no policy
+   requires it, and only with a current code (or a recovery code). */
+async function disableMfa(account, code, meta) {
+  const fresh = await getAccounts().findById(account.account_id);
+  if (!fresh || !fresh.mfa_enabled_at) return { ok: false, status: 400, reason: 'MFA_NOT_ENABLED', message: 'The authenticator app is not on for this login.' };
+  if (mfaPolicyFor(fresh) === 'required') return { ok: false, status: 403, reason: 'MFA_POLICY', message: 'Your administrator requires the authenticator app for this login, so it cannot be turned off.' };
+  const secretB32 = mfa.open(fresh.mfa_secret);
+  const ok = (secretB32 && mfa.checkCode(secretB32, code, { lastStep: fresh.mfa_last_step }) != null) || (mfa.looksLikeRecovery(code) && !!mfa.useRecovery(fresh.mfa_recovery, code));
+  if (!ok) {
+    const locked = await failedAttempt(fresh);
+    if (locked) return locked;
+    return { ok: false, status: 400, reason: 'MFA_INVALID', message: 'That code is not right.' };
+  }
+  const updated = await getAccounts().update(fresh.account_id, { mfa_secret: null, mfa_pending_secret: null, mfa_enabled_at: null, mfa_recovery: null,
+    mfa_last_step: null, failed_attempts: 0, token_version: (fresh.token_version || 0) + 1 });
+  return { ok: true, session: sessionBody(updated, issueToken(updated, false, meta)) };
+}
+
+/* An administrator requires (or stops requiring) the authenticator app for
+   a hospital login. The login sets it up at its next sign-in. */
+async function setMfaRequired(accountId, required) {
+  const a = await getAccounts().findById(accountId);
+  if (!a) return { ok: false, status: 404, reason: 'NOT_FOUND', message: 'No such login.' };
+  if (a.role !== 'HOSPITAL_STAFF') return { ok: false, status: 400, reason: 'NOT_HOSPITAL', message: 'Administrators follow the server policy (ADMIN_MFA).' };
+  const updated = await getAccounts().update(a.account_id, { mfa_required: !!required });
+  return { ok: true, account: publicView(updated) };
+}
+
+/* Where this login is signed in; the current one is marked. */
+async function listSessions(account, currentSid) {
+  const rows = await sessions.listFor(account, tokenTtlMs());
+  return rows.map(r => ({ session_id: r.session_id, device: r.device, ip: r.ip, created_at: r.created_at, last_seen_at: r.last_seen_at,
+    mfa: r.mfa, current: r.session_id === currentSid }));
+}
+async function endSession(account, sid) { return sessions.revoke(account, sid); }
+async function endOtherSessions(account, currentSid) { return sessions.revokeOthers(account, currentSid, tokenTtlMs()); }
+
 function mfaStatus(account) {
-  return { policy: mfa.policy(), enabled: !!account.mfa_enabled_at, enabled_at: account.mfa_enabled_at || null,
+  return { policy: mfaPolicyFor(account), enabled: !!account.mfa_enabled_at, enabled_at: account.mfa_enabled_at || null,
     recovery_left: account.mfa_enabled_at ? mfa.recoveryLeft(account.mfa_recovery) : 0, setup_required: mfaSetupRequired(account) };
 }
 
@@ -336,7 +395,15 @@ async function verify(token) {
   if (account.status !== 'ACTIVE') return { ok: false, status: 403, reason: 'DISABLED', message: 'This login has been disabled.' };
   /* An enrolled administrator's session must have passed the second factor. */
   if (account.mfa_enabled_at && !claims.mf) return { ok: false, status: 401, reason: 'MFA_REQUIRED', message: 'Sign in again with your authenticator code.' };
-  return { ok: true, account, mfa: !!claims.mf, mfa_setup_required: mfaSetupRequired(account) };
+  /* A session that was ended from the Security page signs out at once. */
+  if (claims.sid) {
+    const row = await sessions.get(claims.sid);
+    if (!row || row.revoked_at || row.account_id !== Number(account.account_id)) {
+      return { ok: false, status: 401, reason: 'REVOKED', message: 'This session was ended. Sign in again.' };
+    }
+    sessions.touch(row);
+  }
+  return { ok: true, account, mfa: !!claims.mf, sid: claims.sid || null, mfa_setup_required: mfaSetupRequired(account) };
 }
 
 function bearer(req) {
@@ -345,7 +412,7 @@ function bearer(req) {
   return null;
 }
 
-async function changePassword(account, current, next, withMfa) {
+async function changePassword(account, current, next, withMfa, meta) {
   const accounts = getAccounts();
   const fresh = await accounts.findById(account.account_id);
   if (!fresh || !fresh.password_hash || !(await bcrypt.compare(String(current || ''), fresh.password_hash))) {
@@ -360,7 +427,7 @@ async function changePassword(account, current, next, withMfa) {
     password_hash: await hashPassword(next), must_change_password: false, token_version: (fresh.token_version || 0) + 1,
   });
   /* Every other session for this login ends; this one gets a fresh token. */
-  return { ok: true, session: sessionBody(updated, issueToken(updated, withMfa)) };
+  return { ok: true, session: sessionBody(updated, issueToken(updated, withMfa, meta)) };
 }
 
 async function signOutEverywhere(account) {
@@ -551,7 +618,7 @@ async function lookupActivation(code) {
  * The hospital spends its code and chooses its own username and password.
  * @returns {Promise<{ok:true, session}|{ok:false, status, reason, message}>}
  */
-async function activate(code, username, password) {
+async function activate(code, username, password, meta) {
   const r = await pendingFor(code);
   if (!r.ok) return r;
   const name = normaliseUsername(username);
@@ -574,7 +641,7 @@ async function activate(code, username, password) {
     throw err;
   }
   if (!updated) return { ok: false, status: 400, reason: 'INVALID_CODE', message: 'That activation code has already been used.' };
-  return { ok: true, session: sessionBody(updated, issueToken(updated)) };
+  return { ok: true, session: sessionBody(updated, issueToken(updated, false, meta)) };
 }
 
 /* ── First run ───────────────────────────────────────────────────────────── */
@@ -665,6 +732,7 @@ module.exports = {
   login, verify, bearer, issueToken, changePassword, signOutEverywhere,
   verifyMfa, startMfaEnrolment, confirmMfaEnrolment, regenerateRecovery, resetMfa, mfaStatus, mfaSetupRequired, securityView,
   setReloginMinutes, reloginMinutes, RELOGIN_CHOICES,
+  disableMfa, setMfaRequired, listSessions, endSession, endOtherSessions, mfaPolicyFor, tokenTtlMs,
   createHospitalAccount, resetPassword, setStatus, listAccounts, accountState, bootstrap, retireSeedAccounts,
   createPendingAccount, createPendingForAll, reissueActivation, lookupActivation, activate,
   generateActivationCode, normaliseCode, hashCode,

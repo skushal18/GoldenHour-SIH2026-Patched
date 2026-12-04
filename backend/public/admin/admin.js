@@ -62,23 +62,74 @@
     GH.api('/admin/accounts?q=' + encodeURIComponent(q) + '&state=' + encodeURIComponent(st) + '&status=' + encodeURIComponent(status)).then(function (b) {
       var rows = (b.accounts || []).map(function (a) {
         var s = statusOf(a), h = a.hospital;
+        var mark = a.role === 'HOSPITAL_STAFF' && h ? (h.logo_url ? '<img class="acc-logo" alt="" src="' + esc(h.logo_url) + '">' : '<span class="acc-logo is-mono">' + esc(GH.initials(h.name || '')) + '</span>') : '';
         var who = a.role === 'SUPER_ADMIN' ? '<div style="font-weight:500">GoldenHour administrator</div><div class="sub">Console access only · authenticator ' + (a.mfa_enabled ? 'on' : 'off') + '</div>'
-          : '<div style="font-weight:500">' + esc(h ? h.name : 'Hospital #' + a.hospital_id) + '</div><div class="sub">' + esc(h ? [h.district, h.state, h.ownership].filter(Boolean).join(' · ') : '') + '</div>' +
+          : '<div class="acc-name">' + mark + '<span style="font-weight:500">' + esc(h ? h.name : 'Hospital #' + a.hospital_id) + '</span></div><div class="sub">' + esc(h ? [h.district, h.state, h.ownership].filter(Boolean).join(' · ') : '') + '</div>' +
             (a.relogin_minutes == null ? '' : '<div class="sub relogin-note">' + (a.relogin_minutes === 0 ? 'Dedicated screen · stays signed in' : 'Asks for the password after ' + reloginLabel(a.relogin_minutes) + ' away') + '</div>');
         var self = me && a.account_id === me.account_id;
         var pending = a.state === 'PENDING' || a.state === 'EXPIRED';
         var btn = function (what, label, cls) { return '<button type="button" class="c-btn-link' + (cls ? ' ' + cls : '') + '" data-acc="' + a.account_id + '" data-do="' + what + '">' + label + '</button>'; };
         var acts = self ? '<span class="sub">you</span>'
           : pending ? btn('code', a.state === 'EXPIRED' ? 'Issue a new code' : 'Re-issue code')
-          : (a.role === 'HOSPITAL_STAFF' ? btn('code', 'New activation code') + btn('relogin', 'Sign-in timeout') : '') + btn('reset', 'Reset password') +
-            (a.role === 'SUPER_ADMIN' && a.mfa_enabled ? btn('mfa', 'Reset authenticator') : '') +
+          : (a.role === 'HOSPITAL_STAFF' ? btn('code', 'New activation code') + btn('relogin', 'Sign-in timeout') + btn('logo', 'Logo') : '') + btn('reset', 'Reset password') +
+            (a.role === 'HOSPITAL_STAFF' ? btn('mfareq', a.mfa_required ? 'Stop requiring authenticator' : 'Require authenticator') : '') +
+            (a.mfa_enabled ? btn('mfa', 'Reset authenticator') : '') +
             (a.status === 'DISABLED' ? btn('enable', 'Enable') : btn('disable', 'Disable', 'danger'));
         var user = a.username ? esc(a.username) : '<span class="sub">chosen at activation</span>';
         var when = pending ? (a.activation_expires_at ? 'Code expires ' + esc(GH.dateTime(a.activation_expires_at)) : '—') : esc(GH.dateTime(a.last_login_at));
-        return '<tr data-name="' + esc(a.username || (h ? h.name : '')) + '" data-relogin="' + (a.relogin_minutes == null ? '' : a.relogin_minutes) + '"><td>' + who + '</td><td class="mono">' + user + '</td><td><span class="status ' + s[1] + '">' + s[0] + '</span></td><td>' + when + '</td><td class="actions">' + acts + '</td></tr>';
+        return '<tr data-name="' + esc(a.username || (h ? h.name : '')) + '" data-hospital="' + esc(a.hospital_id == null ? '' : a.hospital_id) + '" data-logo="' + esc(h && h.logo_url || '') + '" data-relogin="' + (a.relogin_minutes == null ? '' : a.relogin_minutes) + '"><td>' + who + '</td><td class="mono">' + user + '</td><td><span class="status ' + s[1] + '">' + s[0] + '</span></td><td>' + when + '</td><td class="actions">' + acts + '</td></tr>';
       }).join('');
       $('#accRows').innerHTML = rows || '<tr><td colspan="5" class="table-empty">No logins match. Create them with “Create logins for all hospitals”, or one at a time with the form on the right.</td></tr>';
     }).catch(function (e) { $('#accRows').innerHTML = '<tr><td colspan="5" class="table-empty">' + esc(e.message) + '</td></tr>'; });
+  }
+
+  /* ── a hospital's logo on its ER desk ───────────────────────────────────── */
+  function logoSheet(hospitalId, name, current) {
+    GH.openSheet('Logo · ' + name,
+      '<p>Shown on this hospital’s ER desk after it signs in, next to its name. GoldenHour stays the brand on every sign-in screen.</p>' +
+      '<div class="logo-edit"><div class="logo-preview" id="logoPreview">' + (current ? '<img alt="" src="' + esc(current) + '">' : '<span>' + esc(GH.initials(name)) + '</span>') + '</div>' +
+      '<div><label class="c-btn c-btn-quiet logo-pick">Choose image…<input type="file" id="logoFile" accept="image/png,image/jpeg,image/webp" hidden></label>' +
+      '<p class="sub">PNG, JPEG or WebP. Square works best; it is shrunk to 256 px.</p></div></div>' +
+      '<div class="sec-row"><button type="button" class="c-btn c-btn-primary" id="logoSave" data-hospital="' + esc(hospitalId) + '" disabled>Save logo</button>' +
+      (current ? '<button type="button" class="c-btn-link danger" id="logoRemove" data-hospital="' + esc(hospitalId) + '">Remove logo</button>' : '') + '</div>');
+  }
+  var pendingLogo = null;
+  function shrinkImage(file) {
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(file), img = new Image();
+      img.onload = function () {
+        var max = 256, sc = Math.min(1, max / Math.max(img.width, img.height));
+        var c = document.createElement('canvas'); c.width = Math.max(1, Math.round(img.width * sc)); c.height = Math.max(1, Math.round(img.height * sc));
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        var out = c.toDataURL('image/png');
+        if (out.length > 260000) out = c.toDataURL('image/webp', 0.85);
+        resolve(out);
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error('That file is not an image GoldenHour can read.')); };
+      img.src = url;
+    });
+  }
+  function logoChosen(input) {
+    var f = input.files && input.files[0]; if (!f) return;
+    shrinkImage(f).then(function (dataUrl) {
+      pendingLogo = dataUrl;
+      $('#logoPreview').innerHTML = '<img alt="" src="' + dataUrl + '">';
+      $('#logoSave').disabled = false;
+    }).catch(function (e) { GH.toast(e.message); });
+  }
+  function logoSave(btn) {
+    if (!pendingLogo) return;
+    btn.disabled = true;
+    GH.api('/admin/hospitals/' + btn.dataset.hospital + '/logo', { method: 'PUT', body: { data_url: pendingLogo } })
+      .then(function () { pendingLogo = null; GH.closeSheet(); GH.toast('Logo saved. The ER desk shows it at its next sign-in or page load.'); loadAccounts(); })
+      .catch(function (e) { GH.toast(e.message); btn.disabled = false; });
+  }
+  function logoRemove(btn) {
+    if (!window.confirm('Remove this hospital’s logo? Its ER desk shows its initials instead.')) return;
+    GH.api('/admin/hospitals/' + btn.dataset.hospital + '/logo', { method: 'DELETE' })
+      .then(function () { GH.closeSheet(); GH.toast('Logo removed'); loadAccounts(); })
+      .catch(function (e) { GH.toast(e.message); });
   }
 
   function reloginLabel(m) { return m >= 60 ? (m / 60) + ' hour' + (m === 60 ? '' : 's') : m + ' minutes'; }
@@ -106,6 +157,15 @@
 
   function accountAction(id, what, btn) {
     var name = btn.closest('tr').dataset.name;
+    if (what === 'mfareq') {
+      var on = /^Require/.test(btn.textContent);
+      if (!window.confirm(on ? 'Require the authenticator app for ' + name + '? They set it up at their next sign-in, before the ER desk opens.' : 'Stop requiring the authenticator app for ' + name + '? It stays on if they set it up; they may turn it off.')) return;
+      btn.disabled = true;
+      return GH.api('/admin/accounts/' + id + '/mfa-required', { method: 'PUT', body: { required: on } })
+        .then(function () { GH.toast(on ? 'Authenticator required for ' + name : 'No longer required for ' + name); loadAccounts(); })
+        .catch(function (e) { GH.toast(e.message); btn.disabled = false; });
+    }
+    if (what === 'logo') { var tr = btn.closest('tr'); return logoSheet(tr.dataset.hospital, name, tr.dataset.logo); }
     if (what === 'relogin') return reloginSheet(id, name, btn.closest('tr').dataset.relogin === '' ? null : Number(btn.closest('tr').dataset.relogin));
     var ask = { reset: 'Reset the password for ' + name + '? Their current sessions end and they get a new temporary password.',
       code: 'Issue a new activation code for ' + name + '? Any earlier code stops working; if the login is in use, its password stops working and the hospital chooses a new username and password with the code.',
@@ -637,14 +697,20 @@
     $('#metCsv').addEventListener('click', downloadMetrics);
     ['metFrom', 'metTo', 'metHospital'].forEach(function (id) { $('#' + id).addEventListener('change', loadMetrics); });
     $('#adminSignOut').addEventListener('click', function () { window.GHSignOut(); });
-    $('#adminSecurity').addEventListener('click', openSecurity);
+    $('#adminSecurity').addEventListener('click', function () { if (window.GHSecurity) window.GHSecurity.open(); else openSecurity(); });
     $('#sheetBody').addEventListener('click', function (e) {
       var t = e.target.closest('[data-sec]');
       if (!t) return;
       if (t.dataset.sec === 'setup') { GH.closeSheet(); stop(); window.GHShowMfaSetup(t._account || { username: $('#adminName').textContent }, false); }
       if (t.dataset.sec === 'recovery') newRecoveryCodes(t);
     });
-    $('#sheetBody').addEventListener('click', function (e) { if (e.target && e.target.id === 'reloginSave') saveRelogin(e.target); });
+    $('#sheetBody').addEventListener('click', function (e) {
+      if (!e.target) return;
+      if (e.target.id === 'reloginSave') saveRelogin(e.target);
+      if (e.target.id === 'logoSave') logoSave(e.target);
+      if (e.target.id === 'logoRemove') logoRemove(e.target);
+    });
+    $('#sheetBody').addEventListener('change', function (e) { if (e.target && e.target.id === 'logoFile') logoChosen(e.target); });
     document.addEventListener('click', function (e) { if (!e.target.closest('.picker')) $('#createPicker').hidden = true; });
   }
 

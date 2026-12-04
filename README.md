@@ -3,7 +3,8 @@
 </p>
 
 <h1 align="center">GoldenHour</h1>
-<p align="center"><b>Pre-arrival coordination between ambulance crews and hospital emergency departments.</b><br>
+<p align="center"><i>Every Second Matters.</i></p>
+<p align="center"><b>Emergency response &amp; hospital coordination — pre-arrival coordination between ambulance crews and hospital emergency departments.</b><br>
 One alert from the ambulance reaches every nearby ER at once. The first to accept takes the patient — and both follow the ambulance, live, until it reaches the door.</p>
 
 <p align="center">
@@ -41,15 +42,21 @@ GoldenHour is decision support, not a certified clinical product: priority is co
 - **Live position for the ER.** GPS goes over a WebSocket, with an HTTP fallback when the socket is down; rough fixes are sent and marked approximate rather than dropped.
 - **Crew on shift** and **this phone** (model, Android version, app version, battery, network) in Settings.
 
-### ER desk — every hospital signs in to its own board
-- **Incoming cases** with priority, vitals, red flags, what the patient will need against what the hospital has, crew photos and a map of where the case was sent from. Accept or decline; a sound for each new case.
-- **En route** cards with a live map (ambulance trail, accuracy ring, dashed line to the desk), a sentence that updates every second — *"1.9 km away · about 4 min (live GPS) · 37 km/h · updated 10 s ago"* — stale/stopped warnings, crew delay reports, and an **arriving** banner and chime.
+### ER desk — every hospital signs in to its own board (`/hospital/`)
+- **GoldenHour sign-in** (*Every Second Matters.*): show-password, honest "forgot password" help, activation for new hospitals. After sign-in the header shows **the hospital's own logo and name** — identity comes from the server, never from the page.
+- **Command centre:** a strip of real numbers (incoming, en route, critical, arrived today, resus bays, ventilators), alert cards on the left, **one live map** in the centre, capacity on the right.
+- **Incoming cases** with priority (RED cards stand out), vitals, red flags, what the patient will need against what the hospital has, crew photos and where the case was sent from. Accept or decline; a sound for each new case.
+- **The live map** shows each ambulance **once this hospital accepts its case**: trail, starting point, this hospital. Click a card to centre the map on it, or a marker to find its card.
+- **En route** cards with a sentence that updates every second — *"1.9 km away · about 4 min (live GPS) · 37 km/h · updated 10 s ago"* — stale/stopped warnings, crew delay reports, and an **arriving** banner and chime.
+- **Security:** optional authenticator app (or required by the administrator), recovery codes, and the list of sessions where this login is signed in — end any of them.
 - **The desk's own screen location** is the hospital end of the map and the ETA (directory address as the fallback, with the reason shown).
 - **Capacity** (resus bays, ventilators, CT, theatre, blood, cath lab, diversion) shared with crews and other desks; nearby hospitals; a timeline per case; a printable **handover sheet**.
 
-### Admin console
+### Admin console — its own site (`/admin/`)
+- **Its own minimal sign-in**, for administrators only, with an **authenticator code** (required in production) and recovery codes. Hospital logins are refused here, and administrator logins on the ER desk.
 - **Network at a glance:** hospitals, live logins, ambulances signed in, ambulances en route, cases waiting.
-- **Hospital accounts:** activation codes for every hospital at once (CSV downloaded once), re-issue, reset, disable.
+- **Hospital accounts:** activation codes for every hospital at once (CSV downloaded once), re-issue, reset, disable; per hospital: **logo**, **sign-in timeout** (5 min … 12 h, or never for a dedicated ER screen), **require authenticator**, reset a lost authenticator.
+- **Pilot metrics:** per case and in summary — time to accept, warning before arrival, ETA accuracy (road route and crew), GPS coverage, outcomes; de-identified, downloadable as CSV.
 - **Ambulances:** register a vehicle and get its code; see **which phone the app is installed on** (model, OS, app version, battery, network, location permission), **the crew on shift**, online/offline and the case it is on; issue a new code (signs the old phone out), switch off/on.
 - **Live cases** on a **network map**, the hospital **directory** (all-India list of 29,844 hospitals to add from) and the **audit log**.
 
@@ -79,7 +86,9 @@ GoldenHour is decision support, not a certified clinical product: priority is co
 | | |
 |---|---|
 | Hospitals | Each hospital chooses its own username and password with a one-time activation code. Passwords are bcrypt; 5 wrong attempts lock for 15 minutes; disabling or resetting voids every token at once. |
-| Sessions | Leaving GoldenHour for more than 5 minutes asks for the password again; an open ER screen stays signed in; the admin console signs out after 30 idle minutes. |
+| Two-step sign-in | Authenticator app (TOTP, RFC 6238): required for administrators in production, optional for hospital logins or required per hospital by the administrator. Secrets sealed with AES-256-GCM; codes cannot be replayed; 10 single-use recovery codes stored as hashes; wrong codes lock the login. Email/SMS codes are not set up (no provider configured). |
+| Sessions | Every sign-in is a session the login can see and end (Security panel). Leaving GoldenHour for longer than the hospital's sign-in timeout (default 5 minutes) asks for the password again; a dedicated ER screen can be set to stay signed in; the admin console signs out after 30 idle minutes. |
+| Two sites | ER desk (`/hospital/`) and admin console (`/admin/`) each sign in only their own kind of login and keep separate sessions. |
 | Ambulances | One-time codes stored as SHA-256; a new code or a switch-off signs the old phone out on its next request; production refuses an unsigned case. |
 | Cases | Sequential case codes are not secrets: every crew action needs the case's random crew token (stored as a hash). |
 | Production gate | With `NODE_ENV=production` the server refuses to start on a weak JWT secret, open CORS, the in-memory store or demo mode. |
@@ -131,15 +140,21 @@ Run it with the AWS CLI signed in to the project (`aws login` / SSO). Resource I
 | `TRACK_MAX_ACCURACY_M` | 2000 | rougher crew fixes are refused |
 | `ACCEPT_WINDOW_SECONDS` | 180 | how long a case waits for an ER |
 | `HACKATHON_MODE` | `false` in production | `true` alerts every hospital regardless of distance (demos) |
+| `ADMIN_MFA` | `required` in production | administrators: `required` / `optional` / `off` |
+| `HOSPITAL_MFA` | `optional` | hospital logins: `optional` / `required` (all) / `off`; the admin can also require it per login |
+| `MFA_KEY` | `JWT_SECRET` | key that seals authenticator secrets — changing it means re-enrolling |
+| `DESK_RELOGIN_MINUTES` | 5 | default sign-in timeout for ER desks (per-hospital override in the console) |
+| `ADMIN_IDLE_MINUTES` / `ADMIN_RELOGIN_MINUTES` | 30 / 5 | admin console idle sign-out and re-login timeout |
 
 Front-end settings (map tiles, timeouts, arriving thresholds) are in [`backend/public/hospital/config.js`](backend/public/hospital/config.js). Everything else: [`backend/.env.example`](backend/.env.example).
 
 ## API (all under `/api/v1`)
 
 * **Ambulance:** `POST /auth/ambulance/pair` · `GET /ambulance/me` · `POST /ambulance/heartbeat` · `PUT /ambulance/crew` · `POST /ambulance/sign-out` · `GET /case-types` · `POST /requests` · `GET /requests/:code` · `POST /requests/:code/position` · `GET /requests/:code/route` · `POST /requests/:code/cancel` · `POST /requests/:code/arrived` (case routes need `X-Crew-Token`)
-* **Sign-in:** `POST /auth/login` · `GET /auth/me` · `POST /auth/change-password` · `POST /auth/logout` · `POST /auth/activate/lookup` · `POST /auth/activate`
+* **Sign-in:** `POST /auth/login` (`site: desk|admin`) · `POST /auth/mfa/verify` · `GET /auth/me` · `POST /auth/change-password` · `POST /auth/logout` · `POST /auth/activate/lookup` · `POST /auth/activate`
+* **Security:** `GET /auth/mfa` · `POST /auth/mfa/setup` · `POST /auth/mfa/confirm` · `POST /auth/mfa/recovery` · `POST /auth/mfa/disable` · `GET /auth/sessions` · `POST /auth/sessions/:sid/revoke` · `POST /auth/sessions/revoke-others` · `GET /branding/:hospitalId/logo`
 * **ER desk:** `/desk/me` · `PUT /desk/location` · `/desk/queue` · `/desk/history` · `/desk/accept/:code` · `/desk/decline/:code` · `/desk/arrived/:code` · `/desk/capacity` · `/desk/nearby` · `/desk/track/:code` · `/desk/handover/:code` · `/desk/timeline/:code` · `/desk/analytics`
-* **Admin:** `/admin/accounts…` · `/admin/ambulances…` · `/admin/directory…` · `/admin/catalogue…` · `/admin/live` · `/admin/audit`
+* **Admin:** `/admin/accounts…` (incl. `PUT …/relogin`, `PUT …/mfa-required`, `POST …/reset-mfa`) · `PUT|DELETE /admin/hospitals/:id/logo` · `/admin/metrics` · `/admin/metrics.csv` · `/admin/ambulances…` · `/admin/directory…` · `/admin/catalogue…` · `/admin/live` · `/admin/audit`
 
 Realtime (Socket.IO): `broadcast:new`, `broadcast:claimed`, `case:position`, `case:delay`, `case:arrived`, `patient:updated`, `capacity:changed`; crew events `case:follow`, `ambulance:position`, `ambulance:delayed`, `ambulance:arrived`, `patient:update` (each with its crew token).
 

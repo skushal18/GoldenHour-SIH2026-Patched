@@ -11,7 +11,7 @@
        last_login_at, activation_code_hash, activation_expires_at,
        activated_at, created_by, created_at,
        mfa_secret, mfa_pending_secret, mfa_enabled_at, mfa_recovery, mfa_last_step,
-       relogin_minutes }
+       relogin_minutes, mfa_required }
 
    relogin_minutes: null = the server default (DESK_RELOGIN_MINUTES); 0 = a
    dedicated ER screen that stays signed in when the page is closed.
@@ -27,7 +27,7 @@
 'use strict';
 
 const PUBLIC_FIELDS = ['account_id', 'username', 'role', 'hospital_id', 'status', 'must_change_password',
-  'locked_until', 'last_login_at', 'activation_expires_at', 'activated_at', 'created_by', 'created_at', 'relogin_minutes'];
+  'locked_until', 'last_login_at', 'activation_expires_at', 'activated_at', 'created_by', 'created_at', 'relogin_minutes', 'mfa_required'];
 
 function publicView(a) {
   if (!a) return null;
@@ -35,12 +35,13 @@ function publicView(a) {
   for (const k of PUBLIC_FIELDS) out[k] = a[k] === undefined ? null : a[k];
   out.must_change_password = !!a.must_change_password;
   out.mfa_enabled = !!a.mfa_enabled_at;
+  out.mfa_required = !!a.mfa_required;
   return out;
 }
 
 const UPDATABLE = ['username', 'password_hash', 'status', 'must_change_password', 'failed_attempts', 'locked_until',
   'token_version', 'last_login_at', 'hospital_id', 'activation_code_hash', 'activation_expires_at', 'activated_at',
-  'mfa_secret', 'mfa_pending_secret', 'mfa_enabled_at', 'mfa_recovery', 'mfa_last_step', 'relogin_minutes'];
+  'mfa_secret', 'mfa_pending_secret', 'mfa_enabled_at', 'mfa_recovery', 'mfa_last_step', 'relogin_minutes', 'mfa_required'];
 const DATES = ['locked_until', 'last_login_at', 'activation_expires_at', 'activated_at', 'mfa_enabled_at'];
 
 function duplicate() { const e = new Error('Username taken'); e.code = 'DUPLICATE'; return e; }
@@ -99,7 +100,7 @@ function createMemoryAccounts() {
         activation_code_hash: fields.activation_code_hash || null, activation_expires_at: fields.activation_expires_at || null,
         activated_at: null, created_by: fields.created_by || null, created_at: new Date().toISOString(),
         mfa_secret: null, mfa_pending_secret: null, mfa_enabled_at: null, mfa_recovery: null, mfa_last_step: null,
-        relogin_minutes: null,
+        relogin_minutes: null, mfa_required: false,
       };
       rows.set(seq, a);
       return clone(a);
@@ -133,6 +134,7 @@ function createMysqlAccounts(pool) {
     mfa_enabled_at: toIso(r.mfa_enabled_at), mfa_recovery: r.mfa_recovery || null,
     mfa_last_step: r.mfa_last_step == null ? null : Number(r.mfa_last_step),
     relogin_minutes: r.relogin_minutes == null ? null : Number(r.relogin_minutes),
+    mfa_required: !!r.mfa_required,
   });
   const asDate = v => (v ? new Date(v) : null);
   function assignments(patch) {
@@ -141,7 +143,7 @@ function createMysqlAccounts(pool) {
       if (!(k in patch)) continue;
       let v = patch[k];
       if (DATES.indexOf(k) !== -1) v = asDate(v);
-      if (k === 'must_change_password') v = v ? 1 : 0;
+      if (k === 'must_change_password' || k === 'mfa_required') v = v ? 1 : 0;
       sets.push('`' + k + '`=?'); vals.push(v);
     }
     return { sets, vals };

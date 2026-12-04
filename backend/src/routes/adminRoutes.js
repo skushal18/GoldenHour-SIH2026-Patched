@@ -116,6 +116,32 @@ router.get('/metrics.csv', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
+/* A hospital's logo on its ER desk: PNG, JPEG or WebP as a data URL, ≤200 KB. */
+router.put('/hospitals/:id/logo', async (req, res, next) => {
+  try {
+    const branding = require('../services/brandingService');
+    const r = await branding.set(req.params.id, (req.body || {}).data_url, req.account.username);
+    if (r.ok) audit.record('ADMIN', 'HOSPITAL_LOGO_SET', { hospital_id: Number(req.params.id), bytes: r.bytes, by: req.account.username }, { kind: 'admin' });
+    send(res, r);
+  } catch (err) { next(err); }
+});
+router.delete('/hospitals/:id/logo', async (req, res, next) => {
+  try {
+    const r = await require('../services/brandingService').remove(req.params.id);
+    audit.record('ADMIN', 'HOSPITAL_LOGO_REMOVED', { hospital_id: Number(req.params.id), by: req.account.username }, { kind: 'admin' });
+    send(res, r);
+  } catch (err) { next(err); }
+});
+
+/* Require (or stop requiring) the authenticator app for a hospital login. */
+router.put('/accounts/:id/mfa-required', async (req, res, next) => {
+  try {
+    const result = await auth.setMfaRequired(req.params.id, !!(req.body || {}).required);
+    if (result.ok) audit.record('ADMIN', result.account.mfa_required ? 'MFA_REQUIRED_SET' : 'MFA_REQUIRED_CLEARED', { username: result.account.username, by: req.account.username }, { kind: 'admin' });
+    send(res, result);
+  } catch (err) { next(err); }
+});
+
 /* Another administrator lost their phone: clear their second factor. */
 router.post('/accounts/:id/reset-mfa', async (req, res, next) => {
   try {

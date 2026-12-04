@@ -30,6 +30,7 @@ function requireAuth(roles, options) {
       }
       req.account = account;
       req.mfa = !!result.mfa;
+      req.sid = result.sid || null;
       next();
     } catch (err) { next(err); }
   };
