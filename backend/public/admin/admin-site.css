@@ -112,3 +112,18 @@
 @media (prefers-reduced-motion: reduce) {
   .adm-backdrop .adm-hand, .adm-panel, .adm-dial { animation: none; }
 }
+
+/* ── pilot metrics (inside the console) ─────────────────────────────────── */
+.met-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 14px 0; }
+.met-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.met-tile { display: grid; gap: 2px; padding: 16px 18px; border-radius: 16px; background: #fff; border: 1px solid var(--c-line, #E6DCCF); box-shadow: 0 6px 20px -14px rgba(60, 30, 10, .35); }
+.met-tile b { font-size: 26px; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.met-tile span { font-size: 13.5px; font-weight: 600; }
+.met-tile small { font-size: 12.5px; color: var(--c-muted, #6E6168); }
+.met-table td { vertical-align: top; }
+.prio { display: inline-block; font-size: 11.5px; font-weight: 800; padding: 3px 8px; border-radius: 999px; background: #F1E8DC; }
+.prio-red { background: #FDE2DF; color: #A1221A; } .prio-amber { background: #FCE7C4; color: #8A4B06; } .prio-green { background: #DDF3E4; color: #1D6B3A; }
+.met-help { margin-top: 16px; font-size: 14px; }
+.met-help summary { cursor: pointer; font-weight: 700; }
+.met-help dt { font-weight: 700; margin-top: 10px; } .met-help dd { margin: 2px 0 0; color: var(--c-muted, #6E6168); }
+@media (max-width: 900px) { .met-grid { grid-template-columns: 1fr 1fr; } }

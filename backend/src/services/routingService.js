@@ -88,11 +88,25 @@ async function routeFor(caseCode, from, to) {
   const fresh = hit && Date.now() - hit.at < TTL_S * 1000 && metres(hit.from, from) < REFRESH_M && metres(hit.to, to) < 50;
   if (fresh) return hit.route;
   const route = await fetchRoute(from, to);
-  if (route) cache.set(caseCode, { from, to, at: Date.now(), route });
+  if (route) {
+    /* The first road route after acceptance is the ETA a pilot measures
+       accuracy against (metricsService): log it once per case. */
+    if (!hit && !planned.has(caseCode)) {
+      planned.add(caseCode);
+      try {
+        const audit = require('./auditService');
+        if (!audit.list(caseCode).some(e => e.event_type === 'ROUTE_PLANNED')) {
+          audit.record(caseCode, 'ROUTE_PLANNED', { duration_s: Math.round(route.duration_s), distance_m: Math.round(route.distance_m) }, { kind: 'system' });
+        }
+      } catch (_) { /* metrics are best effort */ }
+    }
+    cache.set(caseCode, { from, to, at: Date.now(), route });
+  }
   else if (hit) return hit.route;          // keep the last good one rather than nothing
   return route;
 }
 
-function drop(caseCode) { cache.delete(caseCode); }
+const planned = new Set();
+function drop(caseCode) { cache.delete(caseCode); planned.delete(caseCode); }
 
 module.exports = { routeFor, drop, instruction, ENABLED, BASE };

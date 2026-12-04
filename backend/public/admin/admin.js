@@ -518,6 +518,71 @@
     if (tab === 'live') loadLive();
     if (tab === 'ambulances') loadAmbulances();
     if (tab === 'audit') loadAudit();
+    if (tab === 'metrics') loadMetrics();
+  }
+
+  /* ── pilot metrics ───────────────────────────────────────────────────── */
+  function isoDay(d) { return d.toISOString().slice(0, 10); }
+  function metQuery() {
+    if (!$('#metTo').value) { var t = new Date(); $('#metTo').value = isoDay(t); $('#metFrom').value = isoDay(new Date(t.getTime() - 29 * 86400000)); }
+    var q = 'from=' + encodeURIComponent($('#metFrom').value) + '&to=' + encodeURIComponent($('#metTo').value);
+    if ($('#metHospital').value) q += '&hospital_id=' + encodeURIComponent($('#metHospital').value);
+    return q;
+  }
+  function mins(v) { return v == null ? '—' : (Math.abs(v) < 1 ? Math.round(v * 60) + ' s' : v + ' min'); }
+  function secs(v) { return v == null ? '—' : v < 90 ? v + ' s' : (Math.round(v / 6) / 10) + ' min'; }
+  function tile(value, label, sub) { return '<div class="met-tile"><b>' + esc(String(value)) + '</b><span>' + esc(label) + '</span>' + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</div>'; }
+  function loadMetrics() {
+    var q = metQuery();
+    $('#metRows').innerHTML = '<tr><td colspan="9" class="table-empty">Loading…</td></tr>';
+    GH.api('/admin/metrics?' + q).then(function (b) {
+      var s = b.summary || {};
+      var hospitals = {};
+      (b.cases || []).forEach(function (c) { if (c.accepted_hospital_id) hospitals[c.accepted_hospital_id] = c.accepted_hospital; });
+      var sel = $('#metHospital'), cur = sel.value;
+      Object.keys(hospitals).forEach(function (id) { if (!sel.querySelector('option[value="' + id + '"]')) sel.insertAdjacentHTML('beforeend', '<option value="' + esc(id) + '">' + esc(hospitals[id] || ('#' + id)) + '</option>'); });
+      sel.value = cur;
+      $('#metRange').textContent = GH.dateTime(b.from) + ' – ' + GH.dateTime(new Date(new Date(b.to).getTime() - 1).toISOString());
+      $('#metSummary').innerHTML =
+        tile(s.cases || 0, 'Cases sent', (s.by_priority && ['RED', 'AMBER', 'GREEN'].map(function (p) { return (s.by_priority[p] || 0) + ' ' + p.toLowerCase(); }).join(' · ')) || '') +
+        tile(s.accept_rate_pct == null ? '—' : s.accept_rate_pct + '%', 'Accepted by a hospital', s.accepted + ' accepted · ' + (s.expired || 0) + ' expired · ' + (s.cancelled || 0) + ' cancelled') +
+        tile(secs(s.seconds_to_accept && s.seconds_to_accept.median), 'Median time to accept', '9 in 10 within ' + secs(s.seconds_to_accept && s.seconds_to_accept.p90)) +
+        tile(mins(s.minutes_accept_to_arrival && s.minutes_accept_to_arrival.median), 'Median warning before arrival', (s.arrived || 0) + ' arrivals recorded') +
+        tile(s.eta_error_minutes && s.eta_error_minutes.mean_abs != null ? '± ' + s.eta_error_minutes.mean_abs + ' min' : '—', 'Road-route ETA accuracy',
+          s.eta_error_minutes && s.eta_error_minutes.samples ? 'average miss, ' + s.eta_error_minutes.samples + ' cases' : 'needs arrivals with a route') +
+        tile(s.gps ? s.gps.cases_with_fixes + ' / ' + s.gps.of_accepted : '—', 'Accepted cases with live GPS', s.gps && s.gps.median_approx_pct != null ? 'median ' + s.gps.median_approx_pct + '% approximate fixes' : '');
+      var rows = (b.cases || []).slice().reverse().map(function (c) {
+        var outcome = { ARRIVED: ['Arrived', 'status-active'], ACCEPTED: ['En route', 'status-change'], PENDING: ['Waiting', 'status-pending'],
+          EXPIRED: ['Expired', 'status-locked'], CANCELLED: ['Cancelled', 'status-disabled'] }[c.status] || [c.status, 'status-disabled'];
+        return '<tr><td><div class="mono">' + esc(c.case_code) + '</div><div class="sub">' + esc(GH.dateTime(c.created_at)) + '</div></td>' +
+          '<td><span class="prio prio-' + esc(String(c.priority || '').toLowerCase()) + '">' + esc(c.priority || '—') + '</span><div class="sub">' + esc(c.case_category || '') + '</div></td>' +
+          '<td><span class="status ' + outcome[1] + '">' + esc(outcome[0]) + '</span>' + (c.declines ? '<div class="sub">' + c.declines + ' declined</div>' : '') + '</td>' +
+          '<td>' + esc(c.ambulance || '—') + '</td><td>' + esc(c.accepted_hospital || '—') + '</td>' +
+          '<td>' + secs(c.seconds_to_accept) + '</td><td>' + mins(c.minutes_accept_to_arrival) + '</td>' +
+          '<td>' + (c.eta_error_minutes == null ? '—' : (c.eta_error_minutes > 0 ? '+' : '') + c.eta_error_minutes + ' min') + '</td>' +
+          '<td>' + (c.gps_fixes ? c.gps_fixes + ' fixes' + (c.gps_approx_pct ? ' · ' + c.gps_approx_pct + '% approx.' : '') : '—') + '</td></tr>';
+      }).join('');
+      $('#metRows').innerHTML = rows || '<tr><td colspan="9" class="table-empty">No cases in this period.</td></tr>';
+    }).catch(function (e) { $('#metRows').innerHTML = '<tr><td colspan="9" class="table-empty">' + esc(e.message) + '</td></tr>'; });
+  }
+  function downloadMetrics() {
+    var btn = $('#metCsv'), s = GH.session();
+    if (!s) return;
+    btn.disabled = true;
+    /* The export needs this session's token, so fetch it rather than link to it. */
+    fetch(location.origin + '/api/v1/admin/metrics.csv?' + metQuery(), { headers: { Authorization: 'Bearer ' + s.token }, cache: 'no-store' })
+      .then(function (r) {
+        if (!r.ok) throw new Error(r.status === 401 ? 'Sign in again to download.' : 'Download failed (' + r.status + ')');
+        var name = (/filename="([^"]+)"/.exec(r.headers.get('Content-Disposition') || '') || [])[1] || 'goldenhour-pilot-metrics.csv';
+        return r.blob().then(function (blob) {
+          var a = document.createElement('a');
+          a.href = URL.createObjectURL(blob); a.download = name;
+          document.body.appendChild(a); a.click();
+          setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+        });
+      })
+      .catch(function (e) { GH.toast(e.message); })
+      .then(function () { btn.disabled = false; });
   }
 
   function bindOnce() {
@@ -568,6 +633,9 @@
       if (navigator.clipboard) navigator.clipboard.writeText(t).then(function () { GH.toast('Copied'); }, function () { GH.toast('Copy failed — select it by hand'); });
     });
     $('#auditRefresh').addEventListener('click', loadAudit);
+    $('#metRefresh').addEventListener('click', loadMetrics);
+    $('#metCsv').addEventListener('click', downloadMetrics);
+    ['metFrom', 'metTo', 'metHospital'].forEach(function (id) { $('#' + id).addEventListener('change', loadMetrics); });
     $('#adminSignOut').addEventListener('click', function () { window.GHSignOut(); });
     $('#adminSecurity').addEventListener('click', openSecurity);
     $('#sheetBody').addEventListener('click', function (e) {

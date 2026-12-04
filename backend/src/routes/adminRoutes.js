@@ -97,6 +97,25 @@ router.put('/accounts/:id/relogin', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
+/* Pilot metrics: one de-identified row per case, and a summary.
+   ?from=YYYY-MM-DD&to=YYYY-MM-DD (UTC, inclusive; default the last 30 days)
+   &hospital_id=… ; /metrics.csv downloads the rows as a spreadsheet. */
+router.get('/metrics', async (req, res, next) => {
+  try { res.json(Object.assign({ success: true }, await require('../services/metricsService').build(req.query || {}))); }
+  catch (err) { next(err); }
+});
+router.get('/metrics.csv', async (req, res, next) => {
+  try {
+    const metrics = require('../services/metricsService');
+    const result = await metrics.build(req.query || {});
+    audit.record('ADMIN', 'METRICS_EXPORTED', { from: result.from, to: result.to, hospital_id: result.hospital_id, cases: result.cases.length, by: req.account.username }, { kind: 'admin' });
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="goldenhour-pilot-metrics-' + result.from.slice(0, 10) + '-to-' + new Date(new Date(result.to).getTime() - 1).toISOString().slice(0, 10) + '.csv"');
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(metrics.toCsv(result));
+  } catch (err) { next(err); }
+});
+
 /* Another administrator lost their phone: clear their second factor. */
 router.post('/accounts/:id/reset-mfa', async (req, res, next) => {
   try {

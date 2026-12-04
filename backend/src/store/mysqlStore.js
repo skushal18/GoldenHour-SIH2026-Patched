@@ -76,6 +76,9 @@ function createMysqlStore(pool) {
       const out=[]; for (const row of keep) out.push(hydrate(row, await loadTargets(pool, row.case_code)));
       return out;
     },
+    /* Pilot metrics: every case created in [from, to), oldest first. */
+    async listRange(from, to){ const [rows]=await pool.query('SELECT * FROM broadcasts WHERE created_at >= ? AND created_at < ? ORDER BY created_at ASC LIMIT 10000', [new Date(from), new Date(to)]);
+      const out=[]; for (const row of rows) out.push(hydrate(row, await loadTargets(pool, row.case_code))); return out; },
     async listAll(limit){ const [rows]=await pool.query('SELECT * FROM broadcasts ORDER BY created_at DESC LIMIT ?', [Number(limit)||50]);
       const out=[]; for (const row of rows) out.push(hydrate(row, await loadTargets(pool, row.case_code))); return out; },
     async claim(code, hid){ const id=Number(hid); const conn=await pool.getConnection();

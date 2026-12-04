@@ -134,6 +134,7 @@
       <button type="button" data-tab="directory">Directory</button>
       <button type="button" data-tab="ambulances">Ambulances</button>
       <button type="button" data-tab="live">Live cases</button>
+      <button type="button" data-tab="metrics">Pilot metrics</button>
       <button type="button" data-tab="audit">Audit log</button>
     </nav>
     <div class="who"><span id="adminName"></span> · <button id="adminSecurity" type="button">Security</button> · <button id="adminSignOut" type="button">Sign out</button></div>
@@ -254,6 +255,36 @@
       </section>
 
       <!-- audit -->
+      <section data-pane="metrics" hidden>
+        <div class="admin-head">
+          <div class="title"><h1>Pilot metrics</h1><p>How the network performs, case by case. De-identified: timings, counts and categories only — no names, notes, photos or locations.</p></div>
+          <label class="c-field">From<input id="metFrom" type="date"></label>
+          <label class="c-field">To<input id="metTo" type="date"></label>
+          <label class="c-field">Hospital<select id="metHospital"><option value="">All hospitals</option></select></label>
+        </div>
+        <div class="met-actions">
+          <button id="metRefresh" type="button" class="c-btn c-btn-quiet">Refresh</button>
+          <button id="metCsv" type="button" class="c-btn c-btn-primary">Download CSV</button>
+          <span class="sub" id="metRange"></span>
+        </div>
+        <div class="met-grid" id="metSummary"></div>
+        <div class="panel table-box" style="margin-top:16px">
+          <table class="table met-table">
+            <thead><tr><th>Case</th><th>Priority</th><th>Outcome</th><th>Ambulance</th><th>Accepted by</th><th>To accept</th><th>Warning before arrival</th><th>ETA error</th><th>GPS</th></tr></thead>
+            <tbody id="metRows"></tbody>
+          </table>
+        </div>
+        <details class="met-help panel panel-pad">
+          <summary>What each number means</summary>
+          <dl>
+            <dt>Time to accept</dt><dd>From the crew's alert to the first hospital pressing Accept. The CSV has every case; the summary shows the median and the 90th percentile (9 in 10 cases were faster).</dd>
+            <dt>Warning before arrival</dt><dd>From acceptance to arrival at the ER — how long the team had to prepare.</dd>
+            <dt>ETA error</dt><dd>Actual travel time minus the road-route ETA given when the hospital accepted. Positive: the ambulance arrived later than predicted. The CSV also compares the crew's own typed ETA.</dd>
+            <dt>GPS</dt><dd>Location updates received from the ambulance, and the share that were approximate (accuracy worse than 200 m).</dd>
+          </dl>
+        </details>
+      </section>
+
       <section data-pane="audit" hidden>
         <div class="admin-head"><div class="title"><h1>Audit log</h1><p>Sign-ins and account changes, newest first.</p></div>
           <button id="auditRefresh" type="button" class="c-btn c-btn-quiet">Refresh</button></div>
