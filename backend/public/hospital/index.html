@@ -188,6 +188,7 @@
   <header class="deskbar glass">
     <div class="brand"><span class="mark gh-mark" data-logo aria-hidden="true"></span>GoldenHour <small>ER desk</small></div>
     <div class="spacer"></div>
+    <span class="desk-clock" id="deskClock" aria-label="Date and time"><b>--:--</b><small>—</small></span>
     <span id="livePill" class="live-pill is-down" role="status"><i aria-hidden="true"></i><span id="liveText">Connecting…</span></span>
 
     <div class="acct">
@@ -199,11 +200,14 @@
         <div class="acct-who"><b id="acctName"></b><small id="acctRole">ER desk login</small></div>
         <button id="soundBtn" type="button" class="menu-toggle" role="menuitemcheckbox" aria-pressed="true" aria-label="New-case sound on" title="New-case sound">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5z"/><path id="soundWaves" d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg><span>New-case sound</span><i class="menu-state" aria-hidden="true"></i></button>
+        <button id="teamsBtn" type="button" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg>Teams &amp; contacts</button>
+        <button id="filterBtn" type="button" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18l-7 8v6l-4 2v-8z"/></svg>Alerts on this screen</button>
         <button id="securityBtn" type="button" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 4.4 3.4 8.2 8 9 4.6-.8 8-4.6 8-9V6z"/></svg>Security</button>
         <button id="signOutBtn" type="button" role="menuitem" class="danger"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/></svg>Sign out</button>
       </div>
     </div>
   </header>
+  <div id="arrivingBar" class="arriving-bar" role="alert" hidden></div>
   <div id="diversionBand" class="diversion-band" hidden>Your hospital is on diversion. Ambulances still see your cases, flagged so their crews can choose elsewhere.</div>
 
   <section class="desk-hero" aria-labelledby="hospName">
@@ -281,12 +285,15 @@
 
 
       <section class="side-panel glass" id="paneToday" role="tabpanel" aria-labelledby="hToday" data-side-pane="today" hidden>
-        <div class="head"><h2 id="hToday">Our numbers</h2><span id="storeNote"></span></div>
+        <div class="head"><h2 id="hToday">Today</h2><span id="todayDate">—</span></div>
         <div class="today">
-          <div><b id="tAccepted">—</b><span>accepted</span></div>
-          <div><b id="tArrived">—</b><span>arrived</span></div>
+          <div><b id="tAccepted">—</b><span>accepted today</span></div>
+          <div><b id="tArrived">—</b><span>arrived today</span></div>
           <div><b id="tMedian">—</b><span>median to accept</span></div>
         </div>
+        <h3 class="side-sec">Arrivals today <span id="storeNote"></span></h3>
+        <ol class="arrivals" id="arrivalsList"></ol>
+        <p class="fine" id="arrivalsEmpty">No patient has arrived yet today. The list starts again at midnight.</p>
         <button id="historyBtn" type="button" class="g-btn">Recent cases</button>
       </section>
     </aside>

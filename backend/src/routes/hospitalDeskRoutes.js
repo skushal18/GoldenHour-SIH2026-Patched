@@ -74,8 +74,14 @@ router.get('/queue', async (req, res) => {
   try{
     const records = await getStore().listForHospital(req.hospital.hospital_id);
     const cards = records.map(r => toDashboardCard(r, req.hospital.hospital_id));
+    /* v9.8: arrived here but not yet handed over (last 12 h) — the
+       ambulance is still waiting at the door; the offload clock runs. */
+    const hid = Number(req.hospital.hospital_id), since = Date.now() - 12 * 3600 * 1000;
+    const resolved = await getStore().listForHospital(hid, { includeResolved: true });
+    const waiting = resolved.filter(r => r.status === 'ARRIVED' && Number(r.accepted_hospital_id) === hid && !r.handover_at &&
+      r.arrived_at && Date.parse(r.arrived_at) >= since).map(r => toDashboardCard(r, hid));
     res.json({ hospital: req.hospital, matched_by: req.hospitalMatchedBy, cases: cards,
-      pending: cards.filter(c => c.lifecycle==='pending'), active: cards.filter(c => c.lifecycle==='active') });
+      pending: cards.filter(c => c.lifecycle==='pending'), active: cards.filter(c => c.lifecycle==='active'), awaiting_handover: waiting });
   }catch(e){ res.status(500).json({ success:false }); }
 });
 

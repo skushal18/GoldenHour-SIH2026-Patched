@@ -20,6 +20,8 @@
       account: account, hospital: hospital, socket: null, timers: [],
       pending: {}, active: {}, order: { pending: [], active: [] },
       els: {}, maps: {}, delays: {}, arrivals: {}, arrivedSeen: {},
+      profile: null, seenMsgs: {}, arrivingSeen: {}, todayCases: [],
+      filter: readFilter(),
       /* The hospital end of every map and ETA (server's answer to this desk's
          reported location), the last fix this screen sent, and which cases
          have already been announced as arriving. */
@@ -124,8 +126,12 @@
   function shotsHtml(card) {
     var imgs = Array.isArray(card.images) ? card.images : [];
     if (!imgs.length) return '';
+    var tags = Array.isArray(card.image_tags) ? card.image_tags : [];
+    var NAMES = { ecg: 'ECG', scene: 'Scene', wound: 'Wound', medicine: 'Medicine' };
     return '<div class="shots">' + imgs.map(function (src, i) {
-      return '<button type="button" class="shot" aria-label="Open photo ' + (i + 1) + ' of ' + imgs.length + '"><img src="' + esc(src) + '" alt="Photograph ' + (i + 1) + ' from the crew"></button>';
+      var t = tags[i];
+      return '<button type="button" class="shot' + (t === 'ecg' ? ' is-ecg' : '') + '" aria-label="Open ' + (NAMES[t] || 'photo') + ' ' + (i + 1) + ' of ' + imgs.length + '"><img src="' + esc(src) + '" alt="' + (NAMES[t] || 'Photograph') + ' from the crew">' +
+        (NAMES[t] ? '<span class="shot-tag">' + NAMES[t] + '</span>' : '') + '</button>';
     }).join('') + '</div>';
   }
 
@@ -161,6 +167,102 @@
       (t.note ? ': ' + esc(t.note) : '') + ' · ' + esc(GH.timeOf(t.at)) + (t.mode === 'hospital' ? ' · sent to you directly' : '') + '</div>';
   }
 
+  /* ── v9.8 coordination ──────────────────────────────────────────────────── */
+  var TEAM_LABELS = { stroke: 'Stroke team', stemi: 'STEMI / cath lab team', trauma: 'Trauma team', paeds: 'Paediatric team', obstetric: 'Obstetric team', resus: 'Resuscitation team' };
+  var PREP_LABELS = { resus: 'Resus bay ready', ct: 'CT warned', blood: 'Blood ready', cath: 'Cath lab ready', ventilator: 'Ventilator ready', theatre: 'Theatre warned', specialist: 'Specialist called' };
+  var CREW_LABELS = { oxygen: 'Oxygen', iv: 'IV access', glucose: 'Glucose', ecg: '12-lead ECG', airway: 'Airway', bleeding: 'Bleeding controlled', splint: 'Splint / collar', pain: 'Pain relief' };
+  var TREAT_LABELS = { oxygen: 'Oxygen', iv_access: 'IV access', iv_fluids: 'IV fluids', cpr: 'CPR', defib: 'Defibrillation', airway: 'Airway adjunct', c_collar: 'C-collar', splint: 'Splint',
+    tourniquet: 'Tourniquet', dressing: 'Pressure dressing', aspirin: 'Aspirin', nitrate: 'GTN', glucose: 'Glucose', nebuliser: 'Nebuliser', pain_relief: 'Pain relief', adrenaline: 'Adrenaline' };
+  var BAYS = ['Resus 1', 'Resus 2', 'Resus 3', 'Majors', 'Minors', 'Paeds', 'CT direct', 'Cath lab direct', 'Theatre direct'];
+  function hhmm(iso) { return iso ? new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—'; }
+  function agoText(min) { var m = Number(min); if (!isFinite(m)) return null; return m <= 5 ? 'just now' : (m < 60 ? m + ' min ago' : (m / 60).toFixed(m % 60 ? 1 : 0) + ' h ago'); }
+  /* The field screen and how it chose the hospitals. */
+  function screenHtml(card) {
+    var sc = card.screen, m = card.capability_match, out = '';
+    if (sc && sc.label) out += '<span class="chip screen-chip' + (sc.result === 'lvo' || sc.result === 'stemi' || sc.result === 'major_trauma' ? ' is-critical' : '') + '">' + esc(sc.label) + '</span>';
+    if (m && m.required && m.required.length) {
+      out += '<span class="chip ' + (m.matched ? 'met' : 'unmet') + '">' + (m.matched ? 'Sent only to ' + m.capable + ' capable hospital' + (m.capable === 1 ? '' : 's')
+        : 'No capable hospital in range — offered to all ' + m.in_range) + '</span>';
+    }
+    return out ? '<div class="chips">' + out + '</div>' : '';
+  }
+  /* ATMIST: Age · Time · Mechanism · Injuries · Signs · Treatment */
+  function atmistHtml(card) {
+    var h = card.handover; if (!h) return '';
+    var rows = [];
+    if (h.minutes_ago != null) rows.push(['T', 'Time', agoText(h.minutes_ago)]);
+    rows.push(['M', 'Mechanism', h.mechanism || card.chief_complaint]);
+    if (h.injuries) rows.push(['I', 'Injuries', h.injuries]);
+    if (h.treatment && h.treatment.length) rows.push(['T', 'Treatment', h.treatment.map(function (t) { return TREAT_LABELS[t] || t; }).join(', ')]);
+    return '<dl class="atmist-mini" aria-label="Handover (ATMIST)">' + rows.map(function (r) { return '<div><dt><b>' + r[0] + '</b>' + esc(r[1]) + '</dt><dd>' + esc(r[2]) + '</dd></div>'; }).join('') + '</dl>';
+  }
+  /* Where the case is: sent → accepted → arriving → arrived → handed over */
+  function stepperHtml(card) {
+    var x = card.extras || {};
+    var steps = [['Alert', card.created_at], ['Accepted', card.accepted_at], ['Arrived', card.arrived_at], ['Handed over', x.handover_at]];
+    var cur = steps.filter(function (st) { return st[1]; }).length;
+    return '<ol class="case-steps" aria-label="Progress">' + steps.map(function (st, i) {
+      var state = st[1] ? 'done' : (i === cur ? 'now' : 'todo');
+      return '<li class="is-' + state + '"><i aria-hidden="true">' + (st[1] ? '✓' : i + 1) + '</i><b>' + st[0] + '</b><small>' + (st[1] ? hhmm(st[1]) : (i === cur ? 'next' : '')) + '</small></li>';
+    }).join('') + '</ol>';
+  }
+  function unreadOf(card) {
+    var msgs = (card.extras && card.extras.messages) || [];
+    var seen = state.seenMsgs[card.case_code] || 0;
+    return msgs.filter(function (m, i) { return m.from === 'crew' && i >= seen; }).length;
+  }
+  /* The working parts of an accepted case: bay, team, messages, ER prep, crew checklist. */
+  function coordHtml(card) {
+    var x = card.extras || {}, code = esc(card.case_code), out = '';
+    if (x.deterioration) {
+      out += '<div class="deteriorated" role="alert"><b>Patient getting worse</b> — ' + esc(x.deterioration.from) + ' → ' + esc(x.deterioration.to) +
+        (x.deterioration.new_flags && x.deterioration.new_flags.length ? ' · ' + esc(x.deterioration.new_flags.join(', ')) : '') + ' · ' + esc(hhmm(x.deterioration.at)) + '</div>';
+    }
+    var teams = x.teams || [];
+    var unread = unreadOf(card);
+    out += '<div class="coord-row">' +
+      '<button type="button" class="g-btn coord-btn' + (x.bay ? ' has-value' : '') + '" data-act="bay" data-cc="' + code + '"><span>Bay</span><b>' + esc(x.bay || 'Assign') + '</b></button>' +
+      '<button type="button" class="g-btn coord-btn" data-act="team" data-cc="' + code + '"><span>Team</span><b>' + (teams.length ? esc(teams.map(function (t) { return (TEAM_LABELS[t.team] || t.label).replace(/ team$/, ''); }).join(', ')) : 'Activate') + '</b></button>' +
+      '<button type="button" class="g-btn coord-btn' + (unread ? ' has-unread' : '') + '" data-act="chat" data-cc="' + code + '"><span>Crew messages</span><b>' + ((x.messages || []).length ? (x.messages || []).length + (unread ? ' · ' + unread + ' new' : '') : 'Message') + '</b></button>' +
+      '</div>';
+    var needs = card.needs || {};
+    var items = ['resus', 'ct', 'blood', 'cath', 'ventilator', 'theatre', 'specialist'].filter(function (k) {
+      if (k === 'cath') return needs.needs_cathlab || (x.prep || {}).cath;
+      if (k === 'ventilator') return needs.needs_ventilator || (x.prep || {}).ventilator;
+      if (k === 'theatre') return needs.needs_ot || (x.prep || {}).theatre;
+      return true;
+    });
+    if (card.status !== 'ARRIVED') {
+      out += '<div class="prep"><span class="lead">Get ready</span>' + items.map(function (k) {
+        var on = !!(x.prep || {})[k];
+        return '<button type="button" class="chip prep-chip' + (on ? ' is-on' : '') + '" data-act="prep" data-item="' + k + '" data-cc="' + code + '" aria-pressed="' + on + '">' + (on ? '✓ ' : '') + esc(PREP_LABELS[k]) + '</button>';
+      }).join('') + '</div>';
+    }
+    var crew = Object.keys(x.crew_checklist || {});
+    if (crew.length) out += '<p class="crew-done"><b>Crew has done:</b> ' + esc(crew.map(function (k) { return CREW_LABELS[k] || k; }).join(' · ')) + '</p>';
+    return out;
+  }
+  /* Arrived: the ambulance waits at the door until the patient is handed over. */
+  function offloadHtml(card) {
+    var x = card.extras || {};
+    if (x.handover_at) return '<p class="offload done">Handed over ' + esc(hhmm(x.handover_at)) + ' · offload ' + esc(x.offload_minutes != null ? x.offload_minutes + ' min' : '—') +
+      (x.offload_minutes != null && x.offload_minutes > 30 ? ' — over the 30-minute standard' : '') + '</p>';
+    return '<div class="offload" data-offload="' + esc(card.arrived_at || '') + '"><span>Ambulance at the door for <b class="offload-clock">—</b></span>' +
+      '<button type="button" class="g-btn g-btn-act" data-act="handedover" data-cc="' + esc(card.case_code) + '">Patient handed over</button></div>';
+  }
+  function readFilter() {
+    try { var f = JSON.parse(localStorage.getItem('goldenhour.desk.filter') || 'null'); if (f && typeof f === 'object') return f; } catch (_) {}
+    return { cats: null, quiet: false, from: '22:00', to: '07:00' };
+  }
+  function inQuiet() {
+    var f = state && state.filter; if (!f || !f.quiet) return false;
+    var now = new Date(), m = now.getHours() * 60 + now.getMinutes();
+    var a = (f.from || '22:00').split(':'), b = (f.to || '07:00').split(':');
+    var s0 = (+a[0]) * 60 + (+a[1]), e0 = (+b[0]) * 60 + (+b[1]);
+    return s0 <= e0 ? (m >= s0 && m < e0) : (m >= s0 || m < e0);
+  }
+  function shownHere(card) { var f = state.filter; return !f || !f.cats || !f.cats.length || f.cats.indexOf(card.case_category) !== -1 || card.priority === 'RED'; }
+
   /* ── pending card ────────────────────────────────────────────────────── */
   function pendingBody(card) {
     var miss = unmet(card), diverting = state.capacity.diversion_active;
@@ -176,7 +278,8 @@
       '</div>' +
       transferredHtml(card) +
       sentFromHtml(card) +
-      vitalsHtml(card.patient) + flagsHtml(card) + needsHtml(card) + shotsHtml(card) +
+      screenHtml(card) +
+      vitalsHtml(card.patient) + flagsHtml(card) + needsHtml(card) + atmistHtml(card) + shotsHtml(card) +
       (card.notes ? '<p class="note-block"><b>Crew note:</b> ' + esc(card.notes) + '</p>' : '') +
       '<div class="actions">' +
         '<button type="button" class="g-btn g-btn-act" data-act="accept" data-cc="' + esc(card.case_code) + '">' + label + '</button>' +
@@ -303,13 +406,15 @@
       '<div class="case-top">' + prioPill(card.priority) +
         '<div class="titles"><h3>' + esc(card.chief_complaint || 'Emergency') + '</h3><span class="sub">' + subline(card, 'accepted ' + esc(GH.timeOf(card.accepted_at))) + '</span></div>' +
       '</div>' +
-      (arrived ? '<span class="arrived-ribbon">✓ Arrived at ' + esc(GH.timeOf(card.arrived_at)) + ' — case closed</span>' : statementHtml(card) + delayHtml(card.case_code)) +
+      stepperHtml(card) +
+      (arrived ? '<span class="arrived-ribbon">✓ Arrived at ' + esc(GH.timeOf(card.arrived_at)) + '</span>' + offloadHtml(card) : statementHtml(card) + delayHtml(card.case_code)) +
+      coordHtml(card) + screenHtml(card) +
       (arrived ? '' : '<div class="stats">' +
         '<div class="stat"><span class="k">ETA</span><span class="v">' + esc(t.eta) + '</span><span class="s ' + t.etaCls + '">' + esc(t.etaNote) + '</span></div>' +
         '<div class="stat"><span class="k">Distance</span><span class="v">' + esc(dist) + '</span><span class="s">' + esc(distNote) + '</span></div>' +
         '<div class="stat stat-fix"><span class="k">Last fix</span><span class="v">' + esc(fix) + '</span><span class="s">' + esc(acc) + '</span></div>' +
       '</div>') +
-      lastUpdateLine(card) + vitalsHtml(card.patient) + flagsHtml(card) + shotsHtml(card) +
+      lastUpdateLine(card) + vitalsHtml(card.patient) + flagsHtml(card) + atmistHtml(card) + shotsHtml(card) +
       (card.notes ? '<p class="note-block"><b>Crew note:</b> ' + esc(card.notes) + '</p>' : '') +
       '<div class="actions">' +
         (arrived ? '' : '<button type="button" class="g-btn g-btn-act" data-act="arrived" data-cc="' + esc(card.case_code) + '"' + (state.arrivals[card.case_code] ? ' disabled' : '') + '>' + (state.arrivals[card.case_code] ? 'Recording…' : 'Mark arrived') + '</button>') +
@@ -342,8 +447,13 @@
 
   function paint() {
     if (!state) return;
-    var pend = Object.keys(state.pending).map(function (k) { return state.pending[k]; })
+    var allPend = Object.keys(state.pending).map(function (k) { return state.pending[k]; })
       .sort(function (a, b) { return prioRank(b) - prioRank(a) || new Date(a.created_at) - new Date(b.created_at); });
+    var pend = allPend.filter(shownHere);
+    var hidden = allPend.length - pend.length;
+    var hn = $('#filterNote');
+    if (!hn && $('#pendingList')) { hn = document.createElement('p'); hn.id = 'filterNote'; hn.className = 'filter-note'; $('#pendingList').parentNode.insertBefore(hn, $('#pendingList')); }
+    if (hn) { hn.hidden = !hidden; hn.innerHTML = hidden ? hidden + ' alert' + (hidden === 1 ? '' : 's') + ' hidden by this screen’s filter (RED is always shown). <button type="button" class="c-btn-link" data-act="filter">Change</button>' : ''; }
     var act = Object.keys(state.active).map(function (k) { return state.active[k]; })
       .sort(function (a, b) { return (a.status === 'ARRIVED') - (b.status === 'ARRIVED') || new Date(a.accepted_at) - new Date(b.accepted_at); });
 
@@ -649,7 +759,8 @@
       });
       /* An arrival keeps its confirmation dwell even when the queue no
          longer lists it. */
-      Object.keys(state.active).forEach(function (k) { if (state.active[k].status === 'ARRIVED') active[k] = state.active[k]; });
+      Object.keys(state.active).forEach(function (k) { var c = state.active[k]; if (c.status === 'ARRIVED' && !(c.extras && c.extras.handover_at)) active[k] = c; });
+      (body.awaiting_handover || []).forEach(function (c) { active[c.case_code] = c; state.arrivedSeen[c.case_code] = true; });
       state.pending = pending; state.active = active;
       paint();
     }).catch(function () { /* the socket keeps us current; the next poll retries */ });
@@ -683,11 +794,40 @@
     }).catch(function () { $('#nearList').innerHTML = '<div class="map-readout">Nearby hospitals unavailable.</div>'; });
   }
 
+  /* v9.8 — today, by the screen's own clock: arrivals with their times, and
+     what was accepted. Starts again at midnight. (The tiles used to load
+     once and count 90 days.) */
+  function sameDay(iso, now) { if (!iso) return false; var a = new Date(iso), b = now || new Date(); return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate(); }
+  function loadToday() {
+    return GH.api('/desk/history').then(function (d) { if (!state) return; state.todayCases = d.cases || []; paintToday(); }).catch(function () {});
+  }
+  function paintToday() {
+    var now = new Date(), cases = state.todayCases || [];
+    var mine = state.hospital ? Number(state.hospital.hospital_id) : null;
+    var arrivedToday = cases.filter(function (c) { return c.arrived_at && sameDay(c.arrived_at, now) && Number(c.accepted_hospital_id) === mine; })
+      .sort(function (a, b) { return Date.parse(b.arrived_at) - Date.parse(a.arrived_at); });
+    var acceptedToday = cases.filter(function (c) { return c.accepted_at && sameDay(c.accepted_at, now) && Number(c.accepted_hospital_id) === mine; });
+    $('#tArrived').textContent = arrivedToday.length; $('#tAccepted').textContent = acceptedToday.length;
+    setOps('statArrived', arrivedToday.length);
+    var td = $('#todayDate'); if (td) td.textContent = now.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+    var list = $('#arrivalsList');
+    if (list) list.innerHTML = arrivedToday.map(function (c) {
+      var x = c.extras || {};
+      return '<li><time>' + esc(hhmm(c.arrived_at)) + '</time><span><b>' + esc(c.chief_complaint || 'Emergency') + '</b><small><span class="mono">' + esc(c.case_code) + '</span> · ' + esc(c.priority || '') +
+        (x.offload_minutes != null ? ' · offload ' + x.offload_minutes + ' min' : (x.handover_at ? '' : ' · at the door')) + '</small></span></li>';
+    }).join('');
+    var em = $('#arrivalsEmpty'); if (em) em.hidden = arrivedToday.length > 0;
+  }
+  function tickClock() {
+    var c = $('#deskClock'); if (!c) return;
+    var now = new Date();
+    c.innerHTML = '<b>' + now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) + '</b><small>' + now.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' }) + '</small>';
+    if (state && state.lastDay !== now.getDate()) { state.lastDay = now.getDate(); if (state.todayCases) paintToday(); }
+  }
+  function loadProfile() { return GH.api('/desk/profile').then(function (p) { if (state) state.profile = p; }).catch(function () {}); }
+
   function loadNumbers() {
     GH.api('/desk/analytics?scope=hospital').then(function (d) {
-      $('#tAccepted').textContent = d.counts ? d.counts.accepted : '—';
-      $('#tArrived').textContent = d.counts ? d.counts.arrived : '—';
-      setOps('statArrived', d.counts ? d.counts.arrived : '—');
       $('#tMedian').textContent = GH.secs(d.time_to_accept && d.time_to_accept.median);
       $('#storeNote').textContent = d.store === 'memory' ? 'resets on restart' : 'last 90 days';
     }).catch(function () {});
@@ -752,6 +892,131 @@
     if (act === 'handover') return handover(code);
     if (act === 'timeline') return timeline(code);
     if (act === 'transfer') return transferSheet(code);
+    if (act === 'bay') return baySheet(code);
+    if (act === 'team') return teamSheet(code);
+    if (act === 'chat') return chatSheet(code);
+    if (act === 'prep') return togglePrep(code, btn.dataset.item, btn);
+    if (act === 'handedover') return handedOver(code, btn);
+    if (act === 'filter') return filterSheet();
+  }
+
+  /* ── v9.8 sheets and actions ───────────────────────────────────────────── */
+  function cardOf(code) { return state.active[code] || state.pending[code]; }
+  function takeCase(c) { if (!c) return; if (state.active[c.case_code]) { state.active[c.case_code] = mergeLive(state.active[c.case_code], c); paint(); } }
+  function baySheet(code) {
+    var x = (cardOf(code) || {}).extras || {};
+    GH.openSheet('Bay for ' + code, '<p class="sheet-sub">The crew sees it on their screen and on arrival.</p><div class="bay-grid">' +
+      BAYS.map(function (b) { return '<button type="button" class="chip bay-chip' + (x.bay === b ? ' is-on' : '') + '" data-bay="' + esc(b) + '">' + esc(b) + '</button>'; }).join('') + '</div>' +
+      '<div class="bay-own"><input id="bayOwn" class="c-input" maxlength="40" placeholder="Or type a bay" value="' + esc(BAYS.indexOf(x.bay) === -1 && x.bay ? x.bay : '') + '"><button type="button" class="c-btn c-btn-primary" id="baySave">Set</button></div>' +
+      (x.bay ? '<button type="button" class="c-btn-link" id="bayClear">Clear the bay</button>' : ''));
+    var send = function (b) {
+      GH.api('/desk/bay/' + encodeURIComponent(code), { method: 'PUT', body: { bay: b } }).then(function (r) { takeCase(r.case); GH.closeSheet(); GH.toast(b ? 'Bay ' + b + ' — the crew can see it' : 'Bay cleared'); })
+        .catch(function (e) { GH.toast('Not saved — ' + e.message); });
+    };
+    $('#sheetBody').onclick = function (e) {
+      var c = e.target.closest('[data-bay]'); if (c) return send(c.dataset.bay);
+      if (e.target.closest('#baySave')) return send(($('#bayOwn').value || '').trim());
+      if (e.target.closest('#bayClear')) return send('');
+    };
+  }
+  function teamSheet(code) {
+    var card = cardOf(code) || {}, x = card.extras || {}, done = {};
+    (x.teams || []).forEach(function (t) { done[t.team] = t.at; });
+    var prof = state.profile || {}, contacts = prof.teams || {};
+    GH.openSheet('Activate a team', '<p class="sheet-sub">Recorded on the case, shown on every screen of this hospital and to the crew. Call the people listed — GoldenHour does not page them itself.</p>' +
+      '<div class="team-list">' + Object.keys(TEAM_LABELS).map(function (k) {
+        var people = contacts[k] || [];
+        return '<div class="team-row' + (done[k] ? ' is-on' : '') + '"><div><b>' + esc(TEAM_LABELS[k]) + '</b><small>' + (done[k] ? 'Activated ' + esc(hhmm(done[k])) : (people.length ? people.length + ' contact' + (people.length === 1 ? '' : 's') : 'No contacts set')) + '</small></div>' +
+          (done[k] ? '<span class="st st-on">Active</span>' : '<button type="button" class="c-btn c-btn-primary" data-team="' + k + '">Activate</button>') + '</div>' +
+          (people.length ? '<div class="team-people">' + people.map(function (p) { return '<a class="c-btn" href="tel:' + esc(String(p.phone || '').replace(/[^\d+]/g, '')) + '">' + esc(p.name || p.phone) + (p.role ? ' · ' + esc(p.role) : '') + '</a>'; }).join('') + '</div>' : '');
+      }).join('') + '</div><button type="button" class="c-btn-link" id="editTeamsLink">Edit teams &amp; contacts</button>');
+    $('#sheetBody').onclick = function (e) {
+      var b = e.target.closest('[data-team]');
+      if (b) {
+        b.disabled = true;
+        GH.api('/desk/team/' + encodeURIComponent(code), { method: 'POST', body: { team: b.dataset.team } }).then(function (r) { takeCase(r.case); teamSheet(code); GH.toast(TEAM_LABELS[b.dataset.team] + ' activated'); })
+          .catch(function (err) { b.disabled = false; GH.toast(err.message); });
+        return;
+      }
+      if (e.target.closest('#editTeamsLink')) teamsEditor();
+    };
+  }
+  function teamsEditor() {
+    var prof = state.profile || {}, teams = prof.teams || {};
+    GH.openSheet('Teams & contacts', '<p class="sheet-sub">Who to call for each team. One per line: name, role, phone — e.g. <i>Dr Rao, Neurologist, +91 98450 00000</i>.</p>' +
+      Object.keys(TEAM_LABELS).map(function (k) {
+        var lines = (teams[k] || []).map(function (p) { return [p.name, p.role, p.phone].filter(Boolean).join(', '); }).join('\n');
+        return '<label class="c-field">' + esc(TEAM_LABELS[k]) + '<textarea class="c-input team-ta" rows="2" data-team-ta="' + k + '">' + esc(lines) + '</textarea></label>';
+      }).join('') + '<div class="sheet-actions"><button type="button" class="c-btn c-btn-primary" id="teamsSave">Save</button></div>');
+    $('#sheetBody').onclick = function (e) {
+      if (!e.target.closest('#teamsSave')) return;
+      var out = {};
+      $$('[data-team-ta]').forEach(function (ta) {
+        out[ta.dataset.teamTa] = ta.value.split('\n').map(function (l) { var p = l.split(',').map(function (x) { return x.trim(); }); return p[0] || p[2] ? { name: p[0] || '', role: p.length > 2 ? p[1] : '', phone: p.length > 2 ? p[2] : (p[1] || '') } : null; }).filter(Boolean);
+      });
+      GH.api('/desk/teams', { method: 'PUT', body: { teams: out } }).then(function (r) { state.profile = Object.assign({}, state.profile, { teams: r.teams }); GH.closeSheet(); GH.toast('Teams saved'); })
+        .catch(function (err) { GH.toast('Not saved — ' + err.message); });
+    };
+  }
+  function chatSheet(code) {
+    var card = cardOf(code) || {};
+    var msgs = (card.extras && card.extras.messages) || [];
+    state.seenMsgs[code] = msgs.length;
+    var quick = (state.profile && state.profile.quick_replies) || ['Received'];
+    var x = card.extras || {};
+    if (x.bay) quick = ['Go to ' + x.bay].concat(quick);
+    GH.openSheet('Messages · ' + code, '<ol class="chat-thread" id="deskThread">' + (msgs.length ? msgs.map(function (m) {
+      return '<li class="chat-msg from-' + m.from + '"><span>' + esc(m.text) + '</span><small>' + (m.from === 'crew' ? 'Crew' : 'ER') + ' · ' + esc(hhmm(m.at)) + '</small></li>';
+    }).join('') : '<li class="chat-empty">No messages yet. The crew sees what you send on their screen.</li>') + '</ol>' +
+      '<div class="chips chat-quick">' + quick.map(function (q) { return '<button type="button" class="chip" data-quick="' + esc(q) + '">' + esc(q) + '</button>'; }).join('') + '</div>' +
+      '<div class="chat-compose"><input id="deskChatInput" class="c-input" maxlength="300" placeholder="Message to the crew" aria-label="Message to the crew"><button type="button" class="c-btn c-btn-primary" id="deskChatSend">Send</button></div>');
+    var th = $('#deskThread'); if (th) th.scrollTop = th.scrollHeight;
+    var send = function (t) {
+      t = String(t || '').trim(); if (!t) return;
+      GH.api('/desk/message/' + encodeURIComponent(code), { method: 'POST', body: { text: t } }).then(function (r) { takeCase(r.case); chatSheet(code); })
+        .catch(function (err) { GH.toast('Not sent — ' + err.message); });
+    };
+    $('#sheetBody').onclick = function (e) {
+      var q = e.target.closest('[data-quick]'); if (q) return send(q.dataset.quick);
+      if (e.target.closest('#deskChatSend')) send($('#deskChatInput').value);
+    };
+    $('#deskChatInput').onkeydown = function (e) { if (e.key === 'Enter') send(e.target.value); };
+    paint();
+  }
+  function togglePrep(code, item, btn) {
+    var on = btn.getAttribute('aria-pressed') !== 'true';
+    btn.disabled = true;
+    GH.api('/desk/prep/' + encodeURIComponent(code), { method: 'POST', body: { item: item, done: on } }).then(function (r) { takeCase(r.case); })
+      .catch(function (err) { btn.disabled = false; GH.toast(err.message); });
+  }
+  function handedOver(code, btn) {
+    btn.disabled = true;
+    GH.api('/desk/handed-over/' + encodeURIComponent(code), { method: 'POST', body: {} }).then(function (r) {
+      GH.toast('Handed over · offload ' + (r.offload_minutes != null ? r.offload_minutes + ' min' : ''));
+      var c = state.active[code]; if (c) { c.extras = r.case.extras; paint(); }
+      state.timers.push(setTimeout(function () { if (state && state.active[code]) { delete state.active[code]; paint(); } }, DWELL));
+      loadToday();
+    }).catch(function (err) { btn.disabled = false; GH.toast(err.message); });
+  }
+  var CATS = [['TRAUMA', 'Trauma'], ['CARDIAC', 'Cardiac'], ['STROKE', 'Stroke'], ['NEURO', 'Neuro'], ['RESP', 'Breathing'], ['PAEDIATRIC', 'Children'], ['OBSTETRIC', 'Obstetric'], ['METABOLIC', 'Metabolic'], ['POISONING', 'Poisoning'], ['ALLERGY', 'Allergy'], ['OTHER', 'Other']];
+  function filterSheet() {
+    var f = state.filter, cats = f.cats || [];
+    GH.openSheet('Alerts on this screen', '<p class="sheet-sub">For a screen that serves one team (e.g. the paediatric ER). Only this screen changes. RED cases always show, and always sound.</p>' +
+      '<div class="chips filter-cats">' + CATS.map(function (c) { var on = !cats.length || cats.indexOf(c[0]) !== -1; return '<button type="button" class="chip' + (on ? ' is-on' : '') + '" data-cat="' + c[0] + '" aria-pressed="' + on + '">' + c[1] + '</button>'; }).join('') + '</div>' +
+      '<label class="switch-line"><input type="checkbox" id="quietOn"' + (f.quiet ? ' checked' : '') + '> Quiet hours — no sound except RED</label>' +
+      '<div class="quiet-times"><label>From <input type="time" id="quietFrom" class="c-input" value="' + esc(f.from || '22:00') + '"></label><label>To <input type="time" id="quietTo" class="c-input" value="' + esc(f.to || '07:00') + '"></label></div>' +
+      '<div class="sheet-actions"><button type="button" class="c-btn" id="filterAll">Show everything</button><button type="button" class="c-btn c-btn-primary" id="filterSave">Save</button></div>');
+    $('#sheetBody').onclick = function (e) {
+      var c = e.target.closest('[data-cat]');
+      if (c) { var on = c.getAttribute('aria-pressed') !== 'true'; c.setAttribute('aria-pressed', on); c.classList.toggle('is-on', on); return; }
+      if (e.target.closest('#filterAll')) { $$('[data-cat]').forEach(function (x) { x.setAttribute('aria-pressed', 'true'); x.classList.add('is-on'); }); return; }
+      if (e.target.closest('#filterSave')) {
+        var sel = $$('[data-cat]').filter(function (x) { return x.getAttribute('aria-pressed') === 'true'; }).map(function (x) { return x.dataset.cat; });
+        state.filter = { cats: sel.length === CATS.length ? null : sel, quiet: $('#quietOn').checked, from: $('#quietFrom').value || '22:00', to: $('#quietTo').value || '07:00' };
+        try { localStorage.setItem('goldenhour.desk.filter', JSON.stringify(state.filter)); } catch (_) {}
+        GH.closeSheet(); paint(); GH.toast('Saved for this screen');
+      }
+    };
   }
 
   /* ── Transfer: we accepted, but cannot take the patient after all ──────── */
@@ -840,8 +1105,8 @@
     delete state.delays[d.case_code];
     paint();
     if (cfg.PRINT_ON_ARRIVE) handover(d.case_code);
-    var timer = setTimeout(function () { if (state && state.active[d.case_code] && state.active[d.case_code].status === 'ARRIVED') { delete state.active[d.case_code]; paint(); } }, DWELL);
-    state.timers.push(timer);
+    /* v9.8: an arrived case stays until the patient is handed over (offload). */
+    loadToday();
   }
 
   /* ── handover sheet ──────────────────────────────────────────────────────
@@ -1034,7 +1299,7 @@
     s.on('broadcast:new', function (card) {
       var isNew = !state.pending[card.case_code];
       state.pending[card.case_code] = card; paint();
-      if (isNew) beep();
+      if (isNew && shownHere(card) && (card.priority === 'RED' || !inQuiet())) beep();
     });
     s.on('broadcast:claimed', function (d) {
       var mine = state.hospital && Number(d.accepted_hospital_id) === Number(state.hospital.hospital_id);
@@ -1075,6 +1340,19 @@
       GH.toast('Delay reported for ' + d.case_code + ': ' + (DELAY_LABEL[d.reason] || 'other reason'), 6000);
     });
     s.on('case:arrived', function (d) { paintArrived(d); });
+    s.on('case:extras', function (d) {
+      var c = state.active[d.case_code]; if (!c) return;
+      var before = (c.extras && c.extras.messages) || [];
+      c.extras = d.extras; paint();
+      var msgs = d.extras.messages || [];
+      if (msgs.length > before.length && msgs[msgs.length - 1].from === 'crew') { GH.toast(d.case_code + ' crew: ' + msgs[msgs.length - 1].text, 8000); beep(); }
+    });
+    s.on('case:deteriorated', function (d) {
+      var c = state.active[d.case_code];
+      if (c) { c.extras = Object.assign({}, c.extras || {}, { deterioration: d }); if (d.to) c.priority = d.to; paint(); }
+      GH.toast(d.case_code + ': patient getting worse — now ' + d.to, 10000); tones([988, 740, 988, 740], 0.16);
+    });
+    s.on('team:activated', function (d) { GH.toast(d.case_code + ': ' + d.label + ' activated', 6000); });
     s.on('capacity:changed', function (p) {
       if (state.hospital && Number(p.hospital_id) === Number(state.hospital.hospital_id)) {
         state.capacity = Object.assign(state.capacity, p.capacity); paintCapacity();
@@ -1198,6 +1476,8 @@
     });
     if ($('#opsMapFit')) $('#opsMapFit').addEventListener('click', function () { if (state && state.ov) { state.ov.userAt = 0; state.selected = null; markSelected(); ovFit(true); } });
     if ($('#securityBtn')) $('#securityBtn').addEventListener('click', function () { if (window.GHSecurity) window.GHSecurity.open(); });
+    if ($('#teamsBtn')) $('#teamsBtn').addEventListener('click', function () { if (state) { var m = $('#acctMenu'); if (m) m.hidden = true; teamsEditor(); } });
+    if ($('#filterBtn')) $('#filterBtn').addEventListener('click', function () { if (state) { var m = $('#acctMenu'); if (m) m.hidden = true; filterSheet(); } });
   }
 
   /* The hospital's own logo when one is set, else its monogram. Identity
@@ -1227,12 +1507,13 @@
     state.here = hospital && hospital.lat != null && hospital.lng != null
       ? { lat: Number(hospital.lat), lng: Number(hospital.lng), source: 'directory', coord_source: hospital.coord_source || null, reason: 'NO_DESK_FIX' } : null;
     paint(); paintCapacity(); paintHere();
-    refreshQueue(); loadCapacity(); loadNearby(); loadNumbers();
+    refreshQueue(); loadCapacity(); loadNearby(); loadNumbers(); loadToday(); loadProfile(); tickClock();
     GH.api('/desk/me').then(function (b) { if (state && b && b.location && !state.sentFix) { state.here = b.location; paintHere(); paint(); } }).catch(function () {});
     startDeskLocation();
     connect();
     state.timers.push(setInterval(refreshQueue, 10000));
     state.timers.push(setInterval(loadNumbers, 60000));
+    state.timers.push(setInterval(loadToday, 60000));
     state.timers.push(setInterval(function () {
       $$('.countdown[data-expires]').forEach(function (el) {
         var text = countdown(el.dataset.expires); el.textContent = text;
@@ -1241,6 +1522,8 @@
       });
       paintCapacityAge();
       tickLive();
+      tickClock();
+      tickOffload();
     }, 1000));
   }
   /* Re-word each en-route statement every second (ages, staleness) without
@@ -1256,6 +1539,37 @@
       if (fix && c.last_position && c.last_position.at) fix.textContent = duration(Math.max(0, Date.now() - Date.parse(c.last_position.at)));
       checkNear(c, st);
     });
+  }
+  /* "Arriving in 1:45" — one bar for the soonest ambulance within two
+     minutes, one distinct chime per case. */
+  function tickArriving() {
+    var bar = $('#arrivingBar'); if (!bar) return;
+    var best = null;
+    Object.keys(state.active).forEach(function (code) {
+      var c = state.active[code]; if (c.status === 'ARRIVED') return;
+      var p = c.last_position; if (!p || !p.at) return;
+      var e = etaChoice(c, Date.now() - Date.parse(p.at) <= 30000); if (!e) return;
+      var secs = Math.round(e.min * 60 - (Date.now() - Date.parse(p.at)) / 1000);
+      if (secs > 120) return;
+      if (!best || secs < best.secs) best = { c: c, secs: Math.max(0, secs) };
+    });
+    bar.hidden = !best;
+    if (!best) return;
+    var c = best.c, x = c.extras || {};
+    var mm = Math.floor(best.secs / 60), ss = String(best.secs % 60).padStart(2, '0');
+    bar.className = 'arriving-bar arr-' + (c.priority_now || c.priority || 'GREEN');
+    bar.innerHTML = '<b class="arr-time">' + (best.secs ? mm + ':' + ss : 'now') + '</b><span><b>' + esc(c.chief_complaint || 'Emergency') + '</b> · <span class="mono">' + esc(c.case_code) + '</span>' +
+      (x.bay ? ' · Bay <b>' + esc(x.bay) + '</b>' : ' · <button type="button" class="c-btn-link" data-act="bay" data-cc="' + esc(c.case_code) + '">assign a bay</button>') + '</span><span class="arr-k">Arriving</span>';
+    if (!state.arrivingSeen[c.case_code]) { state.arrivingSeen[c.case_code] = true; if (state.sound) tones([523, 659, 784, 1047], 0.2); }
+  }
+  function tickOffload() {
+    $$('[data-offload]').forEach(function (el) {
+      var t = Date.parse(el.dataset.offload); if (!isFinite(t)) return;
+      var m = Math.floor((Date.now() - t) / 60000), s = Math.floor((Date.now() - t) / 1000) % 60;
+      var clock = $('.offload-clock', el); if (clock) clock.textContent = m + ':' + String(s).padStart(2, '0');
+      el.classList.toggle('is-late', m >= 30);
+    });
+    tickArriving();
   }
   function paintCapacityAge() { if (state && state.capacity.updated_at) $('#capUpdated').textContent = 'updated ' + GH.ago(state.capacity.updated_at); }
 
