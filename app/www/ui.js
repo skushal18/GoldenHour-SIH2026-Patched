@@ -139,6 +139,11 @@
   var mqDark = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
 
   function applyTheme(choice) {
+    /* v9.8: Sunlight = light at maximum contrast; Night = dark, dimmed and warm. */
+    root.classList.toggle("mode-sunlight", choice === "sunlight");
+    root.classList.toggle("mode-night", choice === "night");
+    if (choice === "sunlight") choice = "light";
+    if (choice === "night") choice = "dark";
     if (choice === "light" || choice === "dark") root.setAttribute("data-theme", choice);
     else root.removeAttribute("data-theme");
     var dark = choice === "dark" || (choice !== "light" && mqDark && mqDark.matches);
@@ -163,23 +168,39 @@
     var lite = applyFx(fxPref);
 
     var seg = doc.getElementById("themeSeg");
+    var seg2 = doc.getElementById("themeSeg2");
     function paintSeg() {
       if (!seg) return;
-      Array.prototype.forEach.call(seg.querySelectorAll("[data-theme-choice]"), function (b) {
+      Array.prototype.forEach.call(doc.querySelectorAll("#themeSeg [data-theme-choice], #themeSeg2 [data-theme-choice]"), function (b) {
         var on = b.getAttribute("data-theme-choice") === themeChoice;
         b.classList.toggle("is-on", on);
         b.setAttribute("aria-checked", on ? "true" : "false");
       });
     }
     paintSeg();
-    if (seg) seg.addEventListener("click", function (e) {
+    function pickTheme(e) {
       var b = e.target.closest("[data-theme-choice]");
       if (!b) return;
       themeChoice = b.getAttribute("data-theme-choice");
       store(THEME_KEY, themeChoice === "system" ? null : themeChoice);
       applyTheme(themeChoice);
       paintSeg();
-    });
+    }
+    if (seg) seg.addEventListener("click", pickTheme);
+    if (seg2) seg2.addEventListener("click", pickTheme);
+
+    /* v9.8: large buttons, for gloved hands */
+    var big = recall("goldenhour.bigui") === "1";
+    var bigSw = doc.getElementById("bigSwitch");
+    root.classList.toggle("ui-big", big);
+    if (bigSw) {
+      bigSw.setAttribute("aria-checked", big ? "true" : "false");
+      bigSw.addEventListener("click", function () {
+        big = !big; store("goldenhour.bigui", big ? "1" : null);
+        root.classList.toggle("ui-big", big);
+        bigSw.setAttribute("aria-checked", big ? "true" : "false");
+      });
+    }
 
     var sw = doc.getElementById("fxSwitch");
     var hint = doc.getElementById("fxHint");

@@ -114,3 +114,41 @@ Only the hospital that accepted can transfer, and only before arrival. Every tra
 ## The ER desk screen
 
 The hospital's name and logo are the page heading. Your login, **Security** and **Sign out** are in the round account button at the top right. The side panel has two tabs — **Capacity** (resus beds, ventilators, services) and **Today**.
+
+The top bar shows the **date and time**. **Today** lists every patient accepted and arrived since midnight, with the time of each, and resets each day.
+
+### Working a case on the desk
+
+- **Screen and handover on the card.** If the crew ran a stroke (FAST-ED), heart or trauma screen it shows at the top of the card, with what the patient needs (for example *thrombectomy* or *cath lab*). The crew's **ATMIST handover** (age, time, mechanism, injuries, signs, treatment) is on the card too, and photos tagged **ECG** are flagged and shown first.
+- **Progress** shows where the case is: Sent → Accepted → On the way → Arrived → Handed over.
+- **Bay**: choose the resus bay or room. The crew sees it on their trip screen.
+- **Team**: alert the stroke, STEMI, trauma, paediatric, obstetric or resus team. Their contacts are set once in the account menu → **Teams**. The crew sees which teams are ready.
+- **Get ready**: tick the equipment as it is ready (resus bay, monitor, ventilator, blood, CT…). The crew sees each tick.
+- **Crew messages**: a chat thread per case with quick replies (*Bay ready*, *Go to resus*, *Call us*…). A badge shows unread messages.
+- **Patient got worse**: if the crew edits the patient to a higher priority or a new critical sign, the card turns red with what changed and the desk chimes.
+- **Arriving in 2 minutes**: a banner counts down the last two minutes before arrival, with one chime.
+- **Offload clock**: after arrival the card stays and counts the time until you press **Patient handed over**. The standard is 30 minutes; it turns amber, then red past it.
+- **Alert filter and quiet hours** (account menu → **Filter**): choose which case types alert this screen (for example only trauma on the trauma desk) and hours when alerts are silent. Cases still appear; only sounds and pop-ups follow the filter.
+
+## Ambulance app: new tools for the crew
+
+- **Live beds ticker** (top of Home): hospitals within 20 km and their free resus beds and ventilators, as the ER desks update them; red when full or on diversion.
+- **Stroke, heart and trauma screens** in the alert form. A stroke score of 4 or more (FAST-ED) sends the case only to hospitals that can do thrombectomy, onset within 4.5 hours only to hospitals that can give clot-busting treatment; STEMI or a restarted heart goes to cath-lab hospitals; major trauma to trauma centres; burns over 20% to burns units. If none of those is in range, the case goes to all nearby hospitals and says so.
+- **ATMIST handover**: when it happened, mechanism, injuries and treatment given, sent with the case. The **Handover** button on the trip screen shows the full card to read out at the bay.
+- **Photo tags**: tag each photo (ECG, wound, scene, medication, other). ECGs go first.
+- **Voice input**: the microphone buttons fill notes and vitals by speaking (*"BP 120 over 80, pulse 96, SpO2 94"*).
+- **Display** (Settings): **Sunlight** (high contrast for daylight), **Night** (dark) and **Large buttons**. **Language**: English or ಕನ್ನಡ.
+- **On the trip**: the ER's bay, teams and get-ready ticks; **Messages** with the ER; the **crew checklist** (patient secured, monitor on, oxygen, IV access, family told…); **Tell family** opens an SMS to the relative's number with where the patient is going.
+- **Arriving**: within 300 m of the hospital a full-screen card shows the bay and the handover.
+- **Offline map**: the APK keeps the map tiles it has shown, so the map still draws with no signal (up to about 2,500 tiles). The web version needs a connection.
+
+## Admin console: network tools
+
+- **Network capacity**: a map and table of every hospital — open, full, on diversion or not updated — with free beds, ventilators and when they last updated. **Data to fix** lists hospitals with an approximate location, no phone, stale or missing capacity, no capabilities, or a login not activated in 7 days, and ambulances not seen for a day.
+- **Benchmarks**: per hospital, acceptance rate, time to accept, warning before arrival and **offload time against the 30-minute standard**, for any date range. **Weekly report** opens a printable report (Print → Save as PDF) to send to the district health officer.
+- **Capability tags** (Hospital accounts → Options → Matching): thrombolysis, thrombectomy, cath lab, trauma centre, neurosurgery, burns, paediatric, obstetric. The field screens use these to pick hospitals.
+- **Today** on the Live tab: arrivals across the network since midnight, with time and hospital.
+
+## Language (ಕನ್ನಡ)
+
+Every screen — app, ER desk, admin and the start page — can switch to Kannada: in the app under **Settings → Language** (or on the sign-in screen), on the desk and console in the account menu or on the sign-in page. The choice is remembered on that device. Case codes, names and numbers stay as they are. The Kannada wording should be reviewed by a native speaker before wide rollout.

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GoldenHour · Weekly report</title>
+<link rel="stylesheet" href="theme.css">
+<link rel="stylesheet" href="report.css">
+</head>
+<body class="report">
+<main class="rp">
+  <header class="rp-head">
+    <div><span class="rp-k">GoldenHour · Emergency pre-arrival network</span><h1>Weekly report</h1><p id="rpPeriod">Loading…</p></div>
+    <div class="rp-actions"><button type="button" id="rpPrint" class="rp-btn">Print / save as PDF</button></div>
+  </header>
+  <section class="rp-tiles" id="rpTiles"></section>
+  <section>
+    <h2>Hospitals against the standards</h2>
+    <p class="rp-note">Offload standard: 90 % of ambulances handed over within <span id="rpStd">30</span> minutes of arrival.</p>
+    <table class="rp-table"><thead><tr><th>Hospital</th><th>Offered</th><th>Accepted</th><th>Accept rate</th><th>Median to accept</th><th>Median offload</th><th>Offload ≤ 30 min</th></tr></thead><tbody id="rpRows"></tbody></table>
+  </section>
+  <section>
+    <h2>Data to fix</h2>
+    <ol class="rp-dq" id="rpDq"></ol>
+  </section>
+  <footer class="rp-foot" id="rpFoot"></footer>
+</main>
+<script src="config.js"></script>
+<script src="common.js"></script>
+<script src="report.js"></script>
+</body>
+</html>

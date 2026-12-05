@@ -154,6 +154,24 @@ function createMysqlStore(pool) {
       }catch(e){ await conn.rollback(); throw e; } finally{ conn.release(); }
       return { ok:true, record: await loadOne(pool, code) };
     },
+    /* v9.8: the case's own extras, kept in the payload snapshot. The
+       mutator sees the whole record (status, timestamps, targets) and may
+       change only snapshot fields; { error } refuses. */
+    async updateSnapshot(code, mutate){ const conn=await pool.getConnection();
+      try{ await conn.beginTransaction();
+        const [cur]=await conn.query('SELECT * FROM broadcasts WHERE case_code=? FOR UPDATE',[code]);
+        if (!cur.length){ await conn.commit(); return { ok:false, reason:'NOT_FOUND' }; }
+        const full=hydrate(cur[0], await loadTargets(conn, code));
+        const out=mutate(full);
+        if (out && out.error){ await conn.commit(); return { ok:false, reason:out.error }; }
+        const snap=parseJson(cur[0].payload, {});
+        const COLS=new Set(['case_code','case_id','status','priority','created_at','expires_at','accepted_hospital_id','accepted_at','arrived_at','targets']);
+        for (const k of Object.keys(full)) if (!COLS.has(k)) snap[k]=full[k];
+        await conn.query('UPDATE broadcasts SET payload=? WHERE case_code=?',[JSON.stringify(snap), code]);
+        await conn.commit();
+      }catch(e){ await conn.rollback(); throw e; } finally{ conn.release(); }
+      return { ok:true, record: await loadOne(pool, code) };
+    },
     async markArrived(code){ const conn=await pool.getConnection();
       try{ await conn.beginTransaction();
         const [u]=await conn.query(`UPDATE broadcasts SET status='ARRIVED', arrived_at=NOW() WHERE case_code=? AND status='ACCEPTED'`,[code]);

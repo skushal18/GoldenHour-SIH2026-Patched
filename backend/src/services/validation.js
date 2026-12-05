@@ -132,6 +132,25 @@ function validateBroadcast(body) {
     }
   }
 
+  /* v9.8: photo tags, ATMIST handover, field screen */
+  if (b.image_tags !== undefined && b.image_tags !== null) {
+    if (!Array.isArray(b.image_tags) || b.image_tags.length > MAX_IMAGES) return fail('image_tags must be a list of at most ' + MAX_IMAGES, 'image_tags');
+    for (const t of b.image_tags) if (['ecg', 'scene', 'wound', 'medicine', 'other'].indexOf(t) === -1) return fail('image tag ' + t + ' is not known', 'image_tags');
+  }
+  if (b.handover !== undefined && b.handover !== null) {
+    const h = b.handover;
+    if (typeof h !== 'object' || Array.isArray(h)) return fail('handover must be an object', 'handover');
+    if (!isBlank(h.minutes_ago)) { const m = Number(h.minutes_ago); if (!Number.isFinite(m) || m < 0 || m > 10080) return fail('handover.minutes_ago must be 0–10080', 'handover.minutes_ago'); }
+    if (!isBlank(h.mechanism) && String(h.mechanism).length > 120) return fail('handover.mechanism must be 120 characters or fewer', 'handover.mechanism');
+    if (!isBlank(h.injuries) && String(h.injuries).length > 200) return fail('handover.injuries must be 200 characters or fewer', 'handover.injuries');
+    if (h.treatment !== undefined && h.treatment !== null) {
+      if (!Array.isArray(h.treatment)) return fail('handover.treatment must be a list', 'handover.treatment');
+      const { TREATMENTS } = require('./broadcastService');
+      for (const t of h.treatment) if (!TREATMENTS[t]) return fail('treatment ' + t + ' is not known', 'handover.treatment');
+    }
+    for (const k of Object.keys(h)) if (['minutes_ago', 'mechanism', 'injuries', 'treatment'].indexOf(k) === -1) return fail('handover.' + k + ' is not a known field', 'handover');
+  }
+  { const err = require('./screenService').validate(b.screen); if (err) return fail(err, 'screen'); }
   if (b.stroke_assessment !== undefined && b.stroke_assessment !== null) {
     const s = b.stroke_assessment;
     if (typeof s !== 'object' || Array.isArray(s)) return fail('stroke_assessment must be an object', 'stroke_assessment');

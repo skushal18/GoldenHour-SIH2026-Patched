@@ -626,7 +626,7 @@
     typeof window > "u" || (window.CapacitorUtils = window.CapacitorUtils || {}, window.Capacitor !== void 0 && !t ? s(window) : window.cordova !== void 0 && u(window));
   }
   const Geolocation$1 = registerPlugin("Geolocation", {
-    web: () => __vitePreload(() => Promise.resolve().then(() => web), false ? __VITE_PRELOAD__ : void 0, _documentCurrentScript && _documentCurrentScript.tagName.toUpperCase() === "SCRIPT" && _documentCurrentScript.src || new URL("app.js", document.baseURI).href).then((m) => new m.GeolocationWeb())
+    web: () => __vitePreload(() => Promise.resolve().then(() => web$1), false ? __VITE_PRELOAD__ : void 0, _documentCurrentScript && _documentCurrentScript.tagName.toUpperCase() === "SCRIPT" && _documentCurrentScript.src || new URL("app.js", document.baseURI).href).then((m) => new m.GeolocationWeb())
   });
   f();
   function watchPosition({ native, plugin, geolocation, onPosition, onError }) {
@@ -961,6 +961,20 @@
       body: JSON.stringify({ reason, note: note || null })
     });
   }
+  function fetchNearbyCapacity(fetcher, apiRoot, token, here, radiusKm) {
+    return call(
+      fetcher,
+      apiRoot + "/ambulance/nearby-capacity?lat=" + encodeURIComponent(here.lat) + "&lng=" + encodeURIComponent(here.lng) + "&radius_km=" + radiusKm,
+      { headers: { Authorization: "Bearer " + token } }
+    );
+  }
+  const crewPost = (fetcher, url, crewToken, body) => call(fetcher, url, { method: "POST", headers: { "Content-Type": "application/json", "X-Crew-Token": crewToken || "" }, body: JSON.stringify(body) });
+  function sendCaseMessage(fetcher, apiRoot, caseCode, crewToken, text) {
+    return crewPost(fetcher, apiRoot + "/requests/" + encodeURIComponent(caseCode) + "/message", crewToken, { text });
+  }
+  function setCrewCheck(fetcher, apiRoot, caseCode, crewToken, item, done) {
+    return crewPost(fetcher, apiRoot + "/requests/" + encodeURIComponent(caseCode) + "/checklist", crewToken, { item, done });
+  }
   function mapsUrl(lat, lng) {
     return "https://www.google.com/maps/dir/?api=1&destination=" + lat + "," + lng + "&travelmode=driving&dir_action=navigate";
   }
@@ -994,6 +1008,144 @@
     if (m < 1e3) return (m < 100 ? Math.max(10, Math.round(m / 10) * 10) : Math.round(m / 50) * 50) + " m";
     return (m / 1e3).toFixed(m < 1e4 ? 1 : 0) + " km";
   }
+  function fastEdScore(a) {
+    const x = a || {};
+    const g = (v, max) => Math.max(0, Math.min(max, Number(v) || 0));
+    return (x.face ? 1 : 0) + (x.arm ? g(x.armGrade || 1, 2) : 0) + (x.speech ? g(x.speechGrade || 1, 2) : 0) + g(x.eye, 2) + g(x.neglect, 2);
+  }
+  function strokeVerdict(score, onsetHours) {
+    const onset = onsetHours === "" || onsetHours == null ? null : Number(onsetHours);
+    if (score >= 4) return { level: "critical", text: "FAST-ED " + score + " / 9 — large-vessel stroke likely. Only hospitals that can remove a clot are alerted (if any are in range)." };
+    if (onset != null && Number.isFinite(onset) && onset <= 4.5) return { level: "caution", text: "FAST-ED " + score + " / 9 — within 4.5 h of onset: stroke-ready hospitals (clot-busting drugs) are alerted." };
+    return { level: "muted", text: "FAST-ED " + score + " / 9" + (onset != null && onset > 4.5 ? " — over 4.5 h since onset." : ".") };
+  }
+  function cardiacVerdict(stemi, rosc) {
+    if (stemi === "yes") return { level: "critical", text: "STEMI — only hospitals with a 24×7 cath lab are alerted (if any are in range)." };
+    if (rosc) return { level: "critical", text: "Pulse back after arrest — cath-lab hospitals are alerted (if any are in range)." };
+    return { level: "muted", text: stemi === "no" ? "No STEMI on the ECG — every hospital in range is alerted." : "Do a 12-lead ECG if you can: a STEMI changes where you go." };
+  }
+  function traumaVerdict(criteria, burnsPercent) {
+    const n = (criteria || []).length;
+    const burns = burnsPercent === "" || burnsPercent == null ? null : Number(burnsPercent);
+    const bits = [];
+    if (n) bits.push("Major trauma (" + n + ") — trauma centres");
+    if (burns != null && burns > 20) bits.push("burns over 20 % — burns unit");
+    return bits.length ? { level: "critical", text: bits.join(" + ") + " are alerted (if any are in range)." } : { level: "muted", text: "No major-trauma sign ticked — every hospital in range is alerted." };
+  }
+  function buildScreen(category, f2) {
+    const x = f2 || {};
+    if (category === "STROKE") {
+      return {
+        kind: "stroke",
+        facial_palsy: x.face ? 1 : 0,
+        arm_weakness: x.arm ? Number(x.armGrade) || 1 : 0,
+        speech: x.speech ? Number(x.speechGrade) || 1 : 0,
+        eye_deviation: Number(x.eye) || 0,
+        denial_neglect: Number(x.neglect) || 0,
+        onset_hours: x.onsetHours === "" || x.onsetHours == null ? null : Number(x.onsetHours)
+      };
+    }
+    if (category === "CARDIAC") {
+      return { kind: "cardiac", stemi_on_ecg: x.stemi === "yes" ? true : x.stemi === "no" ? false : null, rosc: !!x.rosc, chest_pain: !!x.chestPain };
+    }
+    if (category === "TRAUMA") {
+      const burns = x.burns === "" || x.burns == null ? null : Number(x.burns);
+      return { kind: "trauma", criteria: (x.criteria || []).slice(), burns_percent: Number.isFinite(burns) ? burns : null };
+    }
+    return null;
+  }
+  const WORDS = { zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+  function parseSpokenVitals(text) {
+    const t = String(text || "").toLowerCase().replace(/\b(zero|one|two|three|four|five|six|seven|eight|nine|ten)\b/g, (w) => String(WORDS[w])).replace(/,/g, " ");
+    const out = {};
+    const grab = (re, key, min, max) => {
+      const m = re.exec(t);
+      if (m) {
+        const n = Number(m[1]);
+        if (Number.isFinite(n) && n >= min && n <= max) out[key] = n;
+      }
+    };
+    const bp = /(?:bp|b\.p\.|blood pressure|pressure)\D{0,12}(\d{2,3})\s*(?:\/|over|by|upon)\s*(\d{2,3})/.exec(t);
+    if (bp) {
+      out.systolic_bp = Number(bp[1]);
+      out.diastolic_bp = Number(bp[2]);
+    } else grab(/(?:bp|blood pressure|systolic)\D{0,12}(\d{2,3})/, "systolic_bp", 40, 300);
+    grab(/(?:pulse|heart rate|hr|heart)\D{0,10}(\d{2,3})/, "heart_rate", 20, 300);
+    grab(/(?:resp(?:iratory)?(?: rate)?|rr|breathing)\D{0,10}(\d{1,2})/, "resp_rate", 4, 80);
+    grab(/(?:sats?|saturation|spo2|sp o2|oxygen|o2)\D{0,10}(\d{2,3})/, "spo2", 50, 100);
+    grab(/(?:sugar|glucose|grbs|cbg|rbs)\D{0,10}(\d{2,3})/, "glucose", 10, 900);
+    return out;
+  }
+  const TREATMENT_LABELS = {
+    oxygen: "Oxygen",
+    iv_access: "IV access",
+    iv_fluids: "IV fluids",
+    cpr: "CPR",
+    defib: "Defibrillation",
+    airway: "Airway adjunct",
+    c_collar: "C-collar",
+    splint: "Splint",
+    tourniquet: "Tourniquet",
+    dressing: "Pressure dressing",
+    aspirin: "Aspirin",
+    nitrate: "GTN",
+    glucose: "Glucose given",
+    nebuliser: "Nebuliser",
+    pain_relief: "Pain relief",
+    adrenaline: "Adrenaline"
+  };
+  function agoText(min) {
+    const m = Number(min);
+    if (!Number.isFinite(m)) return null;
+    if (m <= 5) return "Just now";
+    if (m < 60) return m + " min ago";
+    return (m % 60 ? (m / 60).toFixed(1) : m / 60) + " h ago";
+  }
+  function atmistRows(p, caseLabel, ageText) {
+    const x = p || {};
+    const h = x.handover || {};
+    const v = x.vitals || {};
+    const vit = [];
+    if (v.systolic_bp != null) vit.push("BP " + v.systolic_bp + (v.diastolic_bp != null ? "/" + v.diastolic_bp : ""));
+    if (v.heart_rate != null) vit.push("HR " + v.heart_rate);
+    if (v.resp_rate != null) vit.push("RR " + v.resp_rate);
+    if (v.spo2 != null) vit.push("SpO₂ " + v.spo2 + "%");
+    if (v.glucose != null) vit.push("Glucose " + v.glucose);
+    if (x.consciousness) vit.push(x.consciousness);
+    return [
+      ["A", "Age", [ageText, { M: "male", F: "female", O: "other" }[x.gender] || null].filter(Boolean).join(", ") || "Not known"],
+      ["T", "Time", agoText(h.minutes_ago) || "Not recorded"],
+      ["M", "Mechanism", h.mechanism || caseLabel || "Not recorded"],
+      ["I", "Injuries / illness", h.injuries || "Not recorded"],
+      ["S", "Signs", vit.join(" · ") || "Not measured"],
+      ["T", "Treatment", (h.treatment || []).map((t) => TREATMENT_LABELS[t] || t).join(", ") || "None"]
+    ];
+  }
+  function tickerItem(h) {
+    if (!h) return "";
+    if (h.diversion) return h.name + " · " + h.distance_km + " km · ON DIVERSION";
+    if (h.stale || h.resus_beds == null) return h.name + " · " + h.distance_km + " km · beds not reported";
+    return h.name + " · " + h.distance_km + " km · " + h.resus_beds + " bed" + (h.resus_beds === 1 ? "" : "s") + " · " + h.ventilators + " ventilator" + (h.ventilators === 1 ? "" : "s");
+  }
+  function tickerTone(h) {
+    return h.diversion ? "bad" : h.stale || h.resus_beds == null ? "unknown" : h.resus_beds > 0 ? "good" : "full";
+  }
+  function familySms(hospital, caseCode) {
+    const h = hospital || {};
+    const where = h.lat != null && h.lng != null ? " Map: https://maps.google.com/?q=" + h.lat + "," + h.lng : "";
+    return "GoldenHour ambulance: your family member is being taken to " + (h.name || "hospital") + "." + (h.phone ? " ER phone: " + h.phone + "." : "") + where + (caseCode ? " Ref " + caseCode : "");
+  }
+  function smsHref(phone, body) {
+    const p = String(phone || "").replace(/[^\d+]/g, "");
+    return p ? "sms:" + p + "?body=" + encodeURIComponent(body) : null;
+  }
+  function sameLocalDay(a, b) {
+    const x = new Date(a), y = new Date(b || Date.now());
+    return x.getFullYear() === y.getFullYear() && x.getMonth() === y.getMonth() && x.getDate() === y.getDate();
+  }
+  const SpeechRecognition$1 = registerPlugin("SpeechRecognition", {
+    web: () => __vitePreload(() => Promise.resolve().then(() => web), false ? __VITE_PRELOAD__ : void 0, _documentCurrentScript && _documentCurrentScript.tagName.toUpperCase() === "SCRIPT" && _documentCurrentScript.src || new URL("app.js", document.baseURI).href).then((m) => new m.SpeechRecognitionWeb())
+  });
   const AGE_BANDS = [
     { id: "baby", label: "Baby", hint: "0 – 3", value: 1, min: 0, max: 3 },
     { id: "child", label: "Child", hint: "3 – 17", value: 8, min: 3, max: 18 },
@@ -1595,6 +1747,12 @@
       get(caseCode) {
         return items.find((c) => c.case_code === caseCode) || null;
       },
+      /** v9.8: drop one entry (a queued case once it is sent or discarded). */
+      remove(caseCode) {
+        const n = items.length;
+        items = items.filter((c) => c.case_code !== caseCode);
+        if (items.length !== n) persist();
+      },
       record(entry) {
         const existing = items.find((c) => c.case_code === entry.case_code);
         if (existing) {
@@ -1762,7 +1920,18 @@
       lastPayload: null,
       lastClientRequestId: null,
       crewTokens: {},
-      lastShare: null
+      lastShare: null,
+      /* v9.8 */
+      fastEd: { armGrade: 1, speechGrade: 1, eye: 0, neglect: 0 },
+      cardiac: { stemi: "unknown", rosc: false, chestPain: false },
+      trauma: { criteria: [] },
+      handover: { ago: null, treatment: [] },
+      imageTags: [],
+      extras: null,
+      chatSeen: 0,
+      arrivingShown: {},
+      deteriorationSeen: null,
+      view: null
     };
     let pollTimer = null;
     let flushTimer = null;
@@ -1793,6 +1962,18 @@
       if (name === "home") renderHome();
       if (name === "cases") renderCaseList();
       if (name === "settings") renderSettings();
+      if (typeof paintTicker === "function") {
+        try {
+          paintTicker();
+        } catch (_) {
+        }
+      }
+      if (name === "home" && typeof renderToday === "function") {
+        try {
+          renderToday();
+        } catch (_) {
+        }
+      }
       if (name === "trip") {
         paintTrip();
         setTimeout(() => {
@@ -1883,6 +2064,11 @@
       $$("#quickCase .chip").forEach((c) => c.classList.toggle("is-on", toNumberOrNull(c.dataset.caseId) === n));
       const stroke = $("strokeSection");
       if (stroke) stroke.hidden = state.selected.category !== "STROKE";
+      const cardiac = $("cardiacSection");
+      if (cardiac) cardiac.hidden = state.selected.category !== "CARDIAC";
+      const trauma = $("traumaSection");
+      if (trauma) trauma.hidden = state.selected.category !== "TRAUMA";
+      paintScreens();
       refreshNeeds();
       refreshSubmitHint();
     }
@@ -1944,8 +2130,113 @@
     ["fastFace", "fastArm", "fastSpeech"].forEach((id) => {
       bindRadioGroup(id, "data-yn", (v) => {
         state.fastState[id.replace("fast", "").toLowerCase()] = v === "yes";
+        paintScreens();
       });
     });
+    bindRadioGroup("armGrade", "data-grade", (v) => {
+      state.fastEd.armGrade = Number(v);
+      paintScreens();
+    });
+    bindRadioGroup("speechGrade", "data-grade", (v) => {
+      state.fastEd.speechGrade = Number(v);
+      paintScreens();
+    });
+    bindRadioGroup("eyeGrade", "data-grade", (v) => {
+      state.fastEd.eye = Number(v);
+      paintScreens();
+    });
+    bindRadioGroup("neglectGrade", "data-grade", (v) => {
+      state.fastEd.neglect = Number(v);
+      paintScreens();
+    });
+    bindRadioGroup("stemiSeg", "data-yn", (v) => {
+      state.cardiac.stemi = v;
+      paintScreens();
+    });
+    bindRadioGroup("roscSeg", "data-yn", (v) => {
+      state.cardiac.rosc = v === "yes";
+      paintScreens();
+    });
+    bindRadioGroup("cpainSeg", "data-yn", (v) => {
+      state.cardiac.chestPain = v === "yes";
+      paintScreens();
+    });
+    on($("traumaChips"), "click", (e) => {
+      const c = e.target.closest("[data-crit]");
+      if (!c) return;
+      const k = c.dataset.crit, list = state.trauma.criteria, i = list.indexOf(k);
+      if (i === -1) list.push(k);
+      else list.splice(i, 1);
+      c.classList.toggle("is-on", i === -1);
+      paintScreens();
+    });
+    on($("burnsPct"), "input", () => paintScreens());
+    on($("onsetHours"), "input", () => paintScreens());
+    on($("agoChips"), "click", (e) => {
+      const c = e.target.closest("[data-ago]");
+      if (!c) return;
+      const v = Number(c.dataset.ago), was = state.handover.ago === v;
+      state.handover.ago = was ? null : v;
+      $$("#agoChips .chip").forEach((x) => x.classList.toggle("is-on", !was && x === c));
+    });
+    on($("treatChips"), "click", (e) => {
+      const c = e.target.closest("[data-treat]");
+      if (!c) return;
+      const k = c.dataset.treat, list = state.handover.treatment, i = list.indexOf(k);
+      if (i === -1) list.push(k);
+      else list.splice(i, 1);
+      c.classList.toggle("is-on", i === -1);
+    });
+    function screenInput() {
+      return {
+        face: state.fastState.face,
+        arm: state.fastState.arm,
+        speech: state.fastState.speech,
+        armGrade: state.fastEd.armGrade,
+        speechGrade: state.fastEd.speechGrade,
+        eye: state.fastEd.eye,
+        neglect: state.fastEd.neglect,
+        onsetHours: $("onsetHours") ? $("onsetHours").value : "",
+        stemi: state.cardiac.stemi,
+        rosc: state.cardiac.rosc,
+        chestPain: state.cardiac.chestPain,
+        criteria: state.trauma.criteria,
+        burns: $("burnsPct") ? $("burnsPct").value : ""
+      };
+    }
+    function paintVerdict(id, v) {
+      const el = $(id);
+      if (!el || !v) return;
+      el.textContent = v.text;
+      el.className = "screen-result tone-" + v.level;
+    }
+    function paintScreens() {
+      const armRow = $("armGradeRow");
+      if (armRow) armRow.hidden = !state.fastState.arm;
+      const spRow = $("speechGradeRow");
+      if (spRow) spRow.hidden = !state.fastState.speech;
+      const x = screenInput();
+      paintVerdict("strokeResult", strokeVerdict(fastEdScore(x), x.onsetHours));
+      paintVerdict("cardiacResult", cardiacVerdict(x.stemi, x.rosc));
+      paintVerdict("traumaResult", traumaVerdict(x.criteria, x.burns));
+    }
+    function extraPayload(payload) {
+      const out = {};
+      const scr = buildScreen(state.selected.category, screenInput());
+      if (scr) out.screen = scr;
+      const h = {
+        minutes_ago: state.handover.ago,
+        mechanism: toTextOrNull($("mechanism") && $("mechanism").value),
+        injuries: toTextOrNull($("injuries") && $("injuries").value),
+        treatment: state.handover.treatment.slice()
+      };
+      if (h.minutes_ago != null || h.mechanism || h.injuries || h.treatment.length) out.handover = h;
+      const imgs = (payload.images || []).map((src, i) => ({ src, tag: state.imageTags[i] || "other" }));
+      imgs.sort((a, b) => (a.tag === "ecg" ? 0 : 1) - (b.tag === "ecg" ? 0 : 1));
+      out.images = imgs.map((x) => x.src);
+      out.image_tags = imgs.map((x) => x.tag);
+      return out;
+    }
     bindRadioGroup("editGender", "data-value", () => {
     });
     bindRadioGroup("editConsciousness", "data-value", () => {
@@ -2356,10 +2647,26 @@
         remove.textContent = "×";
         remove.addEventListener("click", () => {
           state.images.splice(index, 1);
+          state.imageTags.splice(index, 1);
           renderPhotos();
+        });
+        const tag = doc.createElement("select");
+        tag.className = "photo-tag" + (state.imageTags[index] === "ecg" ? " is-ecg" : "");
+        tag.setAttribute("aria-label", "What photo " + (index + 1) + " shows");
+        [["other", "Photo"], ["ecg", "ECG"], ["scene", "Scene"], ["wound", "Wound"], ["medicine", "Medicine"]].forEach(([v, l]) => {
+          const o = doc.createElement("option");
+          o.value = v;
+          o.textContent = l;
+          tag.appendChild(o);
+        });
+        tag.value = state.imageTags[index] || "other";
+        tag.addEventListener("change", () => {
+          state.imageTags[index] = tag.value;
+          tag.classList.toggle("is-ecg", tag.value === "ecg");
         });
         tile.appendChild(img);
         tile.appendChild(remove);
+        tile.appendChild(tag);
         grid.insertBefore(tile, add || null);
       });
       if (count) count.textContent = state.images.length + " / " + MAX_IMAGES;
@@ -2476,6 +2783,8 @@
         return null;
       }
       const payload = buildPayload(collectForm());
+      Object.assign(payload, extraPayload(payload));
+      state.familyPhone = toTextOrNull($("familyPhone") && $("familyPhone").value);
       win.__GH_LAST_PAYLOAD = payload;
       state.lastPayload = payload;
       const btn = $("submitBtn");
@@ -2488,6 +2797,7 @@
       try {
         const res = await transport.broadcast(payload, crid);
         beginCase(res.id);
+        state.caseFamilyPhone = state.familyPhone;
         state.lastResponse = res;
         state.activeCaseCode = res.id;
         state.lastClientRequestId = null;
@@ -2613,9 +2923,11 @@
     on($("outboxPill"), "click", () => openOverlay("outboxOverlay"));
     on($("tryFlushBtn"), "click", () => flushOutbox());
     on($("discardQueuedBtn"), "click", () => {
+      caseBook.all().filter((c) => c.status === "QUEUED").forEach((c) => caseBook.remove(c.case_code));
       outbox.clear();
       renderOutbox();
       closeOverlay("outboxOverlay");
+      renderHome();
     });
     function updateStatusChip(body) {
       const chip = $("statusChip");
@@ -3068,6 +3380,7 @@
       const d = nav.data;
       if (!d) return;
       const here = hereFor(d), r = d.route;
+      maybeArriving(d, here);
       const nx = r ? nextStep(r.steps, here) : null;
       const setT = (id, v) => {
         const el = $(id);
@@ -3097,7 +3410,7 @@
       if (!nav.map) {
         nav.map = L.map(el, { zoomControl: false, attributionControl: true });
         L.control.zoom({ position: "bottomleft" }).addTo(nav.map);
-        L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap contributors", referrerPolicy: "strict-origin-when-cross-origin" }).addTo(nav.map);
+        cachedTiles(L).addTo(nav.map);
         nav.map.on("dragstart", () => {
           nav.userAt = Date.now();
         });
@@ -3132,6 +3445,56 @@
       } catch (_) {
       }
       if (!nav.fitted) fitNav(L);
+    }
+    const TILE_CACHE = "gh-tiles-v1", TILE_MAX = 2500;
+    let tilePuts = 0;
+    function cachedTiles(L) {
+      const url = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
+      const opts = { maxZoom: 19, attribution: "© OpenStreetMap contributors", referrerPolicy: "strict-origin-when-cross-origin" };
+      if (!win.caches || !win.fetch || !L.TileLayer.extend || state.demo) return L.tileLayer(url, opts);
+      const Cached = L.TileLayer.extend({
+        createTile(coords, done) {
+          const img = doc.createElement("img");
+          img.alt = "";
+          img.setAttribute("role", "presentation");
+          const src = this.getTileUrl(coords);
+          const show = (blob) => {
+            const u2 = URL.createObjectURL(blob);
+            img.onload = () => {
+              URL.revokeObjectURL(u2);
+              done(null, img);
+            };
+            img.onerror = () => done(new Error("tile"), img);
+            img.src = u2;
+          };
+          const plain = () => {
+            img.referrerPolicy = "strict-origin-when-cross-origin";
+            img.onload = () => done(null, img);
+            img.onerror = () => done(new Error("tile"), img);
+            img.src = src;
+          };
+          win.caches.open(TILE_CACHE).then((cache) => cache.match(src).then((hit) => {
+            if (hit) return hit.blob().then(show);
+            return win.fetch(src, { mode: "cors", referrerPolicy: "strict-origin-when-cross-origin" }).then((res) => {
+              if (!res.ok) throw new Error("tile " + res.status);
+              cache.put(src, res.clone()).then(() => {
+                if (++tilePuts % 100 === 0) trimTiles(cache);
+              }).catch(() => {
+              });
+              return res.blob().then(show);
+            });
+          })).catch(plain);
+          return img;
+        }
+      });
+      return new Cached(url, opts);
+    }
+    function trimTiles(cache) {
+      cache.keys().then((keys) => {
+        const extra = keys.length - TILE_MAX;
+        for (let i = 0; i < extra; i++) cache.delete(keys[i]);
+      }).catch(() => {
+      });
     }
     function fitNav(L) {
       const d = nav.data, el = $("navMap");
@@ -3209,6 +3572,229 @@
       const card = $("navCard");
       if (card) card.hidden = false;
     }
+    function paintExtras() {
+      const x = state.extras || {};
+      const setT = (id, v) => {
+        const el = $(id);
+        if (el) el.textContent = v;
+      };
+      const show = (id, on2) => {
+        const el = $(id);
+        if (el) el.hidden = !on2;
+      };
+      show("tripBay", !!x.bay);
+      setT("tripBayText", x.bay || "—");
+      const teams = (x.teams || []).map((t) => t.label + " " + new Date(t.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
+      show("tripTeams", teams.length);
+      setT("tripTeams", teams.length ? "Waiting for you: " + teams.join(" · ") : "");
+      const PREP = { resus: "Resus bay", ct: "CT warned", blood: "Blood", cath: "Cath lab", ventilator: "Ventilator", theatre: "Theatre", specialist: "Specialist" };
+      const prep = Object.keys(x.prep || {}).map((k) => PREP[k] || k);
+      show("tripPrep", prep.length);
+      setT("tripPrep", prep.length ? "ER ready: " + prep.join(" · ") : "");
+      show("tripEr", !!x.bay || teams.length > 0 || prep.length > 0);
+      $$("#crewChecks [data-check]").forEach((c) => c.classList.toggle("is-on", !!(x.crew_checklist || {})[c.dataset.check]));
+      const msgs = x.messages || [];
+      const unread = msgs.filter((m, i) => m.from === "desk" && i >= state.chatSeen).length;
+      const badge = $("chatBadge");
+      if (badge) {
+        badge.hidden = !unread;
+        badge.textContent = String(unread);
+      }
+      if ($("chatOverlay") && !$("chatOverlay").hidden) paintChat();
+      if (x.deterioration && x.deterioration.at !== state.deteriorationSeen) {
+        state.deteriorationSeen = x.deterioration.at;
+        toast("The hospital has been alerted: the patient is getting worse");
+      }
+      paintFamily();
+    }
+    function takeExtras(ex, fromSocket) {
+      if (!ex) return;
+      const before = state.extras && state.extras.messages ? state.extras.messages.length : 0;
+      state.extras = ex;
+      const msgs = ex.messages || [];
+      if (msgs.length > before && msgs[msgs.length - 1].from === "desk" && (fromSocket || before)) {
+        toast("ER: " + msgs[msgs.length - 1].text);
+        if (win.navigator && win.navigator.vibrate) {
+          try {
+            win.navigator.vibrate([120, 60, 120]);
+          } catch (_) {
+          }
+        }
+      }
+      paintExtras();
+    }
+    function paintChat() {
+      const list = $("chatThread");
+      if (!list) return;
+      const msgs = state.extras && state.extras.messages || [];
+      list.innerHTML = msgs.length ? msgs.map((m) => '<li class="chat-msg from-' + m.from + '"><span>' + escapeHtml(m.text) + "</span><small>" + (m.from === "desk" ? "ER" : "You") + " · " + new Date(m.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) + "</small></li>").join("") : '<li class="chat-empty">No messages yet.</li>';
+      state.chatSeen = msgs.length;
+      const badge = $("chatBadge");
+      if (badge) badge.hidden = true;
+      list.scrollTop = list.scrollHeight;
+    }
+    async function sendChat(text) {
+      const code = state.activeCaseCode, st = $("chatStatus");
+      const t = String(text || "").trim();
+      if (!t || !code) return;
+      if (st) st.textContent = "Sending…";
+      try {
+        const body = await sendCaseMessage(fetcher, env.apiRoot, code, crewTokenFor(code), t);
+        if (st) st.textContent = "";
+        if ($("chatInput")) $("chatInput").value = "";
+        takeExtras(body.extras);
+        paintChat();
+      } catch (e) {
+        if (st) st.textContent = e && e.network ? "No signal — not sent." : e && e.message || "Not sent.";
+      }
+    }
+    on($("chatBtn"), "click", () => {
+      if (state.demo) {
+        toast("Demo mode — no ER to message");
+        return;
+      }
+      openOverlay("chatOverlay");
+      paintChat();
+    });
+    on($("chatSend"), "click", () => sendChat($("chatInput") && $("chatInput").value));
+    on($("chatInput"), "keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        sendChat(e.target.value);
+      }
+    });
+    on($("chatQuick"), "click", (e) => {
+      const c = e.target.closest("[data-quick]");
+      if (c) sendChat(c.dataset.quick);
+    });
+    on($("crewChecks"), "click", async (e) => {
+      const c = e.target.closest("[data-check]");
+      const code = state.activeCaseCode;
+      if (!c || !code || state.demo) return;
+      const done = !c.classList.contains("is-on");
+      c.classList.toggle("is-on", done);
+      try {
+        const body = await setCrewCheck(fetcher, env.apiRoot, code, crewTokenFor(code), c.dataset.check, done);
+        takeExtras(body.extras);
+      } catch (err) {
+        c.classList.toggle("is-on", !done);
+        toast(err && err.network ? "No signal — not saved" : "Not saved");
+      }
+    });
+    function openHandover() {
+      const p = Object.assign({}, state.lastPayload || {});
+      const entry = caseBook.get(state.activeCaseCode) || {};
+      const rows = atmistRows(Object.assign({}, p, { vitals: p.vitals || {}, consciousness: p.consciousness }), entry.case_label || "", ageBandLabel(p.age));
+      const dl = $("atmistList");
+      if (dl) dl.innerHTML = rows.map((r) => '<div class="atmist-row"><dt><b>' + r[0] + "</b><span>" + escapeHtml(r[1]) + "</span></dt><dd>" + escapeHtml(r[2]) + "</dd></div>").join("");
+      openOverlay("handoverOverlay");
+    }
+    on($("handoverBtn"), "click", openHandover);
+    on($("arrHandoverBtn"), "click", () => {
+      closeOverlay("arrivingOverlay");
+      openHandover();
+    });
+    on($("arrArrivedBtn"), "click", () => {
+      closeOverlay("arrivingOverlay");
+      const b = $("arrivedBtn");
+      if (b) b.click();
+    });
+    function paintFamily() {
+      const a = $("familyBtn");
+      if (!a) return;
+      const cur = caseBook.current() || {};
+      const phone = cur.family_phone;
+      const h = nav.data && nav.data.hospital;
+      const href = phone && h ? smsHref(phone, familySms(h, cur.case_code)) : null;
+      a.hidden = !href;
+      if (href) a.setAttribute("href", href);
+    }
+    function maybeArriving(d, here) {
+      const code = nav.code;
+      if (!code || nav.mode !== "case" || state.arrivingShown[code] || !here || !d.hospital || d.hospital.lat == null) return;
+      const m = metres(here, d.hospital);
+      if (m == null || m > 300) return;
+      state.arrivingShown[code] = true;
+      const x = state.extras || {};
+      const setT = (id, v) => {
+        const el = $(id);
+        if (el) el.textContent = v;
+      };
+      setT("arrTitle", d.hospital.name || "the hospital");
+      setT("arrBay", x.bay || "ER entrance");
+      setT("arrTeams", (x.teams || []).length ? "Waiting: " + x.teams.map((t) => t.label).join(" · ") : "");
+      const PREPL = { resus: "Resus bay", ct: "CT warned", blood: "Blood", cath: "Cath lab", ventilator: "Ventilator", theatre: "Theatre", specialist: "Specialist" };
+      const prep = Object.keys(x.prep || {}).map((k) => PREPL[k] || k);
+      setT("arrPrep", prep.length ? "Ready: " + prep.join(" · ") : "");
+      openOverlay("arrivingOverlay");
+      if (win.navigator && win.navigator.vibrate) {
+        try {
+          win.navigator.vibrate([300, 100, 300]);
+        } catch (_) {
+        }
+      }
+    }
+    function speechLang() {
+      return (doc.documentElement.lang || "").indexOf("kn") === 0 ? "kn-IN" : "en-IN";
+    }
+    async function listen() {
+      const native = isCapacitorRuntime(win);
+      if (native) {
+        const avail = await SpeechRecognition$1.available().catch(() => ({ available: false }));
+        if (!avail || !avail.available) throw new Error("Voice input is not available on this phone.");
+        const perm = await SpeechRecognition$1.requestPermissions().catch(() => null);
+        if (perm && perm.speechRecognition && perm.speechRecognition !== "granted") throw new Error("Allow the microphone for GoldenHour in Settings.");
+        const r = await SpeechRecognition$1.start({ language: speechLang(), maxResults: 1, prompt: "Speak now", partialResults: false, popup: true });
+        return r && r.matches && r.matches[0] || "";
+      }
+      const Rec = win.SpeechRecognition || win.webkitSpeechRecognition;
+      if (!Rec) throw new Error("Voice input is not available here — use the keyboard microphone.");
+      return new Promise((resolve, reject) => {
+        const rec = new Rec();
+        rec.lang = speechLang();
+        rec.maxAlternatives = 1;
+        rec.interimResults = false;
+        rec.onresult = (e) => resolve(e.results[0] && e.results[0][0] && e.results[0][0].transcript || "");
+        rec.onerror = (e) => reject(new Error(e && e.error === "not-allowed" ? "Allow the microphone to use voice input." : "Did not catch that — try again."));
+        rec.start();
+      });
+    }
+    on(doc, "click", async (e) => {
+      const b = e.target.closest && e.target.closest("[data-mic]");
+      if (!b) return;
+      e.preventDefault();
+      const target = b.getAttribute("data-mic");
+      b.classList.add("is-listening");
+      try {
+        const said = String(await listen()).trim();
+        if (!said) {
+          toast("Did not catch that — try again");
+          return;
+        }
+        if (target === "vitals") {
+          const v = parseSpokenVitals(said);
+          const map = { systolic_bp: "systolicBp", diastolic_bp: "diastolicBp", heart_rate: "heartRate", resp_rate: "respRate", spo2: "spo2", glucose: "glucose" };
+          const keys = Object.keys(v);
+          keys.forEach((k) => {
+            const el = $(map[k]);
+            if (el) {
+              el.value = String(v[k]);
+              el.dispatchEvent(new win.Event("input", { bubbles: true }));
+            }
+          });
+          toast(keys.length ? "Filled: " + keys.length + " vital" + (keys.length === 1 ? "" : "s") : 'Heard "' + said + '" — no vitals recognised');
+        } else {
+          const el = $(target);
+          if (!el) return;
+          el.value = (el.value ? el.value.replace(/\s+$/, "") + " " : "") + said;
+          el.dispatchEvent(new win.Event("input", { bubbles: true }));
+        }
+      } catch (err) {
+        toast(err && err.message || "Voice input failed");
+      } finally {
+        b.classList.remove("is-listening");
+      }
+    });
     on($("tripRecenter"), "click", () => {
       nav.userAt = 0;
       const here = hereFor(nav.data);
@@ -3239,6 +3825,10 @@
       closeOverlay("fallbackOverlay");
       fallbackData = null;
       state.lastFix = null;
+      state.extras = null;
+      state.chatSeen = 0;
+      state.deteriorationSeen = null;
+      paintExtras();
     }
     const fallbackAsked = {};
     let fallbackData = null;
@@ -3529,7 +4119,17 @@
             stopped = true;
             return;
           }
-        } catch (_) {
+        } catch (err) {
+          if (err && err.status === 404 && caseCode === state.activeCaseCode) {
+            stopped = true;
+            caseBook.setStatus(caseCode, "CANCELLED", { fallback_active: false });
+            stopSharingPosition();
+            stopNav();
+            syncTrip();
+            renderHome();
+            toast("This case is no longer on the server — the trip has ended");
+            return;
+          }
         }
         if (!stopped) pollTimer = setTimeout(tick, pollMs());
       };
@@ -3538,6 +4138,7 @@
     function applyStatus(body) {
       if (!body) return;
       if (body.id && state.activeCaseCode && body.id !== state.activeCaseCode) return;
+      if (body.extras) takeExtras(body.extras);
       const before = state.activeCaseCode ? (caseBook.get(state.activeCaseCode) || {}).status : null;
       updateStatusChip(body);
       if (state.activeCaseCode) {
@@ -3546,6 +4147,7 @@
         if (acceptedBy) extra.accepted_by = acceptedBy;
         if (body.live_eta_minutes != null) extra.eta_minutes = body.live_eta_minutes;
         if (body.eta_source) extra.eta_source = body.eta_source;
+        if (body.status === "ARRIVED") extra.arrived_at = body.arrived_at || (/* @__PURE__ */ new Date()).toISOString();
         caseBook.setStatus(state.activeCaseCode, body.status, extra);
       }
       if (body.status === "ACCEPTED") {
@@ -3601,6 +4203,9 @@
       }
       socket.on("connect", () => socket.emit("case:follow", { case_code: caseCode, crew_token: crewTokenFor(caseCode) }));
       socket.on("case:status", (body) => applyStatus(normaliseStatus(body)));
+      socket.on("case:extras", (body) => {
+        if (body && body.case_code === state.activeCaseCode) takeExtras(body.extras, true);
+      });
       socket.on("case:position", (body) => paintTracking(body));
       socket.on("disconnect", () => {
         const t = $("trackingText");
@@ -3787,7 +4392,7 @@
       try {
         if (!state.demo) await recordArrival({ socket, fetch: win.fetch && win.fetch.bind(win), apiRoot: env.apiRoot, caseCode: state.activeCaseCode, crewToken: crewTokenFor(state.activeCaseCode) });
         stopSharingPosition();
-        caseBook.setStatus(state.activeCaseCode, "ARRIVED");
+        caseBook.setStatus(state.activeCaseCode, "ARRIVED", { arrived_at: (/* @__PURE__ */ new Date()).toISOString() });
         updateStatusChip({ status: "ARRIVED", accepted_by: (caseBook.get(state.activeCaseCode) || {}).accepted_by });
         const banner = $("arrivedBanner");
         if (banner) banner.hidden = false;
@@ -3971,6 +4576,10 @@
           toast(result.sent.length + " queued case" + (result.sent.length === 1 ? "" : "s") + " sent");
           setNetPill("live");
           const last = result.sent[result.sent.length - 1];
+          result.sent.forEach((x) => {
+            if (x.entry && x.entry.id) caseBook.remove(x.entry.id);
+          });
+          beginCase(last.response.id);
           state.activeCaseCode = last.response.id;
           state.lastResponse = last.response;
           recordCase(last.response, last.entry.payload, "PENDING");
@@ -3983,6 +4592,13 @@
       renderHome();
     }
     function recordCase(res, payload, status) {
+      if (res && res.id && state.caseFamilyPhone !== void 0) {
+        const fp = state.caseFamilyPhone;
+        state.caseFamilyPhone = void 0;
+        setTimeout(() => {
+          if (fp) caseBook.setStatus(res.id, (caseBook.get(res.id) || {}).status || status, { family_phone: fp });
+        }, 0);
+      }
       const type = state.caseTypes.find((t) => Number(t.id) === Number(payload.case_type_id));
       if (res.crew_token) state.crewTokens[res.id] = res.crew_token;
       caseBook.record(Object.assign({
@@ -4053,7 +4669,30 @@
       }
       renderRecentInto("homeRecentList", 4);
       paintTrip();
+      paintFallbackReopen();
     }
+    function lostCase() {
+      const c = caseBook.all()[0];
+      if (!c || ["REJECTED", "EXPIRED"].indexOf(c.status) === -1 || c.fallback_active || c.fallback_reached_at) return null;
+      return Date.now() - new Date(c.updated_at || c.created_at).getTime() < 2 * 3600 * 1e3 ? c : null;
+    }
+    function paintFallbackReopen() {
+      const b = $("fallbackReopen");
+      if (!b) return;
+      const c = state.demo ? null : lostCase();
+      b.hidden = !c;
+      if (c) {
+        const t = $("fallbackReopenText");
+        if (t) t.textContent = "No hospital accepted " + c.case_code + ". See the nearest government hospital.";
+      }
+    }
+    on($("fallbackReopen"), "click", () => {
+      const c = lostCase();
+      if (!c) return;
+      state.activeCaseCode = c.case_code;
+      fallbackAsked[c.case_code] = null;
+      offerFallback(c.case_code, { status: c.status, hospitals_notified: 1 });
+    });
     function renderRecentInto(containerId, limit) {
       const list = $(containerId);
       if (!list) return;
@@ -4146,7 +4785,28 @@
       state.fastState = { face: false, arm: false, speech: false };
       state.needsTouched = false;
       state.images = [];
+      state.imageTags = [];
       state.lastClientRequestId = null;
+      state.fastEd = { armGrade: 1, speechGrade: 1, eye: 0, neglect: 0 };
+      state.cardiac = { stemi: "unknown", rosc: false, chestPain: false };
+      state.trauma = { criteria: [] };
+      state.handover = { ago: null, treatment: [] };
+      ["mechanism", "injuries", "burnsPct", "familyPhone"].forEach((id) => {
+        const el = $(id);
+        if (el) el.value = "";
+      });
+      $$("#agoChips .chip, #treatChips .chip, #traumaChips .chip").forEach((c) => c.classList.remove("is-on"));
+      resetRadioGroup("armGrade", "data-grade", "1");
+      resetRadioGroup("speechGrade", "data-grade", "1");
+      resetRadioGroup("eyeGrade", "data-grade", "0");
+      resetRadioGroup("neglectGrade", "data-grade", "0");
+      resetRadioGroup("stemiSeg", "data-yn", "unknown");
+      resetRadioGroup("roscSeg", "data-yn", "no");
+      resetRadioGroup("cpainSeg", "data-yn", "no");
+      ["cardiacSection", "traumaSection"].forEach((id) => {
+        const el = $(id);
+        if (el) el.hidden = true;
+      });
       ["age", "systolicBp", "diastolicBp", "heartRate", "respRate", "spo2", "glucose", "eta", "onsetHours", "notes"].forEach((id) => {
         const el = $(id);
         if (el) el.value = "";
@@ -4165,6 +4825,7 @@
       if (stroke) stroke.hidden = true;
       repaintAllVitals();
       renderPhotos();
+      paintScreens();
       refreshNeeds();
       markAnswered();
       locate();
@@ -4214,6 +4875,70 @@
     refreshSubmitHint();
     showView("home");
     if (!state.demo && auth) startHeartbeat();
+    function tickClock() {
+      const now = /* @__PURE__ */ new Date();
+      const c = $("topClock");
+      if (c) c.innerHTML = "<b>" + now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) + "</b><small>" + now.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" }) + "</small>";
+    }
+    function renderToday() {
+      const now = /* @__PURE__ */ new Date();
+      const all = caseBook.all();
+      const sent = all.filter((c) => c.created_at && sameLocalDay(c.created_at, now) && c.status !== "QUEUED");
+      const delivered = all.filter((c) => c.status === "ARRIVED" && sameLocalDay(c.arrived_at || c.updated_at, now) || c.fallback_reached_at && sameLocalDay(c.fallback_reached_at, now)).sort((a, b) => String(b.arrived_at || b.fallback_reached_at || b.updated_at).localeCompare(String(a.arrived_at || a.fallback_reached_at || a.updated_at)));
+      const setT = (id, v) => {
+        const el = $(id);
+        if (el) el.textContent = v;
+      };
+      setT("todayDate", now.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short", year: "numeric" }));
+      setT("todayDelivered", String(delivered.length));
+      setT("todaySent", String(sent.length));
+      const list = $("todayList");
+      if (list) list.innerHTML = delivered.map((c) => "<li><time>" + new Date(c.arrived_at || c.fallback_reached_at || c.updated_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) + "</time><span><b>" + escapeHtml(c.case_label || "Case") + "</b><small>" + escapeHtml((c.fallback && c.fallback_reached_at ? c.fallback.name : c.accepted_by) || "Hospital") + " · " + escapeHtml(c.case_code) + "</small></span></li>").join("");
+      const empty = $("todayEmpty");
+      if (empty) empty.hidden = delivered.length > 0;
+    }
+    tickClock();
+    renderToday();
+    setInterval(() => {
+      tickClock();
+      if ((/* @__PURE__ */ new Date()).getSeconds() < 2) renderToday();
+    }, 1e3);
+    let capData = null;
+    function hereForTicker() {
+      return state.lastFix || (state.location && state.location.lat != null ? { lat: state.location.lat, lng: state.location.lng } : null);
+    }
+    async function refreshTicker() {
+      const bar = $("capTicker");
+      if (!bar || state.demo || !auth) return;
+      const here = hereForTicker();
+      if (!here) return;
+      try {
+        const body = await fetchNearbyCapacity(fetcher, env.apiRoot, auth.token, here, 20);
+        capData = body.hospitals || [];
+        paintTicker();
+      } catch (_) {
+      }
+    }
+    function paintTicker() {
+      const bar = $("capTicker"), track = $("capTrack");
+      if (!bar || !track || !capData) return;
+      const onTrip = state.view === "trip" || state.view === "signin";
+      bar.hidden = onTrip || !capData.length;
+      const items = capData.map((h) => '<span class="cap-item tone-' + tickerTone(h) + '"><i aria-hidden="true"></i>' + escapeHtml(tickerItem(h)) + "</span>").join("");
+      track.innerHTML = items + items;
+      track.style.setProperty("--cap-secs", Math.max(18, capData.length * 7) + "s");
+      const list = $("capList");
+      if (list) list.innerHTML = capData.map((h) => '<li class="cap-row tone-' + tickerTone(h) + '"><span><b>' + escapeHtml(h.name) + "</b><small>" + h.distance_km + " km" + (h.minutes_since_update != null && !h.stale ? " · updated " + (h.minutes_since_update < 1 ? "just now" : Math.round(h.minutes_since_update) + " min ago") : " · not reported recently") + "</small></span>" + (h.diversion ? '<em class="cap-div">Diversion</em>' : '<span class="cap-nums"><b>' + (h.resus_beds == null ? "—" : h.resus_beds) + '</b><small>beds</small></span><span class="cap-nums"><b>' + (h.ventilators == null ? "—" : h.ventilators) + "</b><small>vent.</small></span>") + "</li>").join("");
+    }
+    on($("capTicker"), "click", () => {
+      paintTicker();
+      openOverlay("capOverlay");
+    });
+    if (!state.demo && auth) {
+      setTimeout(refreshTicker, 2500);
+      setInterval(refreshTicker, 2e4);
+    }
+    win.__GH_refreshTicker = refreshTicker;
     if (!state.demo && auth) {
       on(win, "online", sendHeartbeat);
       const cur = caseBook.current();
@@ -4401,9 +5126,44 @@
     }
   }
   const Geolocation = new GeolocationWeb();
-  const web = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.defineProperty({
+  const web$1 = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.defineProperty({
     __proto__: null,
     Geolocation,
     GeolocationWeb
+  }, Symbol.toStringTag, { value: "Module" }));
+  class SpeechRecognitionWeb extends WebPlugin {
+    available() {
+      throw this.unimplemented("Method not implemented on web.");
+    }
+    start(_options) {
+      throw this.unimplemented("Method not implemented on web.");
+    }
+    stop() {
+      throw this.unimplemented("Method not implemented on web.");
+    }
+    getSupportedLanguages() {
+      throw this.unimplemented("Method not implemented on web.");
+    }
+    hasPermission() {
+      throw this.unimplemented("Method not implemented on web.");
+    }
+    isListening() {
+      throw this.unimplemented("Method not implemented on web.");
+    }
+    requestPermission() {
+      throw this.unimplemented("Method not implemented on web.");
+    }
+    checkPermissions() {
+      throw this.unimplemented("Method not implemented on web.");
+    }
+    requestPermissions() {
+      throw this.unimplemented("Method not implemented on web.");
+    }
+  }
+  const SpeechRecognition = new SpeechRecognitionWeb();
+  const web = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.defineProperty({
+    __proto__: null,
+    SpeechRecognition,
+    SpeechRecognitionWeb
   }, Symbol.toStringTag, { value: "Module" }));
 })();

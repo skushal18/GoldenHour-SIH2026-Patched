@@ -67,6 +67,8 @@ export function createCaseBook(storage) {
     },
 
     get(caseCode) { return items.find(c => c.case_code === caseCode) || null; },
+    /** v9.8: drop one entry (a queued case once it is sent or discarded). */
+    remove(caseCode) { const n = items.length; items = items.filter(c => c.case_code !== caseCode); if (items.length !== n) persist(); },
 
     record(entry) {
       const existing = items.find(c => c.case_code === entry.case_code);

@@ -100,6 +100,104 @@ router.put('/accounts/:id/relogin', async (req, res, next) => {
 /* Pilot metrics: one de-identified row per case, and a summary.
    ?from=YYYY-MM-DD&to=YYYY-MM-DD (UTC, inclusive; default the last 30 days)
    &hospital_id=… ; /metrics.csv downloads the rows as a spreadsheet. */
+/* ── v9.8: what each hospital can do, how the network is doing ─────────── */
+const profile = require('../services/profileService');
+const capacity = require('../services/capacityService');
+const metrics = require('../services/metricsService');
+
+router.get('/capabilities', (req, res) => {
+  res.json({ success: true, labels: profile.CAPABILITIES, hospitals: profile.all().map(p => ({ hospital_id: p.hospital_id, capabilities: p.capabilities, updated_at: p.updated_at })) });
+});
+router.put('/hospitals/:id/capabilities', async (req, res, next) => {
+  try {
+    const id = Number(req.params.id);
+    if (!directory.get(id)) return res.status(404).json({ success: false, reason: 'NOT_FOUND', message: 'No such hospital on GoldenHour.' });
+    const r = await profile.setCapabilities(id, (req.body || {}).capabilities, req.account.username);
+    if (!r.ok) return res.status(r.status).json({ success: false, reason: r.reason, message: r.message });
+    audit.record('ADMIN', 'CAPABILITIES_SET', { hospital_id: id, capabilities: r.profile.capabilities, by: req.account.username }, { kind: 'admin' });
+    res.json({ success: true, capabilities: r.profile.capabilities });
+  } catch (e) { next(e); }
+});
+
+router.get('/benchmarks', async (req, res, next) => {
+  try { res.json(Object.assign({ success: true }, await metrics.benchmarks({ from: req.query.from, to: req.query.to }))); } catch (e) { next(e); }
+});
+
+/* The weekly report for the district health officer: the network summary,
+   every hospital against the standards, and the data that needs fixing. */
+router.get('/report', async (req, res, next) => {
+  try {
+    const q = { from: req.query.from, to: req.query.to };
+    const [m, b, dq] = await Promise.all([metrics.build(q), metrics.benchmarks(q), dataQuality()]);
+    res.json({ success: true, from: m.from, to: m.to, generated_at: new Date().toISOString(), summary: m.summary, hospitals: b.hospitals, standard_minutes: b.standard_minutes, data_quality: dq });
+  } catch (e) { next(e); }
+});
+
+/* Every hospital with a live login on the map, coloured by what it can take. */
+router.get('/capacity-map', async (req, res, next) => {
+  try {
+    const ids = await getAccounts().activeHospitalIds();
+    const hospitals = ids.map(id => directory.get(id)).filter(Boolean).map(h => {
+      const c = capacity.get(h.hospital_id);
+      const age = c ? capacity.minutesSince(c.updated_at) : null;
+      const stale = !c || age == null || age > 120;
+      const state = c && c.diversion_active ? 'diversion' : (stale ? 'unknown' : ((c.resus_bays_available | 0) > 0 ? 'open' : 'full'));
+      return { hospital_id: h.hospital_id, name: h.name, district: h.district || null, lat: h.lat, lng: h.lng, state,
+        capacity: c || null, minutes_since_update: age, capabilities: profile.capabilitiesOf(h.hospital_id) };
+    });
+    res.json({ success: true, hospitals });
+  } catch (e) { next(e); }
+});
+
+/* Missing or stale data that makes GoldenHour route badly. */
+async function dataQuality() {
+  const accounts = await getAccounts().list();
+  const live = new Set(await getAccounts().activeHospitalIds());
+  const out = [];
+  const add = (severity, kind, text, ref) => out.push({ severity, kind, text, ref: ref || null });
+  for (const id of live) {
+    const h = directory.get(id); if (!h) continue;
+    if (h.coord_source && h.coord_source !== 'listed') add('warn', 'location', h.name + ': location is approximate (' + h.coord_source + '). Distances and ETAs to it are rough.', { hospital_id: id });
+    if (!h.contact) add('warn', 'phone', h.name + ': no phone number. Crews cannot call ahead.', { hospital_id: id });
+    const c = capacity.get(id); const age = c ? capacity.minutesSince(c.updated_at) : null;
+    if (!c) add('warn', 'capacity', h.name + ': has never reported its capacity.', { hospital_id: id });
+    else if (age != null && age > 120) add('info', 'capacity', h.name + ': capacity last updated ' + Math.round(age / 60) + ' h ago.', { hospital_id: id });
+    if (!profile.capabilitiesOf(id).length) add('info', 'capabilities', h.name + ': no capabilities set. Screened stroke, STEMI and trauma cases cannot be matched to it.', { hospital_id: id });
+  }
+  const week = 7 * 86400000, now = Date.now();
+  for (const a of accounts) {
+    if (a.role === 'HOSPITAL' && a.status === 'PENDING' && a.created_at && now - new Date(a.created_at).getTime() > week) {
+      const h = directory.get(a.hospital_id); add('info', 'activation', (h ? h.name : 'Hospital #' + a.hospital_id) + ': login not activated after 7 days.', { hospital_id: a.hospital_id });
+    }
+  }
+  for (const a of await ambulances.list()) {
+    if (a.state === 'ACTIVE' && a.last_seen_at && now - new Date(a.last_seen_at).getTime() > 86400000) add('info', 'ambulance', a.registration + ': app not seen for over a day.', { ambulance_id: a.ambulance_id });
+  }
+  const rank = { warn: 0, info: 1 };
+  return out.sort((x, y) => rank[x.severity] - rank[y.severity]);
+}
+/* Today's arrivals across the network. `since` is the console's own local
+   midnight (so "today" is the administrator's day, not the server's). */
+router.get('/arrivals', async (req, res, next) => {
+  try {
+    const since = Date.parse(req.query.since);
+    const from = Number.isFinite(since) ? since : new Date().setHours(0, 0, 0, 0);
+    const store = getStore();
+    const records = typeof store.listRange === 'function' ? await store.listRange(new Date(from - 86400000), new Date(Date.now() + 60000)) : await store.listAll(2000);
+    const rows = records.filter(r => r.arrived_at && Date.parse(r.arrived_at) >= from).map(r => {
+      const w = (r.targets || []).find(t => Number(t.hospital_id) === Number(r.accepted_hospital_id)) || {};
+      return { case_code: r.case_code, chief_complaint: r.chief_complaint, priority: r.priority_now || r.priority, hospital: w.name || null,
+        ambulance: (r.ambulance && r.ambulance.registration) || r.ambulance_id || null, arrived_at: r.arrived_at,
+        offload_minutes: r.handover_at ? Math.round((Date.parse(r.handover_at) - Date.parse(r.arrived_at)) / 6000) / 10 : null };
+    }).sort((a, b) => Date.parse(b.arrived_at) - Date.parse(a.arrived_at));
+    res.json({ success: true, since: new Date(from).toISOString(), count: rows.length, arrivals: rows });
+  } catch (e) { next(e); }
+});
+
+router.get('/data-quality', async (req, res, next) => {
+  try { res.json({ success: true, issues: await dataQuality() }); } catch (e) { next(e); }
+});
+
 router.get('/metrics', async (req, res, next) => {
   try { res.json(Object.assign({ success: true }, await require('../services/metricsService').build(req.query || {}))); }
   catch (err) { next(err); }

@@ -74,8 +74,14 @@ router.get('/queue', async (req, res) => {
   try{
     const records = await getStore().listForHospital(req.hospital.hospital_id);
     const cards = records.map(r => toDashboardCard(r, req.hospital.hospital_id));
+    /* v9.8: arrived here but not yet handed over (last 12 h) — the
+       ambulance is still waiting at the door; the offload clock runs. */
+    const hid = Number(req.hospital.hospital_id), since = Date.now() - 12 * 3600 * 1000;
+    const resolved = await getStore().listForHospital(hid, { includeResolved: true });
+    const waiting = resolved.filter(r => r.status === 'ARRIVED' && Number(r.accepted_hospital_id) === hid && !r.handover_at &&
+      r.arrived_at && Date.parse(r.arrived_at) >= since).map(r => toDashboardCard(r, hid));
     res.json({ hospital: req.hospital, matched_by: req.hospitalMatchedBy, cases: cards,
-      pending: cards.filter(c => c.lifecycle==='pending'), active: cards.filter(c => c.lifecycle==='active') });
+      pending: cards.filter(c => c.lifecycle==='pending'), active: cards.filter(c => c.lifecycle==='active'), awaiting_handover: waiting });
   }catch(e){ res.status(500).json({ success:false }); }
 });
 
@@ -153,6 +159,44 @@ router.get('/track/:caseCode', async (req, res) => {
 });
 
 /* v5 ── Handover ── */
+/* ── v9.8: the working parts of an accepted case ─────────────────────────
+   Messages with the crew, the bay, what the ER has made ready, team
+   activation and the handover time (offload). Only the accepting hospital. */
+const extras = require('../services/caseExtrasService');
+const profile = require('../services/profileService');
+const deskActor = req => ({ kind: 'desk', hospital_id: Number(req.hospital.hospital_id) });
+const reply = (res, r, body) => r.ok ? res.json(Object.assign({ success: true }, body || {}, { case: toDashboardCard(r.record, r.record.accepted_hospital_id) }))
+  : res.status(r.status || 409).json({ success: false, reason: r.reason, message: r.message });
+
+router.get('/profile', (req, res) => {
+  const p = profile.get(req.hospital.hospital_id);
+  res.json({ success: true, capabilities: p.capabilities, capability_labels: profile.CAPABILITIES, teams: p.teams || {},
+    team_labels: profile.TEAMS, prep_labels: extras.PREP, crew_checklist_labels: extras.CREW_CHECKLIST, quick_replies: extras.QUICK.desk });
+});
+router.put('/teams', async (req, res, next) => {
+  try {
+    const r = await profile.setTeams(req.hospital.hospital_id, (req.body || {}).teams, req.account ? req.account.username : null);
+    if (!r.ok) return res.status(r.status).json({ success: false, reason: r.reason, message: r.message });
+    audit.record('HOSPITAL', 'TEAMS_UPDATED', { hospital_id: Number(req.hospital.hospital_id) }, deskActor(req));
+    res.json({ success: true, teams: r.profile.teams });
+  } catch (e) { next(e); }
+});
+router.post('/message/:caseCode', async (req, res, next) => {
+  try { reply(res, await extras.addMessage(req.params.caseCode, deskActor(req), (req.body || {}).text, req.app.get('io'))); } catch (e) { next(e); }
+});
+router.put('/bay/:caseCode', async (req, res, next) => {
+  try { reply(res, await extras.setBay(req.params.caseCode, deskActor(req), (req.body || {}).bay, req.app.get('io'))); } catch (e) { next(e); }
+});
+router.post('/prep/:caseCode', async (req, res, next) => {
+  try { const b = req.body || {}; reply(res, await extras.setPrepItem(req.params.caseCode, deskActor(req), b.item, b.done !== false, req.app.get('io'))); } catch (e) { next(e); }
+});
+router.post('/team/:caseCode', async (req, res, next) => {
+  try { const r = await extras.activateTeam(req.params.caseCode, deskActor(req), (req.body || {}).team, req.app.get('io')); reply(res, r, r.ok ? { contacts: r.contacts } : null); } catch (e) { next(e); }
+});
+router.post('/handed-over/:caseCode', async (req, res, next) => {
+  try { const r = await extras.handOver(req.params.caseCode, deskActor(req), req.app.get('io')); reply(res, r, r.ok ? { offload_minutes: r.offload_minutes } : null); } catch (e) { next(e); }
+});
+
 router.get('/handover/:caseCode', async (req, res) => {
   try{
     const record = await getStore().getBroadcast(req.params.caseCode);

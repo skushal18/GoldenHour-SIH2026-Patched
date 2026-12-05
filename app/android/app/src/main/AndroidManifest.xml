@@ -51,5 +51,13 @@
 
     <!-- Scene / injury / ECG photographs attached to a case. -->
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- v9.8: voice input for notes and vitals (asked for the first time the
+         crew taps a microphone button). -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+    </queries>
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 </manifest>

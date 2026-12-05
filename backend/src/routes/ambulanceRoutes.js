@@ -26,6 +26,36 @@ router.get('/me', (req, res) => res.json({ success: true, ambulance: ambulances.
   vehicle_types: ambulances.VEHICLE_TYPES, crew_roles: ambulances.CREW_ROLES, max_crew: ambulances.MAX_CREW }));
 
 /* The app reports the phone it runs on when it opens and every few minutes. */
+/* v9.8: the live ticker in the app — every GoldenHour hospital within
+   20 km (up to 50) of the ambulance, nearest first, with what its ER desk
+   last reported: resus beds and ventilators free, diversion, and how fresh
+   that is. Updated by the desks' capacity steppers. */
+router.get('/nearby-capacity', async (req, res, next) => {
+  try {
+    const { getAccounts } = require('../store');
+    const directory = require('../services/directoryService');
+    const capacity = require('../services/capacityService');
+    const profile = require('../services/profileService');
+    const { haversine } = require('../services/triage');
+    const lat = Number(req.query.lat), lng = Number(req.query.lng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+      return res.status(400).json({ success: false, reason: 'NO_POSITION', message: 'Send lat and lng.' });
+    }
+    const radius = Math.min(50, Math.max(1, Number(req.query.radius_km) || 20));
+    const ids = await getAccounts().activeHospitalIds();
+    const hospitals = ids.map(id => directory.get(id)).filter(h => h && h.lat != null && h.lng != null).map(h => {
+      const d = haversine(lat, lng, h.lat, h.lng);
+      const c = capacity.get(h.hospital_id);
+      const age = c ? capacity.minutesSince(c.updated_at) : null;
+      return { hospital_id: h.hospital_id, name: h.name, distance_km: Math.round(d * 10) / 10,
+        resus_beds: c ? (c.resus_bays_available | 0) : null, ventilators: c ? (c.ventilators_available | 0) : null,
+        diversion: !!(c && c.diversion_active), ct: c ? !!c.ct_available : null, cath_lab: c ? !!c.cathlab_available : null,
+        minutes_since_update: age, stale: !c || age == null || age > 120, capabilities: profile.capabilitiesOf(h.hospital_id) };
+    }).filter(h => h.distance_km <= radius).sort((a, b) => a.distance_km - b.distance_km).slice(0, 30);
+    res.json({ success: true, radius_km: radius, at: new Date().toISOString(), hospitals });
+  } catch (e) { next(e); }
+});
+
 router.post('/heartbeat', async (req, res, next) => {
   try { res.json({ success: true, ambulance: await ambulances.heartbeat(req.ambulance, (req.body || {}).device) }); }
   catch (err) { next(err); }

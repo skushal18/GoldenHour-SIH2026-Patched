@@ -135,12 +135,15 @@
       <button type="button" data-tab="directory"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h12a4 4 0 0 1 4 4v12H8a4 4 0 0 1-4-4z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg><span>Directory</span></button>
       <button type="button" data-tab="ambulances"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 16V8h11v8M13 11h4l4 4v1"/><circle cx="6" cy="17.5" r="2"/><circle cx="17" cy="17.5" r="2"/></svg><span>Ambulances</span></button>
       <button type="button" data-tab="live"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg><span>Live cases</span></button>
+      <button type="button" data-tab="network"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 4v16M2 8h18a2 2 0 0 1 2 2v10M2 17h20M6 8v9"/></svg><span>Network capacity</span></button>
+      <button type="button" data-tab="benchmarks"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v4M12 18v4M4.9 4.9l2.8 2.8M16.3 16.3l2.8 2.8M2 12h4M18 12h4"/><circle cx="12" cy="12" r="4"/></svg><span>Benchmarks</span></button>
       <button type="button" data-tab="metrics"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Pilot metrics</span></button>
       <button type="button" data-tab="audit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6l1 2h3v15H5V6h3z"/><path d="M9 12h6M9 16h4"/></svg><span>Audit log</span></button>
     </nav>
+    <div class="admin-clock" id="adminClock" aria-label="Date and time"><b>--:--</b><small>—</small></div>
     <div class="who">
       <div class="who-card"><span class="who-avatar" id="adminInitials" aria-hidden="true">A</span><div><b id="adminName"></b><small id="adminMeta">Administrator</small></div></div>
-      <div class="who-actions"><button id="adminSecurity" type="button">Security</button><button id="adminSignOut" type="button">Sign out</button></div>
+      <div class="who-actions"><button type="button" data-lang-toggle><span class="lang-label">ಕನ್ನಡ</span></button><button id="adminSecurity" type="button">Security</button><button id="adminSignOut" type="button">Sign out</button></div>
     </div>
   </header>
 
@@ -229,10 +232,60 @@
             <span class="lg"><i class="net-marker" aria-hidden="true"></i>Hospital that can receive cases</span>
           </div>
         </div>
+        <div class="panel panel-pad arr-panel" style="margin-top:16px">
+          <h2>Arrivals today <span class="sub" id="arrDate"></span><b class="arr-count" id="arrCount">0</b></h2>
+          <ol class="arrivals" id="arrList"></ol>
+          <p class="sub" id="arrEmpty">No patient has arrived at a GoldenHour hospital yet today. The list starts again at midnight.</p>
+        </div>
         <div class="panel table-box" style="margin-top:16px">
           <table class="table">
             <thead><tr><th>Case</th><th>Status</th><th>Priority</th><th>Hospitals offered</th><th>Accepted by</th><th>Created</th></tr></thead>
             <tbody id="liveRows"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- network capacity -->
+      <section data-pane="network" hidden>
+        <div class="admin-head"><div class="title"><h1>Network capacity</h1><p>Every hospital with a live login, coloured by what its ER desk last reported. Stale means no update for two hours.</p></div>
+          <button id="netRefresh" type="button" class="c-btn c-btn-quiet">Refresh</button></div>
+        <div class="net-strip" id="netStrip"></div>
+        <div class="panel live-map-panel" style="margin-top:16px">
+          <div id="capMap" class="live-map" role="region" aria-label="Map of hospital capacity"></div>
+          <div class="live-legend">
+            <span class="lg"><i class="cap-dot cap-open" aria-hidden="true"></i>Beds free</span>
+            <span class="lg"><i class="cap-dot cap-full" aria-hidden="true"></i>No resus bed free</span>
+            <span class="lg"><i class="cap-dot cap-diversion" aria-hidden="true"></i>On diversion</span>
+            <span class="lg"><i class="cap-dot cap-unknown" aria-hidden="true"></i>Not reported / stale</span>
+          </div>
+        </div>
+        <div class="net-grid">
+          <div class="panel table-box">
+            <table class="table cap-table">
+              <thead><tr><th>Hospital</th><th>State</th><th>Beds</th><th>Vent.</th><th>Can treat</th></tr></thead>
+              <tbody id="capRows"></tbody>
+            </table>
+          </div>
+          <div class="panel panel-pad dq-panel">
+            <h2>Data to fix <span class="sub" id="dqCount"></span></h2>
+            <ol class="dq-list" id="dqList"><li class="sub">Loading…</li></ol>
+          </div>
+        </div>
+      </section>
+
+      <!-- benchmarks -->
+      <section data-pane="benchmarks" hidden>
+        <div class="admin-head">
+          <div class="title"><h1>Benchmarks</h1><p>Each hospital against the standards: how often it takes what it is offered, how fast, and how long ambulances wait at its door (offload — 90 % within 30 minutes).</p></div>
+          <label class="c-field">From<input id="benFrom" type="date"></label>
+          <label class="c-field">To<input id="benTo" type="date"></label>
+          <button id="benRefresh" type="button" class="c-btn c-btn-quiet">Refresh</button>
+          <button id="reportBtn" type="button" class="c-btn c-btn-primary">Weekly report</button>
+        </div>
+        <div class="panel table-box" style="margin-top:16px">
+          <table class="table bench-table">
+            <thead><tr><th>Hospital</th><th>Offered</th><th>Accepted</th><th>Declined</th><th>Accept rate</th><th>Median to accept</th><th>Median offload</th><th>Offload ≤ 30 min</th><th>Median warning</th></tr></thead>
+            <tbody id="benRows"><tr><td colspan="9" class="table-empty">Loading…</td></tr></tbody>
           </table>
         </div>
       </section>
@@ -362,6 +415,8 @@
 <script src="config.js"></script>
 <script src="/vendor/leaflet/leaflet.js"></script>
 <script src="logo.js"></script>
+<script src="i18n-kn.js"></script>
+<script src="i18n.js"></script>
 <script src="common.js"></script>
 <script src="security.js"></script>
 <script src="admin.js"></script>

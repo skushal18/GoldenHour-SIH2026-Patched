@@ -1,0 +1,19 @@
+body.report { margin: 0; background: #EEF2F7; font-family: var(--font-head, "Google Sans", system-ui, sans-serif); color: #10243A; }
+.rp { max-width: 1000px; margin: 24px auto; padding: 36px 40px; background: #fff; border-radius: 18px; box-shadow: 0 20px 50px -30px rgba(16, 36, 58, .4); }
+.rp-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; padding-bottom: 18px; border-bottom: 3px solid #EDB04A; }
+.rp-k { font-size: 12px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: #9A6A12; }
+.rp-head h1 { margin: 6px 0 4px; font-size: 32px; }
+.rp-head p { margin: 0; color: #5B6B80; }
+.rp-btn { border: 0; border-radius: 12px; padding: 12px 18px; font: 700 14px/1 inherit; color: #fff; background: #10243A; cursor: pointer; }
+.rp-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 22px 0; }
+.rp-tile { padding: 14px 16px; border-radius: 14px; background: #F6F8FB; border: 1px solid #E3E8EF; display: flex; flex-direction: column; gap: 3px; }
+.rp-tile b { font-size: 26px; } .rp-tile span { font-size: 13px; font-weight: 600; } .rp-tile small { font-size: 12px; color: #64748B; }
+.rp h2 { font-size: 18px; margin: 26px 0 6px; } .rp-note { margin: 0 0 10px; color: #5B6B80; font-size: 13px; }
+.rp-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.rp-table th, .rp-table td { text-align: left; padding: 9px 10px; border-bottom: 1px solid #E3E8EF; }
+.rp-table th { font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em; color: #64748B; }
+.rp-table td.bad { color: #B91C1C; font-weight: 700; }
+.rp-dq { margin: 0; padding-left: 20px; font-size: 13.5px; } .rp-dq li { margin: 4px 0; } .rp-dq li.warn { color: #9A3412; }
+.rp-foot { margin-top: 28px; padding-top: 12px; border-top: 1px solid #E3E8EF; font-size: 12px; color: #64748B; }
+@media print { body.report { background: #fff; } .rp { margin: 0; box-shadow: none; padding: 0; } .rp-actions { display: none; } .rp-tiles { grid-template-columns: repeat(4, 1fr); } }
+@media (max-width: 700px) { .rp { padding: 20px; margin: 0; border-radius: 0; } .rp-tiles { grid-template-columns: 1fr 1fr; } }

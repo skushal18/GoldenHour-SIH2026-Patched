@@ -119,10 +119,117 @@
           opt('mfareq', a.mfa_required ? 'Stop requiring the authenticator' : 'Require the authenticator', a.mfa_required ? 'It stays on if they set it up.' : 'Set up at their next sign-in, before the desk opens.') +
           (a.mfa_enabled ? opt('mfa', 'Reset authenticator', 'Only if they lost the phone and the recovery codes.') : '') + '</div>' +
         '<div class="opt-group"><h3>Look</h3>' + opt('logo', 'Logo', a.hospital && a.hospital.logo_url ? 'Change or remove it.' : 'Shown on its ER desk after sign-in.') + '</div>' +
+        '<div class="opt-group"><h3>Matching</h3>' + opt('caps', 'What this hospital can do', capsSummary(a.hospital_id)) + '</div>' +
         '<div class="opt-group"><h3>Access</h3>' + (a.status === 'DISABLED' ? opt('enable', 'Enable', 'The login works again.') : opt('disable', 'Disable', 'The ER desk is signed out at once.', 'danger')) + '</div>';
     }
     if (a.status === 'DISABLED' && pending) html = html.replace('data-do="disable"', 'data-do="enable"');
     GH.openSheet('Options', html);
+  }
+
+  /* ── v9.8: capability tags (which screened cases it is offered) ─────────── */
+  var caps = { labels: null, byHospital: {} };
+  function loadCaps() {
+    return GH.api('/admin/capabilities').then(function (b) {
+      caps.labels = b.labels; caps.byHospital = {};
+      (b.hospitals || []).forEach(function (h) { caps.byHospital[h.hospital_id] = h.capabilities || []; });
+    }).catch(function () {});
+  }
+  function capsSummary(id) {
+    var list = caps.byHospital[id] || [];
+    return list.length ? list.length + ' set — matched to screened stroke, STEMI and trauma cases' : 'None set — screened cases cannot be matched to it';
+  }
+  function capsSheet(hospitalId, name) {
+    var have = caps.byHospital[hospitalId] || [], labels = caps.labels || {};
+    GH.openSheet('What ' + name + ' can do',
+      '<p class="sub">A likely large-vessel stroke is offered only to thrombectomy centres in range, a STEMI to 24×7 cath labs, major trauma to trauma centres — when any are in range. Set only what is true around the clock.</p>' +
+      '<div class="cap-tags">' + Object.keys(labels).map(function (k) {
+        var on = have.indexOf(k) !== -1;
+        return '<label class="cap-tag"><input type="checkbox" value="' + k + '"' + (on ? ' checked' : '') + '><span>' + esc(labels[k]) + '</span></label>';
+      }).join('') + '</div><div class="sheet-actions"><button type="button" class="c-btn c-btn-primary" id="capsSave">Save</button></div>');
+    $('#capsSave').addEventListener('click', function () {
+      var sel = $$('.cap-tags input:checked').map(function (i) { return i.value; });
+      GH.api('/admin/hospitals/' + hospitalId + '/capabilities', { method: 'PUT', body: { capabilities: sel } }).then(function (b) {
+        caps.byHospital[hospitalId] = b.capabilities; GH.closeSheet(); GH.toast('Saved — ' + b.capabilities.length + ' capabilit' + (b.capabilities.length === 1 ? 'y' : 'ies'));
+      }).catch(function (e) { GH.toast('Not saved — ' + e.message); });
+    });
+  }
+
+  /* ── v9.8: network capacity map + data to fix ──────────────────────────── */
+  var capMap = { map: null, layer: null, fitted: false };
+  var STATE_WORDS = { open: 'Beds free', full: 'No resus bed', diversion: 'On diversion', unknown: 'Not reported' };
+  function loadNetwork() {
+    Promise.all([GH.api('/admin/capacity-map'), GH.api('/admin/data-quality'), caps.labels ? null : loadCaps()]).then(function (r) {
+      var hs = r[0].hospitals || [], issues = r[1].issues || [];
+      var count = { open: 0, full: 0, diversion: 0, unknown: 0 };
+      hs.forEach(function (h) { count[h.state]++; });
+      $('#netStrip').innerHTML = ['open', 'full', 'diversion', 'unknown'].map(function (k) {
+        return '<div class="net-tile net-' + k + '"><b>' + count[k] + '</b><span>' + STATE_WORDS[k] + '</span></div>';
+      }).join('');
+      var labels = caps.labels || {};
+      $('#capRows').innerHTML = hs.sort(function (a, b) { return ['diversion', 'full', 'unknown', 'open'].indexOf(a.state) - ['diversion', 'full', 'unknown', 'open'].indexOf(b.state); }).map(function (h) {
+        var c = h.capacity || {};
+        var upd = h.minutes_since_update != null ? 'updated ' + GH.ago(new Date(Date.now() - h.minutes_since_update * 60000).toISOString()) : 'never updated';
+        return '<tr><td><b>' + esc(h.name) + '</b><div class="sub">' + esc(h.district || '') + '</div></td><td><span class="cap-state cap-' + h.state + '">' + STATE_WORDS[h.state] + '</span><div class="sub">' + esc(upd) + '</div></td>' +
+          '<td>' + (h.capacity ? (c.resus_bays_available | 0) : '—') + '</td><td>' + (h.capacity ? (c.ventilators_available | 0) : '—') + '</td>' +
+          '<td class="cap-cell">' + (h.capabilities.length ? h.capabilities.map(function (t) { return '<span class="mini-tag" title="' + esc(labels[t] || t) + '">' + esc((labels[t] || t).split(/[:(]/)[0]) + '</span>'; }).join('') : '<span class="sub">none set</span>') + '</td></tr>';
+      }).join('') || '<tr><td colspan="5" class="table-empty">No hospital has a live login yet.</td></tr>';
+      $('#dqCount').textContent = issues.length ? issues.length + ' item' + (issues.length === 1 ? '' : 's') : 'all clear';
+      $('#dqList').innerHTML = issues.map(function (i) { return '<li class="dq-' + i.severity + '"><span class="dq-kind">' + esc(i.kind) + '</span>' + esc(i.text) + '</li>'; }).join('') || '<li class="sub">Nothing to fix.</li>';
+      paintCapMap(hs);
+    }).catch(function (e) { GH.toast('Network view unavailable — ' + e.message); });
+  }
+  function paintCapMap(hs) {
+    var box = $('#capMap'); if (!box || !GH.maps.available()) return;
+    if (!capMap.map) { capMap.map = GH.maps.create(box, { zoom: 11, scrollWheelZoom: true }); capMap.layer = L.layerGroup().addTo(capMap.map); }
+    else capMap.map.invalidateSize();
+    capMap.layer.clearLayers();
+    var pts = [];
+    hs.forEach(function (h) {
+      if (h.lat == null) return;
+      var c = h.capacity || {};
+      L.circleMarker([h.lat, h.lng], { radius: 11, weight: 3, color: '#fff', fillOpacity: 1, fillColor: { open: '#16A34A', full: '#F59E0B', diversion: '#DC2626', unknown: '#94A3B8' }[h.state] })
+        .bindTooltip('<b>' + esc(h.name) + '</b><br>' + STATE_WORDS[h.state] + (h.capacity ? ' · ' + (c.resus_bays_available | 0) + ' beds · ' + (c.ventilators_available | 0) + ' ventilators' : ''))
+        .addTo(capMap.layer);
+      pts.push([h.lat, h.lng]);
+    });
+    if (!capMap.fitted && pts.length) { capMap.map.fitBounds(L.latLngBounds(pts).pad(0.2), { maxZoom: 13 }); capMap.fitted = true; }
+  }
+
+  /* ── v9.8: benchmarks + the weekly report ──────────────────────────────── */
+  function benQuery() {
+    if (!$('#benTo').value) { var t = new Date(); $('#benTo').value = isoDay(t); $('#benFrom').value = isoDay(new Date(t.getTime() - 6 * 86400000)); }
+    return 'from=' + encodeURIComponent($('#benFrom').value) + '&to=' + encodeURIComponent($('#benTo').value);
+  }
+  function loadBenchmarks() {
+    GH.api('/admin/benchmarks?' + benQuery()).then(function (b) {
+      $('#benRows').innerHTML = (b.hospitals || []).map(function (h) {
+        var bad = h.offload_within_standard_pct != null && h.offload_within_standard_pct < 90;
+        return '<tr><td><b>' + esc(h.name) + '</b></td><td>' + h.offered + '</td><td>' + h.accepted + '</td><td>' + h.declined + '</td>' +
+          '<td>' + (h.accept_rate_pct == null ? '—' : h.accept_rate_pct + '%') + '</td><td>' + (h.median_seconds_to_accept == null ? '—' : GH.secs(h.median_seconds_to_accept)) + '</td>' +
+          '<td>' + (h.median_offload_minutes == null ? '—' : h.median_offload_minutes + ' min') + '</td>' +
+          '<td>' + (h.offload_within_standard_pct == null ? '<span class="sub">no handovers</span>' : '<span class="bench-pill ' + (bad ? 'is-bad' : 'is-good') + '">' + h.offload_within_standard_pct + '%</span>') + '</td>' +
+          '<td>' + (h.median_warning_minutes == null ? '—' : h.median_warning_minutes + ' min') + '</td></tr>';
+      }).join('') || '<tr><td colspan="9" class="table-empty">No cases in this period.</td></tr>';
+    }).catch(function (e) { $('#benRows').innerHTML = '<tr><td colspan="9" class="table-empty">' + esc(e.message) + '</td></tr>'; });
+  }
+
+  /* ── v9.8: clock + today's arrivals ───────────────────────────────────── */
+  function tickAdminClock() {
+    var c = $('#adminClock'); if (!c) return;
+    var now = new Date();
+    c.innerHTML = '<b>' + now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) + '</b><small>' + now.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' }) + '</small>';
+  }
+  function loadArrivals() {
+    var midnight = new Date(); midnight.setHours(0, 0, 0, 0);
+    GH.api('/admin/arrivals?since=' + encodeURIComponent(midnight.toISOString())).then(function (b) {
+      $('#arrCount').textContent = b.count;
+      $('#arrDate').textContent = new Date().toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+      $('#arrList').innerHTML = (b.arrivals || []).map(function (r) {
+        return '<li><time>' + esc(new Date(r.arrived_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })) + '</time><span><b>' + esc(r.chief_complaint || 'Emergency') + ' → ' + esc(r.hospital || '—') + '</b><small><span class="mono">' + esc(r.case_code) + '</span> · ' + esc(r.priority || '') +
+          (r.ambulance ? ' · ' + esc(r.ambulance) : '') + (r.offload_minutes != null ? ' · offload ' + r.offload_minutes + ' min' : '') + '</small></span></li>';
+      }).join('');
+      $('#arrEmpty').hidden = b.count > 0;
+    }).catch(function () {});
   }
 
   /* ── a hospital's logo on its ER desk ───────────────────────────────────── */
@@ -209,6 +316,7 @@
         .catch(function (e) { GH.toast(e.message); btn.disabled = false; });
     }
     if (what === 'logo') return logoSheet(acc.hospital_id, name, acc.hospital && acc.hospital.logo_url);
+    if (what === 'caps') return capsSheet(acc.hospital_id, name);
     if (what === 'relogin') return reloginSheet(id, name, acc.relogin_minutes == null ? null : Number(acc.relogin_minutes));
     var ask = { reset: 'Reset the password for ' + name + '? Their current sessions end and they get a new temporary password.',
       code: 'Issue a new activation code for ' + name + '? Any earlier code stops working; if the login is in use, its password stops working and the hospital chooses a new username and password with the code.',
@@ -641,6 +749,10 @@
     if (tab === 'ambulances') loadAmbulances();
     if (tab === 'audit') loadAudit();
     if (tab === 'metrics') loadMetrics();
+    if (tab === 'network') loadNetwork();
+    if (tab === 'benchmarks') loadBenchmarks();
+    if (tab === 'live') loadArrivals();
+    if (tab === 'accounts' && !caps.labels) loadCaps();
   }
 
   /* ── pilot metrics ───────────────────────────────────────────────────── */
@@ -775,6 +887,12 @@
     });
     $('#auditRefresh').addEventListener('click', loadAudit);
     $('#metRefresh').addEventListener('click', loadMetrics);
+    $('#netRefresh').addEventListener('click', loadNetwork);
+    $('#benRefresh').addEventListener('click', loadBenchmarks);
+    $('#reportBtn').addEventListener('click', function () { window.open('report.html?' + benQuery(), '_blank', 'noopener'); });
+    tickAdminClock(); setInterval(tickAdminClock, 1000);
+    setInterval(function () { if (!$('[data-pane="live"]').hidden) loadArrivals(); }, 60000);
+    loadCaps();
     $('#metCsv').addEventListener('click', downloadMetrics);
     ['metFrom', 'metTo', 'metHospital'].forEach(function (id) { $('#' + id).addEventListener('change', loadMetrics); });
     $('#adminSignOut').addEventListener('click', function () { window.GHSignOut(); });
