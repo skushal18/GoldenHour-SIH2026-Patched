@@ -3,12 +3,15 @@
    Run: node build.mjs   (no dependencies) */
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.join(ROOT, 'public');
 const REPO = 'https://github.com/skushal18/GoldenHour-SIH2026-Patched';
 const read = f => JSON.parse(fs.readFileSync(path.join(ROOT, f), 'utf8'));
+/* Content hash per file, so a changed stylesheet or script gets a new URL and no browser keeps an old copy. */
+const ver = f => crypto.createHash('sha256').update(fs.readFileSync(path.join(ROOT, 'assets', f))).digest('hex').slice(0, 10);
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 /* ---------- Icons (24px, stroke) ---------- */
@@ -74,7 +77,7 @@ function head(page, title, desc) {
 <meta property="og:image" content="assets/shots/desk-board.webp">
 <link rel="icon" href="assets/img/favicon.png">
 <link rel="preload" href="assets/fonts/google-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="assets/site.css">
+<link rel="stylesheet" href="assets/site.css?v=${ver('site.css')}">
 <script>document.documentElement.classList.add('js')</script>
 </head>
 <body data-page="${page}">
@@ -113,7 +116,7 @@ const FOOT = `</main>
 </footer>
 <script src="assets/vendor/gsap.min.js" defer></script>
 <script src="assets/vendor/ScrollTrigger.min.js" defer></script>
-<script src="assets/site.js" defer></script>
+<script src="assets/site.js?v=${ver('site.js')}" defer></script>
 </body>
 </html>
 `;
