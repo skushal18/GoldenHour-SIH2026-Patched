@@ -211,6 +211,7 @@ async function initStoreWhenReachable() {
     if (pool) {
       const caps = await capacity.attachPersistence(pool);
       await require('./services/brandingService').attachPersistence(pool);
+      await require('./services/profileService').attachPersistence(pool);
       await require('./services/sessionService').attachPersistence(pool);
       const evts = await audit.attachPersistence(pool);
       console.log('🗃️  Restored ' + caps + ' capacity records and ' + evts + ' case events');

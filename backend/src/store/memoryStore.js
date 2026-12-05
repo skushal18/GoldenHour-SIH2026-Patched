@@ -75,6 +75,14 @@ function createMemoryStore() {
         if (ex){ ex.status='PENDING'; ex.distance_km=t.distance_km; } else r.targets.push(Object.assign({}, t, { status:'PENDING' })); }
       return { ok:true, record:r };
     },
+    /* v9.8: the case's own extras (messages, bay, checklists, teams…).
+       mutate(record) changes the record in place, or returns
+       { error: 'REASON' } to refuse without changing anything. */
+    async updateSnapshot(code, mutate){ const r=broadcasts.get(code); if (!r) return { ok:false, reason:'NOT_FOUND' };
+      const copy=JSON.parse(JSON.stringify(r)); const out=mutate(copy);
+      if (out && out.error) return { ok:false, reason:out.error };
+      Object.assign(r, copy); return { ok:true, record:r };
+    },
     async markArrived(code){ const r=broadcasts.get(code); if (!r) return { ok:false, reason:'NOT_FOUND' };
       if (r.status==='ARRIVED') return { ok:true, record:r, already:true };
       if (r.status!=='ACCEPTED') return { ok:false, reason:'NOT_ACCEPTED' };

@@ -21,6 +21,9 @@ const match = require('./matchService');
 const audit = require('./auditService');
 const directory = require('./directoryService');
 const deskLocation = require('./deskLocationService');
+const screens = require('./screenService');
+const profile = require('./profileService');
+const extras = require('./caseExtrasService');
 
 const num = v => (v === null || v === undefined || v === '' || isNaN(Number(v)) ? null : Number(v));
 const text = v => {
@@ -62,7 +65,19 @@ function targetFrom(h, lat, lng) {
   };
 }
 
-async function resolveTargets(origin, radiusKm) {
+async function resolveTargets(origin, radiusKm, screenEval) {
+  const inRange = await resolveInRange(origin, radiusKm);
+  const required = screenEval && Array.isArray(screenEval.required) ? screenEval.required : [];
+  if (!required.length || security.deskAuthMode() !== 'jwt') return { targets: inRange, match: null };
+  const capable = inRange.filter(t => required.every(cap => profile.has(t.hospital_id, cap)));
+  /* A screened case goes only to the hospitals that can treat it — when there
+     are any in range. Otherwise everyone in range gets it, and says so. */
+  return capable.length
+    ? { targets: capable, match: { required, matched: true, capable: capable.length, in_range: inRange.length } }
+    : { targets: inRange, match: { required, matched: false, capable: 0, in_range: inRange.length } };
+}
+
+async function resolveInRange(origin, radiusKm) {
   const lat = origin ? num(origin.lat) : null;
   const lng = origin ? num(origin.lng) : null;
   const radius = num(radiusKm) || 15;
@@ -148,6 +163,13 @@ function toDashboardCard(record, hospitalId) {
        the patient after accepting): who, why and when. */
     transferred_from: Array.isArray(record.transfers) && record.transfers.length ? record.transfers[record.transfers.length - 1] : null,
     transfers: Array.isArray(record.transfers) ? record.transfers : [],
+    /* v9.8 */
+    image_tags: Array.isArray(record.image_tags) ? record.image_tags : [],
+    handover: record.handover || null,
+    screen: record.screen || null,
+    capability_match: record.capability_match || null,
+    priority_now: record.priority_now || null,
+    extras: mine && (Number(hospitalId) === Number(record.accepted_hospital_id)) ? extras.view(record) : null,
   };
 }
 
@@ -172,6 +194,10 @@ function toAmbulanceStatus(record) {
     const t = record.transfers[record.transfers.length - 1];
     body.transfer = { from: t.from_name, reason: t.reason_label, note: t.note || null, mode: t.mode, to: t.to_name || null, at: t.at, by: t.by || 'hospital' };
   }
+  /* v9.8: the shared working parts (messages, bay, ER prep, teams). */
+  if (record.status === 'ACCEPTED' || record.status === 'ARRIVED') body.extras = extras.view(record);
+  if (record.screen && record.screen.label) body.screen = { label: record.screen.label, result: record.screen.result };
+  if (record.capability_match) body.capability_match = record.capability_match;
   if (Array.isArray(record.call_ahead) && record.call_ahead.length &&
       (record.status !== 'ACCEPTED' && record.status !== 'ARRIVED')) {
     body.call_ahead = record.call_ahead;
@@ -263,6 +289,27 @@ async function retargetHospital(hospitalId) {
   return n;
 }
 
+/* ── Handover (ATMIST) ─────────────────────────────────────────────────
+   Age and Signs come from the case itself; the crew adds Time (how long ago
+   it happened), Mechanism, Injuries/illness and Treatment given. */
+const IMAGE_TAGS = ['ecg', 'scene', 'wound', 'medicine', 'other'];
+const TREATMENTS = {
+  oxygen: 'Oxygen', iv_access: 'IV access', iv_fluids: 'IV fluids', cpr: 'CPR', defib: 'Defibrillation',
+  airway: 'Airway adjunct', c_collar: 'Cervical collar', splint: 'Splint', tourniquet: 'Tourniquet',
+  dressing: 'Pressure dressing', aspirin: 'Aspirin', nitrate: 'GTN / nitrate', glucose: 'Glucose given',
+  nebuliser: 'Nebuliser', pain_relief: 'Pain relief', adrenaline: 'Adrenaline',
+};
+function cleanHandover(h) {
+  if (!h || typeof h !== 'object') return null;
+  const out = {
+    minutes_ago: num(h.minutes_ago),
+    mechanism: text(h.mechanism) ? String(h.mechanism).slice(0, 120) : null,
+    injuries: text(h.injuries) ? String(h.injuries).slice(0, 200) : null,
+    treatment: Array.isArray(h.treatment) ? Array.from(new Set(h.treatment.filter(t => TREATMENTS[t]))) : [],
+  };
+  return out.minutes_ago === null && !out.mechanism && !out.injuries && !out.treatment.length ? null : out;
+}
+
 /* ── Create ─────────────────────────────────────────────────────────── */
 async function createBroadcast(body, io, opts) {
   const unit = opts && opts.ambulance ? opts.ambulance : null;
@@ -270,7 +317,9 @@ async function createBroadcast(body, io, opts) {
   const payload = body || {};
   const vitals = payload.vitals || {};
   const priority = computePriority(vitals, payload.consciousness, payload.case_type_id);
-  const targets = await resolveTargets(payload.origin, payload.broadcast_radius_km);
+  const screenEval = screens.evaluate(payload.screen, { age: num(payload.age), category: categoryFor(payload.case_type_id) });
+  const resolved = await resolveTargets(payload.origin, payload.broadcast_radius_km, screenEval);
+  const targets = resolved.targets;
   const callAhead = await callAheadOptions(payload.origin, payload.broadcast_radius_km, targets.map(t => t.hospital_id));
   const crewToken = newCrewToken();
   const createdAt = new Date();
@@ -310,6 +359,12 @@ async function createBroadcast(body, io, opts) {
     /* The signed-in vehicle that sent the case; the body cannot claim another. */
     ambulance: unit,
     images: Array.isArray(payload.images) ? payload.images.slice(0, 4) : [],
+    /* v9.8: what each photo is (ECG first), the ATMIST handover and the
+       field screen, and how the screen chose the hospitals. */
+    image_tags: Array.isArray(payload.image_tags) ? payload.image_tags.slice(0, 4).map(t => (IMAGE_TAGS.indexOf(t) !== -1 ? t : 'other')) : [],
+    handover: cleanHandover(payload.handover),
+    screen: screenEval,
+    capability_match: resolved.match,
     targets,
     /* v5 */
     track: [], last_position: null, live_eta_minutes: null, eta_source: 'crew',
@@ -496,6 +551,27 @@ async function updatePatient(caseCode, patch, io) {
   }
   audit.record(caseCode, 'PATIENT_UPDATED', { changed }, { kind:'crew' });
 
+  /* v9.8 — the patient got worse: the priority went up, or a critical sign
+     appeared that was not there. The receiving desk is alerted at once. */
+  const RANK = { GREEN: 0, AMBER: 1, RED: 2 };
+  const prevPriority = record.priority_now || record.priority;
+  const nowPriority = computePriority(cleanPatient.vitals, cleanPatient.consciousness, record.case_type_id);
+  const prevFlags = criticalFlags((before && before.vitals) || {}, before && before.consciousness, record.case_type_id);
+  const nowFlags = criticalFlags(cleanPatient.vitals || {}, cleanPatient.consciousness, record.case_type_id);
+  const newFlags = Object.keys(nowFlags).filter(k => nowFlags[k] && !prevFlags[k]);
+  const worse = RANK[nowPriority] > RANK[prevPriority] || newFlags.length > 0;
+  if (nowPriority !== prevPriority || worse) {
+    const det = worse ? { at: updatedAt, from: prevPriority, to: nowPriority, new_flags: newFlags } : null;
+    const snap = await store.updateSnapshot(caseCode, r => { r.priority_now = nowPriority; if (det) r.deterioration = det; });
+    if (snap && snap.ok) result.record = snap.record;
+    if (det) {
+      audit.record(caseCode, 'DETERIORATED', det, { kind: 'crew' });
+      if (io && result.record.accepted_hospital_id) {
+        io.to(`hospital_${result.record.accepted_hospital_id}`).emit('case:deteriorated', Object.assign({ case_code: caseCode }, det));
+      }
+    }
+  }
+
   const accepted = result.record.accepted_hospital_id;
   if (io && accepted) {
     const card = toDashboardCard(result.record, accepted);
@@ -674,6 +750,7 @@ async function crewDivert(caseCode, body, io) {
 }
 
 module.exports = {
+  IMAGE_TAGS, TREATMENTS, cleanHandover,
   transferOptions, transferBroadcast, crewDivert, TRANSFER_REASONS, DIVERT_REASONS,
   crewTokenValid, hashToken, callAheadOptions,
   CASE_TYPES, createBroadcast, acceptBroadcast, declineBroadcast, cancelBroadcast,

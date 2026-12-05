@@ -125,6 +125,14 @@ const TABLES = {
     UNIQUE KEY uniq_ambulance_registration (registration),
     UNIQUE KEY uniq_ambulance_code (code_hash)
   )`,
+  /* v9.8: what each hospital can do (capability tags, set by an
+     administrator) and who to call for each team (set by the desk). */
+  hospital_profile: `CREATE TABLE IF NOT EXISTS hospital_profile (
+    hospital_id INT PRIMARY KEY,
+    profile JSON NOT NULL,
+    updated_by VARCHAR(64) NULL,
+    updated_at DATETIME NOT NULL
+  )`,
   /* v9: each hospital's logo, set by an administrator (brandingService). */
   hospital_branding: `CREATE TABLE IF NOT EXISTS hospital_branding (
     hospital_id INT PRIMARY KEY,

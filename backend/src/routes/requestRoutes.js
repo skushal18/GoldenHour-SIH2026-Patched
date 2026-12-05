@@ -223,6 +223,28 @@ router.post('/requests/:code/divert', broadcastLimiter, async (req, res, next) =
   } catch (err) { next(err); }
 });
 
+/* v9.8: the crew's side of the working parts — messages with the ER and
+   the on-the-way checklist. */
+const extras = require('../services/caseExtrasService');
+const extrasLimiter = createRateLimiter({ windowMs: 60_000, max: 120, name: 'case-extras' });
+router.post('/requests/:code/message', extrasLimiter, async (req, res, next) => {
+  try {
+    if (!(await loadForCrew(req, res))) return;
+    const r = await extras.addMessage(req.params.code, { kind: 'crew' }, (req.body || {}).text, req.app.get('io'));
+    if (!r.ok) return res.status(r.status || 409).json({ success: false, reason: r.reason, message: r.message });
+    res.json(Object.assign({ success: true, message: r.message }, toAmbulanceStatus(r.record)));
+  } catch (err) { next(err); }
+});
+router.post('/requests/:code/checklist', extrasLimiter, async (req, res, next) => {
+  try {
+    if (!(await loadForCrew(req, res))) return;
+    const b = req.body || {};
+    const r = await extras.setCrewItem(req.params.code, b.item, b.done !== false, req.app.get('io'));
+    if (!r.ok) return res.status(r.status || 409).json({ success: false, reason: r.reason, message: r.message });
+    res.json(Object.assign({ success: true }, toAmbulanceStatus(r.record)));
+  } catch (err) { next(err); }
+});
+
 /* Nobody took the case (every hospital declined, or none answered before it
    expired): the nearest government hospital with an emergency department,
    by road, never one of the hospitals already asked. `lat`/`lng` are where
