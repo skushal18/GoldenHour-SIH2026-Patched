@@ -7,7 +7,6 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.join(ROOT, 'public');
-const LIVE = 'https://d1k7k7ahunvfhc.cloudfront.net';
 const REPO = 'https://github.com/skushal18/GoldenHour-SIH2026-Patched';
 const read = f => JSON.parse(fs.readFileSync(path.join(ROOT, f), 'utf8'));
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -87,7 +86,7 @@ function head(page, title, desc) {
     <ul class="nav-links" id="navLinks">
       ${NAV.map(([href, label]) => `<li><a href="${href}"${href === page ? ' aria-current="page"' : ''}>${label}</a></li>`).join('\n      ')}
     </ul>
-    <a class="btn btn-sun btn-sm nav-cta" href="${LIVE}/" target="_blank" rel="noopener">Open live system ${icon('arrowRight')}</a>
+    <a class="btn btn-sun btn-sm nav-cta" href="index.html#demo">${icon('play')} Watch the demo</a>
     <button class="menu-btn" id="menuBtn" aria-expanded="false" aria-controls="navLinks" aria-label="Menu">${icon('menu')}</button>
   </nav>
 </header>
@@ -104,8 +103,8 @@ const FOOT = `</main>
       </div>
       <div><h4>Product</h4><ul>
         <li><a href="index.html#how">How it works</a></li><li><a href="index.html#demo">Demo</a></li><li><a href="showcase.html">Showcase</a></li><li><a href="index.html#products">The three parts</a></li></ul></div>
-      <div><h4>Live system</h4><ul>
-        <li><a href="${LIVE}/" target="_blank" rel="noopener">Start page</a></li><li><a href="${LIVE}/hospital/" target="_blank" rel="noopener">ER desk</a></li><li><a href="${LIVE}/ambulance/" target="_blank" rel="noopener">Ambulance app (web)</a></li><li><a href="${LIVE}/admin/" target="_blank" rel="noopener">Admin console</a></li></ul></div>
+      <div><h4>See it</h4><ul>
+        <li><a href="index.html#demo">Recorded demo</a></li><li><a href="showcase.html#desk">ER desk screens</a></li><li><a href="showcase.html#app">Ambulance app screens</a></li><li><a href="showcase.html#admin">Admin console screens</a></li></ul></div>
       <div><h4>Team</h4><ul>
         <li><a href="about.html">About</a></li><li><a href="developers.html">Developers</a></li><li><a href="${REPO}" target="_blank" rel="noopener">Source code</a></li><li><a href="contact.html">Contact</a></li></ul></div>
     </div>
@@ -119,7 +118,7 @@ const FOOT = `</main>
 </html>
 `;
 
-const browser = (src, alt, url = 'd1k7k7ahunvfhc.cloudfront.net/hospital/', w = 2160, h = 1350) =>
+const browser = (src, alt, url = 'GoldenHour · ER desk', w = 2160, h = 1350) =>
   `<div class="browser"><div class="browser-bar" aria-hidden="true"><i></i><i></i><i></i><span>${url}</span></div><img src="${src}" alt="${esc(alt)}" width="${w}" height="${h}" loading="lazy" decoding="async"></div>`;
 const phone = (src, alt) => `<div class="phone"><img src="${src}" alt="${esc(alt)}" width="780" height="1688" loading="lazy" decoding="async"></div>`;
 const fmt = t => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
@@ -284,7 +283,7 @@ function home() {
           <li>${icon('shield')}<span><b>Audit log, authenticator codes</b> and de-identified metrics export.</span></li>
         </ul>
       </div>
-      <div class="pp-visual">${browser('assets/shots/admin-network.webp', 'Admin console: network capacity map and table', 'd1k7k7ahunvfhc.cloudfront.net/admin/')}</div>
+      <div class="pp-visual">${browser('assets/shots/admin-network.webp', 'Admin console: network capacity map and table', 'GoldenHour · Admin console')}</div>
     </div>
   </div>
 </section>
@@ -320,10 +319,10 @@ function home() {
   <div class="wrap">
     <div class="cta" data-reveal>
       <div class="cta-sun" aria-hidden="true"></div>
-      <h2 style="position:relative">See it working, live.</h2>
-      <p style="position:relative">The system runs on AWS today: the ER desk, the admin console and the ambulance app.</p>
+      <h2 style="position:relative">See every screen in action.</h2>
+      <p style="position:relative">Browse the ER desk, the ambulance app and the admin console, screen by screen, with recorded demos.</p>
       <div class="hero-actions" style="position:relative">
-        <a class="btn btn-sun" href="${LIVE}/" target="_blank" rel="noopener">Open the live system ${icon('arrowRight')}</a>
+        <a class="btn btn-sun" href="showcase.html">Open the showcase ${icon('arrowRight')}</a>
         <a class="btn btn-ghost" href="contact.html">Talk to the team</a>
       </div>
     </div>
@@ -409,7 +408,7 @@ function showcase() {
       ${navBtn('admin', 'settings', 'Admin console', n('admin'), false)}
     </ul>
     <div class="side-extra" style="padding:14px 10px 6px;border-top:1px solid var(--line);margin-top:8px">
-      <a class="btn btn-sun btn-sm" style="width:100%" href="${LIVE}/" target="_blank" rel="noopener">Try it live ${icon('arrowRight')}</a>
+      <a class="btn btn-sun btn-sm" style="width:100%" href="contact.html">Talk to the team ${icon('arrowRight')}</a>
     </div>
   </aside>
   <div class="dash-main">
@@ -617,7 +616,7 @@ function contact() {
     <div>
       <a class="mail-card" href="mailto:mihirmishra747@gmail.com" data-reveal><div class="avatar">MM</div><div><b>Mihir Mishra</b><span>mihirmishra747@gmail.com</span></div></a>
       <a class="mail-card" href="mailto:kushal.sentheel@gmail.com" data-reveal><div class="avatar">KS</div><div><b>Kushal S</b><span>kushal.sentheel@gmail.com</span></div></a>
-      <div class="principle" data-reveal style="margin-top:26px"><h3>${icon('building')} Want to try it?</h3><p>Open the <a href="${LIVE}/" target="_blank" rel="noopener">live system</a>, or ask us for a hospital login and an ambulance sign-in code for your pilot.</p></div>
+      <div class="principle" data-reveal style="margin-top:26px"><h3>${icon('building')} Want a walkthrough?</h3><p>Ask us for a guided demo or a pilot for your hospital or ambulance service. Meanwhile, the <a href="showcase.html">showcase</a> has every screen and the recorded demos.</p></div>
     </div>
     <form class="form" id="contactForm" data-reveal novalidate>
       <div class="row2">
