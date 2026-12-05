@@ -1,0 +1,29 @@
+{
+ "duration": 30.5,
+ "chapters": [
+  {
+   "t": 0,
+   "label": "Live: every case in the network, today's arrivals"
+  },
+  {
+   "t": 6.2,
+   "label": "Network capacity: who is open, full or on diversion"
+  },
+  {
+   "t": 14.1,
+   "label": "Benchmarks against the 30-minute offload standard"
+  },
+  {
+   "t": 16.8,
+   "label": "Hospital accounts and capability tags"
+  },
+  {
+   "t": 24,
+   "label": "Every ambulance, its phone and crew"
+  },
+  {
+   "t": 26.7,
+   "label": "Pilot metrics and de-identified export"
+  }
+ ]
+}
