@@ -10,7 +10,7 @@ set -euxo pipefail
 exec > >(tee -a /var/log/goldenhour-setup.log) 2>&1
 
 BRANCH=Patch-2
-REPO=https://github.com/skushal18/GoldenHour-SIH2026-Patched.git
+REPO=https://github.com/skushal18/GoldenHour.git
 
 dnf install -y git mariadb105-server tar gzip
 

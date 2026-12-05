@@ -1,6 +1,6 @@
 # GoldenHour v5
 
-Rebuilt from `skushal18/GoldenHour-SIH2026-Patched` per the spec in
+Rebuilt from `skushal18/GoldenHour` per the spec in
 `GoldenHour-v5-Redesign-and-Features.md` (Parts I–V of v5 design system,
 live tracking, capacity, audit/analytics, offline outbox, asset map).
 

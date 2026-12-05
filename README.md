@@ -184,6 +184,10 @@ shared/         design tokens and the contrast checker
 
 Golden hour concept (R. Adams Cowley, University of Maryland Shock Trauma) · [National Hospital Directory, Government of India](https://www.data.gov.in/resource/national-hospital-directory-geo-code-and-additional-parameters-updated-till-last-month) (GODL-India) · [OpenStreetMap](https://www.openstreetmap.org/copyright) and its [tile usage policy](https://operations.osmfoundation.org/policies/tiles/) · [OSRM HTTP API](https://project-osrm.org/docs/v5.24.0/api/) · [Google Maps URLs](https://developers.google.com/maps/documentation/urls/get-started) · [Leaflet](https://leafletjs.com/) · [Capacitor](https://capacitorjs.com/) · [Socket.IO](https://socket.io/) · [AWS Elastic Beanstalk](https://docs.aws.amazon.com/elasticbeanstalk/) · [Inter](https://rsms.me/inter/) (OFL).
 
+## Team
+
+Built by four college students: **Mihir Mishra** (team lead), **Kushal S**, **Kousthub R Aithal** and **Lakshitha M**.
+
 ---
 
-Built for Smart India Hackathon 2026. MIT licence.
+MIT licence.

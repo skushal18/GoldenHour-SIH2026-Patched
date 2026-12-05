@@ -1,6 +1,6 @@
 # Hospital arrival and live ambulance tracking
 
-Based on GoldenHour-SIH2026-Patched, branch Patch-2, commit
+Based on GoldenHour, branch Patch-2, commit
 5b3f4e9e2e6d2851d2e66e958af6a1bde9c03609. All 173 original files were
 checked against the GitHub tree's blob hashes before editing.
 
@@ -17,7 +17,7 @@ resurrect an arrived case.
 The new POST /api/v1/desk/arrived/:caseCode endpoint uses the existing deskGuard
 identity rather than trusting hospital_id in the request body. Only the
 accepting hospital can finish that case. JWT mode enforces the signed identity;
-the existing IP/hackathon mode still has its original demo identity rules.
+the existing IP (LAN demo) mode still has its original demo identity rules.
 No authentication mode, Railway environment or credentials were changed.
 
 The dashboard now shows a local GPS trail with ambulance and hospital markers,

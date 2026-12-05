@@ -545,3 +545,12 @@ body { background: var(--bg); color: var(--text); }
 .cta { background: radial-gradient(120% 140% at 50% 0%, #ffb547 0%, #ff8a2a 34%, #e8532b 68%, #b8324a 100%); box-shadow: 0 40px 80px -40px rgba(232, 83, 43, .55); }
 .cta .btn-ghost { background: transparent; color: #fff; box-shadow: none; }
 .cta .btn-ghost:hover { background: rgba(255, 255, 255, .14); }
+
+/* Team of four: compact cards, lead first */
+.team { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.person { padding: 26px; }
+.person h3 { font-size: 21px; margin-top: 18px; }
+.avatar { width: 68px; height: 68px; border-radius: 22px; font-size: 24px; }
+.lead-person { background: linear-gradient(160deg, #ffe9c7, #ffffff 60%); box-shadow: 0 0 0 1.5px rgba(194, 106, 0, .35), var(--soft); }
+@media (max-width: 1000px) { .team { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .team { grid-template-columns: minmax(0, 1fr); } }

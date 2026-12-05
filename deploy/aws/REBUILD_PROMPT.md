@@ -3,7 +3,7 @@
 Works in Claude Code on the web (cloud session, AWS connector enabled) or in Claude Code with the AWS CLI signed in to account 109933871250. Open this repository on branch `Patch-2` and paste everything inside the block.
 
 ```text
-You are rebuilding GoldenHour (SIH 2026 emergency pre-arrival system: ambulance app → hospital ER desks) as a three-tier application fully managed on AWS. Read README.md, deploy/aws/README.md and backend/src first, and keep every existing feature and test working.
+You are rebuilding GoldenHour (emergency pre-arrival system: ambulance app → hospital ER desks) as a three-tier application fully managed on AWS. Read README.md, deploy/aws/README.md and backend/src first, and keep every existing feature and test working.
 
 ## AWS context
 - Account 109933871250, region ap-southeast-2 (Sydney) ONLY — other regions are blocked by an organisation policy.
@@ -18,7 +18,7 @@ You are rebuilding GoldenHour (SIH 2026 emergency pre-arrival system: ambulance 
 3. Data tier — Amazon RDS for MySQL 8.0, db.t4g.micro, 20 GB gp3, encrypted, automated backups (7 days), NOT publicly accessible, in private subnets, security group allowing 3306 only from the Beanstalk instance security group.
 - Secrets: RDS-managed master password in AWS Secrets Manager; a separate Secrets Manager secret for JWT_SECRET (48 random bytes) and the first SUPER_ADMIN password. The app reads them at startup (use Beanstalk environment secrets or a small loader using the AWS SDK with the instance role). No secret may appear in code, git, CDK output, logs or chat.
 - Monitoring: CloudWatch Logs streaming from Beanstalk, an alarm on /health failures and on RDS CPU/storage, and an AWS Budgets alert at US$20/month emailed to kushal.sentheel@gmail.com.
-- CI/CD: GitHub Actions workflow that deploys the backend to Beanstalk and syncs the front-ends to S3 (+ CloudFront invalidation) on every push to Patch-2, authenticating with GitHub OIDC (an IAM role trusted only for repo skushal18/GoldenHour-SIH2026-Patched, branch Patch-2). No long-lived AWS keys in GitHub.
+- CI/CD: GitHub Actions workflow that deploys the backend to Beanstalk and syncs the front-ends to S3 (+ CloudFront invalidation) on every push to Patch-2, authenticating with GitHub OIDC (an IAM role trusted only for repo skushal18/GoldenHour, branch Patch-2). No long-lived AWS keys in GitHub.
 
 ## Database: 100 hospitals in RDS
 - Create a `hospitals` table in RDS (id = the directory id from data/hospitals/india_hospitals.csv, name, state, district, pincode, address, phone, ownership, lat, lng, coord_source, active).

@@ -1,4 +1,4 @@
-/* Hackathon laptop map. In production the same demo code accepts the JWT
+/* LAN demo laptop map. In production the same demo code accepts the JWT
    identity from authRoutes — this file only matters while DESK_AUTH != 'jwt'. */
 'use strict';
 const LAPTOPS = [

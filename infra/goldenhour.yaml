@@ -1,6 +1,6 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Description: >-
-  GoldenHour (SIH 2026) - three tiers in ap-southeast-2. Presentation: private
+  GoldenHour - three tiers in ap-southeast-2. Presentation: private
   S3 + CloudFront (OAC). Application: Elastic Beanstalk Node.js 22 single
   instance behind CloudFront. Data: RDS for MySQL 8.4 in private subnets.
   Secrets in Secrets Manager, logs and alarms in CloudWatch, a monthly budget.
@@ -79,7 +79,7 @@ Parameters:
       (this account's organisation SCP currently denies iam:*OpenIDConnectProvider*).
   GitHubRepo:
     Type: String
-    Default: skushal18/GoldenHour-SIH2026-Patched
+    Default: skushal18/GoldenHour
   GitHubBranch:
     Type: String
     Default: Patch-2

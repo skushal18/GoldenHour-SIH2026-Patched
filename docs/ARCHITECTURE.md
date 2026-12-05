@@ -173,7 +173,7 @@ added:
 **ER desk board** (`backend/public/hospital/`) — new. Identifies itself from
 `/desk/me`, joins its room over the socket, renders a card per incoming case,
 and removes the card on `broadcast:claimed`. It re-renders the whole board on
-every change; at hackathon volumes that is simpler and less fragile than
+every change; at pilot volumes that is simpler and less fragile than
 diffing, and the leaving card is animated out before the re-render.
 
 ---
@@ -227,7 +227,7 @@ wrong city.
 | `?hospital=2` | changes identity (that is the point) | ignored |
 | HTTP | open | `authenticateToken` + role `HOSPITAL_STAFF`/`ADMIN` |
 | Socket | joins its room on connect | no valid token → `hospital:rejected` and disconnected |
-| Correct for | a closed hackathon LAN | anything reachable from elsewhere |
+| Correct for | a closed demo LAN | anything reachable from elsewhere |
 
 The socket half matters as much as the HTTP half. A board that could not read
 `/desk/queue` but could still join `hospital_2` over Socket.IO would receive
