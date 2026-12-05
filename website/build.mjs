@@ -3,12 +3,15 @@
    Run: node build.mjs   (no dependencies) */
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.join(ROOT, 'public');
 const REPO = 'https://github.com/skushal18/GoldenHour-SIH2026-Patched';
 const read = f => JSON.parse(fs.readFileSync(path.join(ROOT, f), 'utf8'));
+/* Content hash per file, so a changed stylesheet or script gets a new URL and no browser keeps an old copy. */
+const ver = f => crypto.createHash('sha256').update(fs.readFileSync(path.join(ROOT, 'assets', f))).digest('hex').slice(0, 10);
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 /* ---------- Icons (24px, stroke) ---------- */
@@ -67,14 +70,14 @@ function head(page, title, desc) {
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>${esc(title)}</title>
 <meta name="description" content="${esc(desc)}">
-<meta name="theme-color" content="#060b1a">
+<meta name="theme-color" content="#f6f7fb">
 <meta property="og:title" content="${esc(title)}">
 <meta property="og:description" content="${esc(desc)}">
 <meta property="og:type" content="website">
 <meta property="og:image" content="assets/shots/desk-board.webp">
 <link rel="icon" href="assets/img/favicon.png">
 <link rel="preload" href="assets/fonts/google-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="assets/site.css">
+<link rel="stylesheet" href="assets/site.css?v=${ver('site.css')}">
 <script>document.documentElement.classList.add('js')</script>
 </head>
 <body data-page="${page}">
@@ -113,7 +116,7 @@ const FOOT = `</main>
 </footer>
 <script src="assets/vendor/gsap.min.js" defer></script>
 <script src="assets/vendor/ScrollTrigger.min.js" defer></script>
-<script src="assets/site.js" defer></script>
+<script src="assets/site.js?v=${ver('site.js')}" defer></script>
 </body>
 </html>
 `;
@@ -583,19 +586,19 @@ function developers() {
 ` + FOOT;
 }
 function archSvg() {
-  const box = (x, y, w, h, t, s, c) => `<g><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="16" fill="rgba(255,255,255,.04)" stroke="${c}" stroke-width="1.5"/><text x="${x + w / 2}" y="${y + h / 2 - 4}" text-anchor="middle" fill="#eef2fb" font-size="17" font-weight="700">${t}</text><text x="${x + w / 2}" y="${y + h / 2 + 18}" text-anchor="middle" fill="#a3afcc" font-size="13">${s}</text></g>`;
-  const line = (d, c = '#ffc23d') => `<path d="${d}" fill="none" stroke="${c}" stroke-width="2" stroke-dasharray="6 6" class="flow"/>`;
+  const box = (x, y, w, h, t, s, c) => `<g><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="16" fill="#ffffff" stroke="${c}" stroke-width="1.5"/><text x="${x + w / 2}" y="${y + h / 2 - 4}" text-anchor="middle" fill="#0f1934" font-size="17" font-weight="700">${t}</text><text x="${x + w / 2}" y="${y + h / 2 + 18}" text-anchor="middle" fill="#4b5675" font-size="13">${s}</text></g>`;
+  const line = (d, c = '#e98a00') => `<path d="${d}" fill="none" stroke="${c}" stroke-width="2" stroke-dasharray="6 6" class="flow"/>`;
   return `<svg viewBox="0 0 1000 420" role="img" aria-label="Architecture: ambulance app, ER desk and admin console connect through CloudFront to the Node.js server on Elastic Beanstalk, which uses MySQL on RDS">
   ${line('M200 80 H330 V180 H400')}${line('M200 210 H400')}${line('M200 340 H330 V240 H400')}
-  ${line('M640 210 H760')}${line('M600 250 V330 H760', '#5aa8ff')}
-  ${box(20, 40, 180, 80, 'Ambulance app', 'Android · web', '#ff9f1c')}
-  ${box(20, 170, 180, 80, 'ER desk', 'one per hospital', '#5aa8ff')}
-  ${box(20, 300, 180, 80, 'Admin console', 'network owner', '#2fd4a3')}
-  ${box(400, 150, 240, 120, 'GoldenHour server', 'Node.js · Express · Socket.IO', '#ffc23d')}
-  ${box(760, 170, 220, 80, 'MySQL 8.4', 'Amazon RDS', 'rgba(160,180,230,.5)')}
-  ${box(760, 290, 220, 80, 'Maps & routing', 'OpenStreetMap tiles', 'rgba(160,180,230,.5)')}
-  <text x="300" y="30" text-anchor="middle" fill="#7d89a8" font-size="13" letter-spacing="2">HTTPS + WEBSOCKETS VIA CLOUDFRONT</text>
-  <text x="520" y="300" text-anchor="middle" fill="#7d89a8" font-size="13">AWS Elastic Beanstalk</text>
+  ${line('M640 210 H760')}${line('M600 250 V330 H760', '#2563eb')}
+  ${box(20, 40, 180, 80, 'Ambulance app', 'Android · web', '#e5531a')}
+  ${box(20, 170, 180, 80, 'ER desk', 'one per hospital', '#2563eb')}
+  ${box(20, 300, 180, 80, 'Admin console', 'network owner', '#0b8a66')}
+  ${box(400, 150, 240, 120, 'GoldenHour server', 'Node.js · Express · Socket.IO', '#e98a00')}
+  ${box(760, 170, 220, 80, 'MySQL 8.4', 'Amazon RDS', '#b9c3d8')}
+  ${box(760, 290, 220, 80, 'Maps & routing', 'OpenStreetMap tiles', '#b9c3d8')}
+  <text x="300" y="30" text-anchor="middle" fill="#667090" font-size="13" letter-spacing="2">HTTPS + WEBSOCKETS VIA CLOUDFRONT</text>
+  <text x="520" y="300" text-anchor="middle" fill="#667090" font-size="13">AWS Elastic Beanstalk</text>
 </svg>`;
 }
 
