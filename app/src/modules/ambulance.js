@@ -143,6 +143,19 @@ export function sendDivert(fetcher, apiRoot, caseCode, crewToken, reason, note) 
   return call(fetcher, apiRoot + '/requests/' + encodeURIComponent(caseCode) + '/divert', {
     method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Crew-Token': crewToken || '' }, body: JSON.stringify({ reason, note: note || null }) });
 }
+/* v9.8 */
+export function fetchNearbyCapacity(fetcher, apiRoot, token, here, radiusKm) {
+  return call(fetcher, apiRoot + '/ambulance/nearby-capacity?lat=' + encodeURIComponent(here.lat) + '&lng=' + encodeURIComponent(here.lng) + '&radius_km=' + (radiusKm || 20),
+    { headers: { Authorization: 'Bearer ' + token } });
+}
+const crewPost = (fetcher, url, crewToken, body) => call(fetcher, url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Crew-Token': crewToken || '' }, body: JSON.stringify(body) });
+export function sendCaseMessage(fetcher, apiRoot, caseCode, crewToken, text) {
+  return crewPost(fetcher, apiRoot + '/requests/' + encodeURIComponent(caseCode) + '/message', crewToken, { text });
+}
+export function setCrewCheck(fetcher, apiRoot, caseCode, crewToken, item, done) {
+  return crewPost(fetcher, apiRoot + '/requests/' + encodeURIComponent(caseCode) + '/checklist', crewToken, { item, done });
+}
+
 /** Google Maps turn-by-turn to a point (opens the Maps app on a phone). */
 export function mapsUrl(lat, lng) {
   return 'https://www.google.com/maps/dir/?api=1&destination=' + lat + ',' + lng + '&travelmode=driving&dir_action=navigate';

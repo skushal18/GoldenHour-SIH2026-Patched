@@ -7,12 +7,13 @@
     "dev": "vite",
     "build": "vite build",
     "pretest": "npm run build",
-    "test": "node tests/test.js && node tests/config.test.js && node tests/location.test.js && node tests/functional.test.js && node tests/arrival-tracking.test.js && node tests/desk-controls.test.js && node tests/trip.test.js && node tests/device.test.mjs",
+    "test": "node tests/test.js && node tests/config.test.js && node tests/location.test.js && node tests/functional.test.js && node tests/arrival-tracking.test.js && node tests/desk-controls.test.js && node tests/trip.test.js && node tests/coord.test.mjs && node tests/device.test.mjs",
     "cap:add": "cap add android",
     "cap:sync": "cap sync android",
     "apk": "npm run build && cap sync android && cd android && ./gradlew assembleDebug"
   },
   "dependencies": {
+    "@capacitor-community/speech-recognition": "7.0.1",
     "@capacitor/android": "^8.5.1",
     "@capacitor/camera": "^8.2.4",
     "@capacitor/core": "^8.5.1",

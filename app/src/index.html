@@ -45,6 +45,11 @@
   <symbol id="i-phone" viewBox="0 0 24 24"><path d="M13.832 16.568a1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233 14 14 0 0 0 6.392 6.384"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
   <symbol id="i-radio-tower" viewBox="0 0 24 24"><path d="M4.9 16.1C1 12.2 1 5.8 4.9 1.9"/><path d="M7.8 4.7a6.14 6.14 0 0 0-.8 7.5"/><circle cx="12" cy="9" r="2"/><path d="M16.2 4.8c2 2 2.26 5.11.8 7.47"/><path d="M19.1 1.9a9.96 9.96 0 0 1 0 14.1"/><path d="M9.5 18h5"/><path d="m8 22 4-11 4 11"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></symbol>
+  <symbol id="i-message" viewBox="0 0 24 24"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22z"/></symbol>
+  <symbol id="i-clipboard-check" viewBox="0 0 24 24"><rect width="8" height="4" x="8" y="2" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+  <symbol id="i-bed" viewBox="0 0 24 24"><path d="M2 4v16"/><path d="M2 8h18a2 2 0 0 1 2 2v10"/><path d="M2 17h20"/><path d="M6 8v9"/></symbol>
   <symbol id="i-send" viewBox="0 0 24 24"><path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/><path d="m21.854 2.147-10.94 10.939"/></symbol>
   <symbol id="i-settings" viewBox="0 0 24 24"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/></symbol>
   <symbol id="i-shield-check" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></symbol>
@@ -72,8 +77,17 @@
         <span class="brand-sub">Pre-arrival emergency coordination</span>
       </span>
     </div>
-    <span class="pill" id="netPill">Checking</span>
+    <span class="top-right">
+      <span class="top-clock" id="topClock" aria-label="Date and time"><b>--:--</b><small>—</small></span>
+      <span class="pill" id="netPill">Checking</span>
+    </span>
   </header>
+
+  <!-- Live beds near the ambulance, like a news ticker. Tap for the list. -->
+  <button type="button" class="cap-ticker" id="capTicker" hidden aria-label="Free beds at GoldenHour hospitals within 20 km. Tap for the full list.">
+    <span class="cap-tag"><span class="live-dot" aria-hidden="true"></span>LIVE BEDS</span>
+    <span class="cap-window"><span class="cap-track" id="capTrack"></span></span>
+  </button>
 
   <button type="button" class="banner banner-caution" id="outboxPill" hidden>
     <svg class="i banner-icon" aria-hidden="true"><use href="#i-wifi-off"/></svg>
@@ -131,6 +145,27 @@
         <button type="button" class="trip-act" id="delayedBtn"><svg class="i" aria-hidden="true"><use href="#i-clock"/></svg><span>Delay</span></button>
         <button type="button" class="trip-act" id="divertBtn"><svg class="i" aria-hidden="true"><use href="#i-siren"/></svg><span>Divert</span></button>
         <button type="button" class="trip-act" id="fallbackAltBtn" hidden><svg class="i" aria-hidden="true"><use href="#i-hospital"/></svg><span>Other hospitals</span></button>
+        <button type="button" class="trip-act" id="chatBtn"><svg class="i" aria-hidden="true"><use href="#i-message"/></svg><span>Messages</span><b class="act-badge" id="chatBadge" hidden>0</b></button>
+        <button type="button" class="trip-act" id="handoverBtn"><svg class="i" aria-hidden="true"><use href="#i-clipboard-check"/></svg><span>Handover</span></button>
+        <a class="trip-act" id="familyBtn" hidden href="#"><svg class="i" aria-hidden="true"><use href="#i-users"/></svg><span>Tell family</span></a>
+      </div>
+      <div class="trip-er" id="tripEr" hidden>
+        <div class="trip-bay" id="tripBay" hidden><span>Bay</span><b id="tripBayText">—</b></div>
+        <p class="trip-er-line" id="tripTeams" hidden></p>
+        <p class="trip-er-line" id="tripPrep" hidden></p>
+      </div>
+      <div class="trip-check">
+        <span class="field-label">On the way — tap what is done (the ER sees it)</span>
+        <div class="chip-row" id="crewChecks">
+          <button type="button" class="chip chip-xs" data-check="oxygen">Oxygen on</button>
+          <button type="button" class="chip chip-xs" data-check="iv">IV access</button>
+          <button type="button" class="chip chip-xs" data-check="glucose">Glucose checked</button>
+          <button type="button" class="chip chip-xs" data-check="ecg">12-lead ECG</button>
+          <button type="button" class="chip chip-xs" data-check="airway">Airway secured</button>
+          <button type="button" class="chip chip-xs" data-check="bleeding">Bleeding controlled</button>
+          <button type="button" class="chip chip-xs" data-check="splint">Splint / collar</button>
+          <button type="button" class="chip chip-xs" data-check="pain">Pain relief</button>
+        </div>
       </div>
       <p class="tracking-line" id="activeTracking" hidden><span class="live-dot" aria-hidden="true"></span><span id="trackingText">Waiting for GPS and server confirmation…</span><button type="button" class="btn-ghost btn-sm" id="retryTrackingBtn">Retry GPS</button></p>
       <p class="ticker" id="updateTicker" role="status"></p>
@@ -173,6 +208,12 @@
       </button>
     </section>
 
+    <button type="button" class="banner banner-critical fb-reopen" id="fallbackReopen" hidden>
+      <svg class="i banner-icon" aria-hidden="true"><use href="#i-hospital"/></svg>
+      <span class="banner-text" id="fallbackReopenText">No hospital accepted. See the nearest government hospital.</span>
+      <span class="banner-cta">Show</span>
+    </button>
+
     <section class="card active-card" id="activeCaseBox" hidden>
       <div class="card-head">
         <h2><span class="head-icon" aria-hidden="true"><svg class="i"><use href="#i-ambulance"/></svg></span>Active case</h2>
@@ -208,6 +249,16 @@
       <div class="active-actions">
         <button type="button" class="btn-secondary" id="continueCaseBtn"><svg class="i" aria-hidden="true"><use href="#i-radio-tower"/></svg><span>Case status</span></button>
       </div>
+    </section>
+
+    <section class="card today-card" id="todayCard">
+      <div class="card-head"><h2><span class="head-icon" aria-hidden="true"><svg class="i"><use href="#i-hospital"/></svg></span>Today</h2><span class="tag" id="todayDate">—</span></div>
+      <div class="today-stats">
+        <div><b id="todayDelivered">0</b><span>patients delivered</span></div>
+        <div><b id="todaySent">0</b><span>alerts sent</span></div>
+      </div>
+      <ol class="today-list" id="todayList"></ol>
+      <p class="hint" id="todayEmpty">No patient delivered yet today. Resets at midnight.</p>
     </section>
 
     <section class="card">
@@ -320,7 +371,7 @@
     </section>
 
     <section class="card">
-      <div class="card-head"><h2>Vitals</h2><span class="tag">If measured</span></div>
+      <div class="card-head"><h2>Vitals</h2><button type="button" class="mic-btn mic-wide" data-mic="vitals" aria-label="Speak the vitals"><svg class="i" aria-hidden="true"><use href="#i-mic"/></svg><span>Speak vitals</span></button></div>
       <p class="card-sub">Leave anything you did not measure blank. Blank is honest; zero is a reading.</p>
 
       <!-- One Blood Pressure control holding two separate readings. The values
@@ -400,6 +451,41 @@
         </div>
       </div>
 
+      <div class="fast-ed" id="fastEd">
+        <p class="fast-ed-head"><b>Large-vessel check (FAST-ED)</b><span>Picks hospitals that can remove a clot</span></p>
+        <div class="grade-row" id="armGradeRow" hidden>
+          <span class="field-label">Arm weakness — how bad?</span>
+          <div class="seg" id="armGrade" role="radiogroup" aria-label="Arm weakness severity">
+            <button type="button" class="seg-btn is-on" data-grade="1" role="radio" aria-checked="true">Drifts down</button>
+            <button type="button" class="seg-btn" data-grade="2" role="radio" aria-checked="false">Falls / no effort</button>
+          </div>
+        </div>
+        <div class="grade-row" id="speechGradeRow" hidden>
+          <span class="field-label">Speech — how bad?</span>
+          <div class="seg" id="speechGrade" role="radiogroup" aria-label="Speech severity">
+            <button type="button" class="seg-btn is-on" data-grade="1" role="radio" aria-checked="true">Mild</button>
+            <button type="button" class="seg-btn" data-grade="2" role="radio" aria-checked="false">Severe / mute</button>
+          </div>
+        </div>
+        <div class="grade-row">
+          <span class="field-label">Eyes turned to one side</span>
+          <div class="seg" id="eyeGrade" role="radiogroup" aria-label="Eye deviation">
+            <button type="button" class="seg-btn is-on" data-grade="0" role="radio" aria-checked="true">No</button>
+            <button type="button" class="seg-btn" data-grade="1" role="radio" aria-checked="false">Partly</button>
+            <button type="button" class="seg-btn" data-grade="2" role="radio" aria-checked="false">Forced</button>
+          </div>
+        </div>
+        <div class="grade-row">
+          <span class="field-label">Ignores one side / unaware of weakness</span>
+          <div class="seg" id="neglectGrade" role="radiogroup" aria-label="Denial or neglect">
+            <button type="button" class="seg-btn is-on" data-grade="0" role="radio" aria-checked="true">No</button>
+            <button type="button" class="seg-btn" data-grade="1" role="radio" aria-checked="false">One sense</button>
+            <button type="button" class="seg-btn" data-grade="2" role="radio" aria-checked="false">Both</button>
+          </div>
+        </div>
+        <p class="screen-result" id="strokeResult" role="status">FAST-ED 0 / 9</p>
+      </div>
+
       <label class="field-label" for="onsetHours">Hours since symptoms began</label>
       <input type="number" id="onsetHours" class="input" inputmode="decimal" step="0.5" min="0" placeholder="Hours">
       <div class="chip-row" id="onsetChips">
@@ -408,6 +494,86 @@
         <button type="button" class="chip chip-xs" data-onset="2">2 h</button>
         <button type="button" class="chip chip-xs" data-onset="4">4 h</button>
         <button type="button" class="chip chip-xs" data-onset="6">6 h</button>
+      </div>
+    </section>
+
+    <section class="card" id="cardiacSection" hidden>
+      <div class="card-head"><h2>Heart check</h2><span class="tag tag-brand">Cardiac case</span></div>
+      <p class="card-sub">A STEMI goes straight to a hospital with a 24×7 cath lab — when one is in range.</p>
+      <div class="yn-row"><span class="field-label" id="stemiLabel">12-lead ECG shows STEMI</span>
+        <div class="seg seg-yn" id="stemiSeg" role="radiogroup" aria-labelledby="stemiLabel">
+          <button type="button" class="seg-btn is-on" data-yn="unknown" role="radio" aria-checked="true">Not done</button>
+          <button type="button" class="seg-btn" data-yn="no" role="radio" aria-checked="false">No</button>
+          <button type="button" class="seg-btn" data-yn="yes" role="radio" aria-checked="false">Yes</button>
+        </div></div>
+      <div class="yn-row"><span class="field-label" id="roscLabel">Pulse back after cardiac arrest (ROSC)</span>
+        <div class="seg seg-yn" id="roscSeg" role="radiogroup" aria-labelledby="roscLabel">
+          <button type="button" class="seg-btn is-on" data-yn="no" role="radio" aria-checked="true">No</button>
+          <button type="button" class="seg-btn" data-yn="yes" role="radio" aria-checked="false">Yes</button>
+        </div></div>
+      <div class="yn-row"><span class="field-label" id="cpainLabel">Ongoing chest pain</span>
+        <div class="seg seg-yn" id="cpainSeg" role="radiogroup" aria-labelledby="cpainLabel">
+          <button type="button" class="seg-btn is-on" data-yn="no" role="radio" aria-checked="true">No</button>
+          <button type="button" class="seg-btn" data-yn="yes" role="radio" aria-checked="false">Yes</button>
+        </div></div>
+      <p class="screen-result" id="cardiacResult" role="status"></p>
+    </section>
+
+    <section class="card" id="traumaSection" hidden>
+      <div class="card-head"><h2>Major trauma check</h2><span class="tag tag-brand">Trauma case</span></div>
+      <p class="card-sub">Tick any that apply. One is enough to go to a trauma centre — when one is in range.</p>
+      <div class="chip-row crit-chips" id="traumaChips">
+        <button type="button" class="chip" data-crit="gcs_13_or_less">GCS 13 or less</button>
+        <button type="button" class="chip" data-crit="sbp_under_90">BP under 90</button>
+        <button type="button" class="chip" data-crit="rr_abnormal">RR under 10 or over 29</button>
+        <button type="button" class="chip" data-crit="penetrating">Penetrating (head/neck/chest/abdomen)</button>
+        <button type="button" class="chip" data-crit="chest_wall">Flail / unstable chest</button>
+        <button type="button" class="chip" data-crit="long_bones">2+ long-bone fractures</button>
+        <button type="button" class="chip" data-crit="amputation">Crushed / amputated limb</button>
+        <button type="button" class="chip" data-crit="pelvis">Pelvic fracture</button>
+        <button type="button" class="chip" data-crit="skull">Open / depressed skull</button>
+        <button type="button" class="chip" data-crit="paralysis">Paralysis</button>
+        <button type="button" class="chip" data-crit="ejection">Ejected / high-energy crash</button>
+        <button type="button" class="chip" data-crit="fall_high">Fall over 3 m</button>
+      </div>
+      <label class="field-label" for="burnsPct">Burns <span class="unit">% of body</span></label>
+      <input type="number" id="burnsPct" class="input" inputmode="numeric" min="0" max="100" placeholder="Only for burns">
+      <p class="screen-result" id="traumaResult" role="status"></p>
+    </section>
+
+    <section class="card" id="handoverSection">
+      <div class="card-head"><h2>Handover (ATMIST)</h2><span class="tag">For the ER</span></div>
+      <p class="card-sub">Age and signs come from above. Add when it happened, how, what you found and what you did — the ER gets it as one card.</p>
+      <span class="field-label">Time — how long ago</span>
+      <div class="chip-row chip-even" id="agoChips">
+        <button type="button" class="chip chip-xs" data-ago="5">Just now</button>
+        <button type="button" class="chip chip-xs" data-ago="15">15 min</button>
+        <button type="button" class="chip chip-xs" data-ago="30">30 min</button>
+        <button type="button" class="chip chip-xs" data-ago="60">1 h</button>
+        <button type="button" class="chip chip-xs" data-ago="120">2 h+</button>
+      </div>
+      <label class="field-label" for="mechanism">Mechanism / what happened <button type="button" class="mic-btn" data-mic="mechanism" aria-label="Speak the mechanism"><svg class="i" aria-hidden="true"><use href="#i-mic"/></svg></button></label>
+      <input type="text" id="mechanism" class="input" maxlength="120" placeholder="e.g. Bike hit by bus, 40 km/h">
+      <label class="field-label" for="injuries">Injuries / illness found <button type="button" class="mic-btn" data-mic="injuries" aria-label="Speak the injuries"><svg class="i" aria-hidden="true"><use href="#i-mic"/></svg></button></label>
+      <input type="text" id="injuries" class="input" maxlength="200" placeholder="e.g. Open right femur fracture, chest pain">
+      <span class="field-label">Treatment given</span>
+      <div class="chip-row" id="treatChips">
+        <button type="button" class="chip chip-xs" data-treat="oxygen">Oxygen</button>
+        <button type="button" class="chip chip-xs" data-treat="iv_access">IV access</button>
+        <button type="button" class="chip chip-xs" data-treat="iv_fluids">IV fluids</button>
+        <button type="button" class="chip chip-xs" data-treat="cpr">CPR</button>
+        <button type="button" class="chip chip-xs" data-treat="defib">Defib</button>
+        <button type="button" class="chip chip-xs" data-treat="airway">Airway</button>
+        <button type="button" class="chip chip-xs" data-treat="c_collar">C-collar</button>
+        <button type="button" class="chip chip-xs" data-treat="splint">Splint</button>
+        <button type="button" class="chip chip-xs" data-treat="tourniquet">Tourniquet</button>
+        <button type="button" class="chip chip-xs" data-treat="dressing">Pressure dressing</button>
+        <button type="button" class="chip chip-xs" data-treat="aspirin">Aspirin</button>
+        <button type="button" class="chip chip-xs" data-treat="nitrate">GTN</button>
+        <button type="button" class="chip chip-xs" data-treat="glucose">Glucose</button>
+        <button type="button" class="chip chip-xs" data-treat="nebuliser">Nebuliser</button>
+        <button type="button" class="chip chip-xs" data-treat="pain_relief">Pain relief</button>
+        <button type="button" class="chip chip-xs" data-treat="adrenaline">Adrenaline</button>
       </div>
     </section>
 
@@ -490,8 +656,11 @@
         <button type="button" class="chip chip-xs" data-eta="30">30</button>
       </div>
 
-      <label class="field-label" for="notes">Crew note <span class="unit" id="notesCount">0 / 160</span></label>
+      <label class="field-label" for="notes">Crew note <span class="unit" id="notesCount">0 / 160</span> <button type="button" class="mic-btn" data-mic="notes" aria-label="Speak the note"><svg class="i" aria-hidden="true"><use href="#i-mic"/></svg></button></label>
       <textarea id="notes" class="input textarea" maxlength="160" rows="2" placeholder="Anything the ER should know before you arrive"></textarea>
+
+      <label class="field-label" for="familyPhone">Family phone <span class="opt-mark">Optional · stays on this phone</span></label>
+      <input type="tel" id="familyPhone" class="input" inputmode="tel" maxlength="16" placeholder="To text them where the patient is going">
     </section>
 
     <!-- Docked above the tab bar while the form scrolls, so the one action
@@ -618,6 +787,18 @@
         <button type="button" class="seg-btn" data-theme-choice="light" role="radio" aria-checked="false"><svg class="i" aria-hidden="true"><use href="#i-sun"/></svg>Light</button>
         <button type="button" class="seg-btn" data-theme-choice="dark" role="radio" aria-checked="false"><svg class="i" aria-hidden="true"><use href="#i-moon"/></svg>Dark</button>
       </div>
+      <div class="seg seg-icons seg-modes" id="themeSeg2" role="radiogroup" aria-label="Special display modes">
+        <button type="button" class="seg-btn" data-theme-choice="sunlight" role="radio" aria-checked="false"><svg class="i" aria-hidden="true"><use href="#i-sun"/></svg>Sunlight</button>
+        <button type="button" class="seg-btn" data-theme-choice="night" role="radio" aria-checked="false"><svg class="i" aria-hidden="true"><use href="#i-moon"/></svg>Night</button>
+      </div>
+      <p class="hint">Sunlight: maximum contrast for bright days. Night: dim and warm, easy on the eyes in a dark cab.</p>
+      <button type="button" class="switch-row" id="bigSwitch" role="switch" aria-checked="false">
+        <span class="switch-text">
+          <b>Large buttons</b>
+          <small>Bigger targets and text — easier with gloves on.</small>
+        </span>
+        <span class="switch" aria-hidden="true"><span class="switch-knob"></span></span>
+      </button>
       <button type="button" class="switch-row" id="fxSwitch" role="switch" aria-checked="false">
         <span class="switch-text">
           <b>Lighter visuals</b>
@@ -683,6 +864,62 @@
 
     <p class="sheet-note" id="sheetNote">You can close this and keep working. The case stays on the Home screen.</p>
     <button type="button" class="btn-primary" id="newRequestBtn"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg><span>Start new request</span></button>
+  </div>
+</div>
+
+<div class="overlay" id="chatOverlay" hidden role="dialog" aria-modal="true" aria-labelledby="chatTitle">
+  <div class="sheet chat-sheet">
+    <span class="sheet-grab" aria-hidden="true"></span>
+    <button type="button" class="sheet-x" data-close="chatOverlay" aria-label="Close"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
+    <h2 id="chatTitle">Messages with the ER</h2>
+    <p class="sheet-sub" id="chatSub">Only this case. The hospital sees them on its desk.</p>
+    <ol class="chat-thread" id="chatThread" aria-live="polite"></ol>
+    <div class="chip-row chat-quick" id="chatQuick">
+      <button type="button" class="chip chip-xs" data-quick="5 minutes out">5 minutes out</button>
+      <button type="button" class="chip chip-xs" data-quick="Patient getting worse">Patient getting worse</button>
+      <button type="button" class="chip chip-xs" data-quick="Need help at the door">Need help at the door</button>
+      <button type="button" class="chip chip-xs" data-quick="Stuck in traffic">Stuck in traffic</button>
+      <button type="button" class="chip chip-xs" data-quick="Received">Received</button>
+    </div>
+    <div class="chat-compose">
+      <input type="text" id="chatInput" class="input" maxlength="300" placeholder="Type a message" aria-label="Message to the ER">
+      <button type="button" class="mic-btn" data-mic="chatInput" aria-label="Speak a message"><svg class="i" aria-hidden="true"><use href="#i-mic"/></svg></button>
+      <button type="button" class="btn-primary chat-send" id="chatSend" aria-label="Send"><svg class="i" aria-hidden="true"><use href="#i-send"/></svg></button>
+    </div>
+    <p class="sheet-note" id="chatStatus" role="status"></p>
+  </div>
+</div>
+
+<div class="overlay" id="handoverOverlay" hidden role="dialog" aria-modal="true" aria-labelledby="hoTitle">
+  <div class="sheet handover-sheet">
+    <span class="sheet-grab" aria-hidden="true"></span>
+    <button type="button" class="sheet-x" data-close="handoverOverlay" aria-label="Close"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
+    <h2 id="hoTitle">Handover — ATMIST</h2>
+    <p class="sheet-sub">Read it out at the door. The ER has the same card.</p>
+    <dl class="atmist" id="atmistList"></dl>
+  </div>
+</div>
+
+<div class="overlay arriving-overlay" id="arrivingOverlay" hidden role="alertdialog" aria-modal="true" aria-labelledby="arrTitle">
+  <div class="arriving-card">
+    <button type="button" class="sheet-x" data-close="arrivingOverlay" aria-label="Close"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
+    <span class="arr-kicker">Arriving</span>
+    <h2 id="arrTitle">—</h2>
+    <div class="arr-bay"><span>Go to</span><b id="arrBay">ER entrance</b></div>
+    <p class="arr-line" id="arrTeams"></p>
+    <p class="arr-line" id="arrPrep"></p>
+    <button type="button" class="btn-secondary arr-btn" id="arrHandoverBtn"><svg class="i" aria-hidden="true"><use href="#i-clipboard-check"/></svg><span>Handover summary</span></button>
+    <button type="button" class="btn-primary arr-btn" id="arrArrivedBtn"><svg class="i" aria-hidden="true"><use href="#i-circle-check"/></svg><span>Reached hospital</span></button>
+  </div>
+</div>
+
+<div class="overlay" id="capOverlay" hidden role="dialog" aria-modal="true" aria-labelledby="capTitle">
+  <div class="sheet">
+    <span class="sheet-grab" aria-hidden="true"></span>
+    <button type="button" class="sheet-x" data-close="capOverlay" aria-label="Close"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
+    <h2 id="capTitle">Beds near you</h2>
+    <p class="sheet-sub" id="capSub">GoldenHour hospitals within 20 km, as their ER desks last reported.</p>
+    <ol class="cap-list" id="capList"></ol>
   </div>
 </div>
 

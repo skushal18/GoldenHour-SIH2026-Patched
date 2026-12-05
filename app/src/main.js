@@ -19,8 +19,13 @@ import { fixFromPosition, sharePosition, describeShare } from './modules/positio
 import {
   readAuth, writeAuth, describeDevice, signIn as ambSignIn, heartbeat as ambHeartbeat, saveCrew as ambSaveCrew,
   signOut as ambSignOut, fetchRoute, isSignedOut, nextStep, formatDistance, metres,
-  fetchFallback, sendDivert, mapsUrl,
+  fetchFallback, sendDivert, mapsUrl, fetchNearbyCapacity, sendCaseMessage, setCrewCheck,
 } from './modules/ambulance.js';
+import {
+  fastEdScore, strokeVerdict, cardiacVerdict, traumaVerdict, buildScreen, parseSpokenVitals, atmistRows,
+  tickerItem, tickerTone, familySms, smsHref, sameLocalDay,
+} from './modules/coord.js';
+import { SpeechRecognition } from '@capacitor-community/speech-recognition';
 
 import {
   MAX_IMAGES, VITAL_KEYS, DEMO_CASE_TYPES, CATEGORY_LABELS,
@@ -162,6 +167,17 @@ function boot(win, doc) {
     lastClientRequestId: null,
     crewTokens: {},
     lastShare: null,
+    /* v9.8 */
+    fastEd: { armGrade: 1, speechGrade: 1, eye: 0, neglect: 0 },
+    cardiac: { stemi: 'unknown', rosc: false, chestPain: false },
+    trauma: { criteria: [] },
+    handover: { ago: null, treatment: [] },
+    imageTags: [],
+    extras: null,
+    chatSeen: 0,
+    arrivingShown: {},
+    deteriorationSeen: null,
+    view: null,
   };
 
   let pollTimer = null;
@@ -208,6 +224,8 @@ function boot(win, doc) {
     if (name === 'home') renderHome();
     if (name === 'cases') renderCaseList();
     if (name === 'settings') renderSettings();
+    if (typeof paintTicker === 'function') { try { paintTicker(); } catch (_) {} }
+    if (name === 'home' && typeof renderToday === 'function') { try { renderToday(); } catch (_) {} }
     if (name === 'trip') {
       paintTrip();
       setTimeout(() => { if (nav.map) { try { nav.map.invalidateSize(); } catch (_) {} } }, 60);
@@ -299,6 +317,9 @@ function boot(win, doc) {
     $$('#quickCase .chip').forEach(c => c.classList.toggle('is-on', toNumberOrNull(c.dataset.caseId) === n));
     const stroke = $('strokeSection');
     if (stroke) stroke.hidden = state.selected.category !== 'STROKE';
+    const cardiac = $('cardiacSection'); if (cardiac) cardiac.hidden = state.selected.category !== 'CARDIAC';
+    const trauma = $('traumaSection'); if (trauma) trauma.hidden = state.selected.category !== 'TRAUMA';
+    paintScreens();
     refreshNeeds();
     refreshSubmitHint();
   }
@@ -362,8 +383,71 @@ function boot(win, doc) {
   ['fastFace', 'fastArm', 'fastSpeech'].forEach(id => {
     bindRadioGroup(id, 'data-yn', v => {
       state.fastState[id.replace('fast', '').toLowerCase()] = (v === 'yes');
+      paintScreens();
     });
   });
+  /* v9.8 — FAST-ED grades, the heart check, the trauma check, ATMIST */
+  bindRadioGroup('armGrade', 'data-grade', v => { state.fastEd.armGrade = Number(v); paintScreens(); });
+  bindRadioGroup('speechGrade', 'data-grade', v => { state.fastEd.speechGrade = Number(v); paintScreens(); });
+  bindRadioGroup('eyeGrade', 'data-grade', v => { state.fastEd.eye = Number(v); paintScreens(); });
+  bindRadioGroup('neglectGrade', 'data-grade', v => { state.fastEd.neglect = Number(v); paintScreens(); });
+  bindRadioGroup('stemiSeg', 'data-yn', v => { state.cardiac.stemi = v; paintScreens(); });
+  bindRadioGroup('roscSeg', 'data-yn', v => { state.cardiac.rosc = v === 'yes'; paintScreens(); });
+  bindRadioGroup('cpainSeg', 'data-yn', v => { state.cardiac.chestPain = v === 'yes'; paintScreens(); });
+  on($('traumaChips'), 'click', e => {
+    const c = e.target.closest('[data-crit]'); if (!c) return;
+    const k = c.dataset.crit, list = state.trauma.criteria, i = list.indexOf(k);
+    if (i === -1) list.push(k); else list.splice(i, 1);
+    c.classList.toggle('is-on', i === -1);
+    paintScreens();
+  });
+  on($('burnsPct'), 'input', () => paintScreens());
+  on($('onsetHours'), 'input', () => paintScreens());
+  on($('agoChips'), 'click', e => {
+    const c = e.target.closest('[data-ago]'); if (!c) return;
+    const v = Number(c.dataset.ago), was = state.handover.ago === v;
+    state.handover.ago = was ? null : v;
+    $$('#agoChips .chip').forEach(x => x.classList.toggle('is-on', !was && x === c));
+  });
+  on($('treatChips'), 'click', e => {
+    const c = e.target.closest('[data-treat]'); if (!c) return;
+    const k = c.dataset.treat, list = state.handover.treatment, i = list.indexOf(k);
+    if (i === -1) list.push(k); else list.splice(i, 1);
+    c.classList.toggle('is-on', i === -1);
+  });
+  function screenInput() {
+    return { face: state.fastState.face, arm: state.fastState.arm, speech: state.fastState.speech,
+      armGrade: state.fastEd.armGrade, speechGrade: state.fastEd.speechGrade, eye: state.fastEd.eye, neglect: state.fastEd.neglect,
+      onsetHours: $('onsetHours') ? $('onsetHours').value : '', stemi: state.cardiac.stemi, rosc: state.cardiac.rosc, chestPain: state.cardiac.chestPain,
+      criteria: state.trauma.criteria, burns: $('burnsPct') ? $('burnsPct').value : '' };
+  }
+  function paintVerdict(id, v) {
+    const el = $(id); if (!el || !v) return;
+    el.textContent = v.text; el.className = 'screen-result tone-' + v.level;
+  }
+  function paintScreens() {
+    const armRow = $('armGradeRow'); if (armRow) armRow.hidden = !state.fastState.arm;
+    const spRow = $('speechGradeRow'); if (spRow) spRow.hidden = !state.fastState.speech;
+    const x = screenInput();
+    paintVerdict('strokeResult', strokeVerdict(fastEdScore(x), x.onsetHours));
+    paintVerdict('cardiacResult', cardiacVerdict(x.stemi, x.rosc));
+    paintVerdict('traumaResult', traumaVerdict(x.criteria, x.burns));
+  }
+  /* What travels beside buildPayload(): the screen, the ATMIST handover and
+     the photo tags (ECG first, so it is the first thing the ER opens). */
+  function extraPayload(payload) {
+    const out = {};
+    const scr = buildScreen(state.selected.category, screenInput());
+    if (scr) out.screen = scr;
+    const h = { minutes_ago: state.handover.ago, mechanism: toTextOrNull($('mechanism') && $('mechanism').value),
+      injuries: toTextOrNull($('injuries') && $('injuries').value), treatment: state.handover.treatment.slice() };
+    if (h.minutes_ago != null || h.mechanism || h.injuries || h.treatment.length) out.handover = h;
+    const imgs = (payload.images || []).map((src, i) => ({ src, tag: state.imageTags[i] || 'other' }));
+    imgs.sort((a, b) => (a.tag === 'ecg' ? 0 : 1) - (b.tag === 'ecg' ? 0 : 1));
+    out.images = imgs.map(x => x.src);
+    out.image_tags = imgs.map(x => x.tag);
+    return out;
+  }
   bindRadioGroup('editGender', 'data-value', () => {});
   bindRadioGroup('editConsciousness', 'data-value', () => {});
 
@@ -804,9 +888,19 @@ function boot(win, doc) {
       remove.className = 'photo-remove';
       remove.setAttribute('aria-label', 'Remove photo ' + (index + 1));
       remove.textContent = '×';
-      remove.addEventListener('click', () => { state.images.splice(index, 1); renderPhotos(); });
+      remove.addEventListener('click', () => { state.images.splice(index, 1); state.imageTags.splice(index, 1); renderPhotos(); });
+      /* What the photo is. ECG goes first and is flagged on the ER desk. */
+      const tag = doc.createElement('select');
+      tag.className = 'photo-tag' + (state.imageTags[index] === 'ecg' ? ' is-ecg' : '');
+      tag.setAttribute('aria-label', 'What photo ' + (index + 1) + ' shows');
+      [['other', 'Photo'], ['ecg', 'ECG'], ['scene', 'Scene'], ['wound', 'Wound'], ['medicine', 'Medicine']].forEach(([v, l]) => {
+        const o = doc.createElement('option'); o.value = v; o.textContent = l; tag.appendChild(o);
+      });
+      tag.value = state.imageTags[index] || 'other';
+      tag.addEventListener('change', () => { state.imageTags[index] = tag.value; tag.classList.toggle('is-ecg', tag.value === 'ecg'); });
       tile.appendChild(img);
       tile.appendChild(remove);
+      tile.appendChild(tag);
       grid.insertBefore(tile, add || null);
     });
     if (count) count.textContent = state.images.length + ' / ' + MAX_IMAGES;
@@ -905,6 +999,8 @@ function boot(win, doc) {
     }
 
     const payload = buildPayload(collectForm());
+    Object.assign(payload, extraPayload(payload));
+    state.familyPhone = toTextOrNull($('familyPhone') && $('familyPhone').value);
     /* Recorded before the attempt, so a failed send is still inspectable. */
     win.__GH_LAST_PAYLOAD = payload;
     state.lastPayload = payload;
@@ -917,6 +1013,7 @@ function boot(win, doc) {
     try {
       const res = await transport.broadcast(payload, crid);
       beginCase(res.id);
+      state.caseFamilyPhone = state.familyPhone;
       state.lastResponse = res;
       state.activeCaseCode = res.id;
       state.lastClientRequestId = null;
@@ -1039,7 +1136,8 @@ function boot(win, doc) {
   on($('outboxPill'), 'click', () => openOverlay('outboxOverlay'));
   on($('tryFlushBtn'), 'click', () => flushOutbox());
   on($('discardQueuedBtn'), 'click', () => {
-    outbox.clear(); renderOutbox(); closeOverlay('outboxOverlay');
+    caseBook.all().filter(c => c.status === 'QUEUED').forEach(c => caseBook.remove(c.case_code));
+    outbox.clear(); renderOutbox(); closeOverlay('outboxOverlay'); renderHome();
   });
 
   function updateStatusChip(body) {
@@ -1363,6 +1461,7 @@ function boot(win, doc) {
   function paintNavPosition() {
     const d = nav.data; if (!d) return;
     const here = hereFor(d), r = d.route;
+    maybeArriving(d, here);
     const nx = r ? nextStep(r.steps, here) : null;
     const setT = (id, v) => { const el = $(id); if (el) el.textContent = v; };
     if (nx) { setT('navNextDist', formatDistance(nx.metres)); setT('navNextText', nx.step.instruction); setT('navTurnIcon', turnGlyph(nx.step)); }
@@ -1383,7 +1482,7 @@ function boot(win, doc) {
       nav.map = L.map(el, { zoomControl: false, attributionControl: true });
       /* Zoom at the bottom: the top of the map belongs to the next turn. */
       L.control.zoom({ position: 'bottomleft' }).addTo(nav.map);
-      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap contributors', referrerPolicy: 'strict-origin-when-cross-origin' }).addTo(nav.map);
+      cachedTiles(L).addTo(nav.map);
       nav.map.on('dragstart', () => { nav.userAt = Date.now(); });
       const dot = (cls, size) => L.divIcon({ className: '', html: '<div class="' + cls + '"></div>', iconSize: [size, size], iconAnchor: [size / 2, size / 2] });
       nav.layers = {
@@ -1412,6 +1511,41 @@ function boot(win, doc) {
     try { nav.map.invalidateSize(); } catch (_) {}
     if (!nav.fitted) fitNav(L);
   }
+  /* v9.8 — the map keeps working with no signal: every tile shown is kept
+     on the phone (the newest ~2500), and read back first. Only tiles the
+     crew has actually seen are kept — no bulk download from OpenStreetMap.
+     Where the page may not fetch tiles itself (the web version's security
+     policy), it falls back to ordinary tiles. */
+  const TILE_CACHE = 'gh-tiles-v1', TILE_MAX = 2500;
+  let tilePuts = 0;
+  function cachedTiles(L) {
+    const url = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+    const opts = { maxZoom: 19, attribution: '© OpenStreetMap contributors', referrerPolicy: 'strict-origin-when-cross-origin' };
+    if (!win.caches || !win.fetch || !L.TileLayer.extend || state.demo) return L.tileLayer(url, opts);
+    const Cached = L.TileLayer.extend({
+      createTile(coords, done) {
+        const img = doc.createElement('img');
+        img.alt = ''; img.setAttribute('role', 'presentation');
+        const src = this.getTileUrl(coords);
+        const show = blob => { const u = URL.createObjectURL(blob); img.onload = () => { URL.revokeObjectURL(u); done(null, img); }; img.onerror = () => done(new Error('tile'), img); img.src = u; };
+        const plain = () => { img.referrerPolicy = 'strict-origin-when-cross-origin'; img.onload = () => done(null, img); img.onerror = () => done(new Error('tile'), img); img.src = src; };
+        win.caches.open(TILE_CACHE).then(cache => cache.match(src).then(hit => {
+          if (hit) return hit.blob().then(show);
+          return win.fetch(src, { mode: 'cors', referrerPolicy: 'strict-origin-when-cross-origin' }).then(res => {
+            if (!res.ok) throw new Error('tile ' + res.status);
+            cache.put(src, res.clone()).then(() => { if (++tilePuts % 100 === 0) trimTiles(cache); }).catch(() => {});
+            return res.blob().then(show);
+          });
+        })).catch(plain);
+        return img;
+      },
+    });
+    return new Cached(url, opts);
+  }
+  function trimTiles(cache) {
+    cache.keys().then(keys => { const extra = keys.length - TILE_MAX; for (let i = 0; i < extra; i++) cache.delete(keys[i]); }).catch(() => {});
+  }
+
   function fitNav(L) {
     const d = nav.data, el = $('navMap');
     if (!d || !nav.map || !el || !el.clientWidth || !el.clientHeight) return;
@@ -1475,6 +1609,157 @@ function boot(win, doc) {
     if (arrived) { arrived.hidden = false; arrived.disabled = false; }
     const card = $('navCard'); if (card) card.hidden = false;
   }
+  /* v9.8 — the shared working parts on the trip screen */
+  function paintExtras() {
+    const x = state.extras || {};
+    const setT = (id, v) => { const el = $(id); if (el) el.textContent = v; };
+    const show = (id, on) => { const el = $(id); if (el) el.hidden = !on; };
+    show('tripBay', !!x.bay); setT('tripBayText', x.bay || '—');
+    const teams = (x.teams || []).map(t => t.label + ' ' + new Date(t.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+    show('tripTeams', teams.length); setT('tripTeams', teams.length ? 'Waiting for you: ' + teams.join(' · ') : '');
+    const PREP = { resus: 'Resus bay', ct: 'CT warned', blood: 'Blood', cath: 'Cath lab', ventilator: 'Ventilator', theatre: 'Theatre', specialist: 'Specialist' };
+    const prep = Object.keys(x.prep || {}).map(k => PREP[k] || k);
+    show('tripPrep', prep.length); setT('tripPrep', prep.length ? 'ER ready: ' + prep.join(' · ') : '');
+    show('tripEr', !!x.bay || teams.length > 0 || prep.length > 0);
+    $$('#crewChecks [data-check]').forEach(c => c.classList.toggle('is-on', !!(x.crew_checklist || {})[c.dataset.check]));
+    const msgs = x.messages || [];
+    const unread = msgs.filter((m, i) => m.from === 'desk' && i >= state.chatSeen).length;
+    const badge = $('chatBadge'); if (badge) { badge.hidden = !unread; badge.textContent = String(unread); }
+    if ($('chatOverlay') && !$('chatOverlay').hidden) paintChat();
+    if (x.deterioration && x.deterioration.at !== state.deteriorationSeen) {
+      state.deteriorationSeen = x.deterioration.at;
+      toast('The hospital has been alerted: the patient is getting worse');
+    }
+    paintFamily();
+  }
+  function takeExtras(ex, fromSocket) {
+    if (!ex) return;
+    const before = state.extras && state.extras.messages ? state.extras.messages.length : 0;
+    state.extras = ex;
+    const msgs = ex.messages || [];
+    if (msgs.length > before && msgs[msgs.length - 1].from === 'desk' && (fromSocket || before)) {
+      toast('ER: ' + msgs[msgs.length - 1].text);
+      if (win.navigator && win.navigator.vibrate) { try { win.navigator.vibrate([120, 60, 120]); } catch (_) {} }
+    }
+    paintExtras();
+  }
+  function paintChat() {
+    const list = $('chatThread'); if (!list) return;
+    const msgs = (state.extras && state.extras.messages) || [];
+    list.innerHTML = msgs.length ? msgs.map(m => '<li class="chat-msg from-' + m.from + '"><span>' + escapeHtml(m.text) + '</span><small>' + (m.from === 'desk' ? 'ER' : 'You') + ' · ' +
+      new Date(m.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + '</small></li>').join('') : '<li class="chat-empty">No messages yet.</li>';
+    state.chatSeen = msgs.length;
+    const badge = $('chatBadge'); if (badge) badge.hidden = true;
+    list.scrollTop = list.scrollHeight;
+  }
+  async function sendChat(text) {
+    const code = state.activeCaseCode, st = $('chatStatus');
+    const t = String(text || '').trim(); if (!t || !code) return;
+    if (st) st.textContent = 'Sending…';
+    try {
+      const body = await sendCaseMessage(fetcher, env.apiRoot, code, crewTokenFor(code), t);
+      if (st) st.textContent = '';
+      if ($('chatInput')) $('chatInput').value = '';
+      takeExtras(body.extras); paintChat();
+    } catch (e) { if (st) st.textContent = e && e.network ? 'No signal — not sent.' : ((e && e.message) || 'Not sent.'); }
+  }
+  on($('chatBtn'), 'click', () => { if (state.demo) { toast('Demo mode — no ER to message'); return; } openOverlay('chatOverlay'); paintChat(); });
+  on($('chatSend'), 'click', () => sendChat($('chatInput') && $('chatInput').value));
+  on($('chatInput'), 'keydown', e => { if (e.key === 'Enter') { e.preventDefault(); sendChat(e.target.value); } });
+  on($('chatQuick'), 'click', e => { const c = e.target.closest('[data-quick]'); if (c) sendChat(c.dataset.quick); });
+  on($('crewChecks'), 'click', async e => {
+    const c = e.target.closest('[data-check]'); const code = state.activeCaseCode;
+    if (!c || !code || state.demo) return;
+    const done = !c.classList.contains('is-on');
+    c.classList.toggle('is-on', done);
+    try { const body = await setCrewCheck(fetcher, env.apiRoot, code, crewTokenFor(code), c.dataset.check, done); takeExtras(body.extras); }
+    catch (err) { c.classList.toggle('is-on', !done); toast(err && err.network ? 'No signal — not saved' : 'Not saved'); }
+  });
+  function openHandover() {
+    const p = Object.assign({}, state.lastPayload || {});
+    const entry = caseBook.get(state.activeCaseCode) || {};
+    const rows = atmistRows(Object.assign({}, p, { vitals: (p.vitals || {}), consciousness: p.consciousness }), entry.case_label || '', ageBandLabel(p.age));
+    const dl = $('atmistList');
+    if (dl) dl.innerHTML = rows.map(r => '<div class="atmist-row"><dt><b>' + r[0] + '</b><span>' + escapeHtml(r[1]) + '</span></dt><dd>' + escapeHtml(r[2]) + '</dd></div>').join('');
+    openOverlay('handoverOverlay');
+  }
+  on($('handoverBtn'), 'click', openHandover);
+  on($('arrHandoverBtn'), 'click', () => { closeOverlay('arrivingOverlay'); openHandover(); });
+  on($('arrArrivedBtn'), 'click', () => { closeOverlay('arrivingOverlay'); const b = $('arrivedBtn'); if (b) b.click(); });
+  function paintFamily() {
+    const a = $('familyBtn'); if (!a) return;
+    const cur = caseBook.current() || {};
+    const phone = cur.family_phone;
+    const h = nav.data && nav.data.hospital;
+    const href = phone && h ? smsHref(phone, familySms(h, cur.case_code)) : null;
+    a.hidden = !href;
+    if (href) a.setAttribute('href', href);
+  }
+  /* Full-screen "you are here" card when the ambulance is ~300 m out. */
+  function maybeArriving(d, here) {
+    const code = nav.code;
+    if (!code || nav.mode !== 'case' || state.arrivingShown[code] || !here || !d.hospital || d.hospital.lat == null) return;
+    const m = metres(here, d.hospital);
+    if (m == null || m > 300) return;
+    state.arrivingShown[code] = true;
+    const x = state.extras || {};
+    const setT = (id, v) => { const el = $(id); if (el) el.textContent = v; };
+    setT('arrTitle', d.hospital.name || 'the hospital');
+    setT('arrBay', x.bay || 'ER entrance');
+    setT('arrTeams', (x.teams || []).length ? 'Waiting: ' + x.teams.map(t => t.label).join(' · ') : '');
+    const PREPL = { resus: 'Resus bay', ct: 'CT warned', blood: 'Blood', cath: 'Cath lab', ventilator: 'Ventilator', theatre: 'Theatre', specialist: 'Specialist' };
+    const prep = Object.keys(x.prep || {}).map(k => PREPL[k] || k);
+    setT('arrPrep', prep.length ? 'Ready: ' + prep.join(' · ') : '');
+    openOverlay('arrivingOverlay');
+    if (win.navigator && win.navigator.vibrate) { try { win.navigator.vibrate([300, 100, 300]); } catch (_) {} }
+  }
+
+  /* v9.8 — voice. The phone's own speech recogniser (Android, through the
+     Capacitor plugin); in a browser, the Web Speech API where allowed. Text
+     goes into the field; "Speak vitals" fills the vitals it recognises. */
+  function speechLang() { return (doc.documentElement.lang || '').indexOf('kn') === 0 ? 'kn-IN' : 'en-IN'; }
+  async function listen() {
+    const native = isCapacitorRuntime(win);
+    if (native) {
+      const avail = await SpeechRecognition.available().catch(() => ({ available: false }));
+      if (!avail || !avail.available) throw new Error('Voice input is not available on this phone.');
+      const perm = await SpeechRecognition.requestPermissions().catch(() => null);
+      if (perm && perm.speechRecognition && perm.speechRecognition !== 'granted') throw new Error('Allow the microphone for GoldenHour in Settings.');
+      const r = await SpeechRecognition.start({ language: speechLang(), maxResults: 1, prompt: 'Speak now', partialResults: false, popup: true });
+      return (r && r.matches && r.matches[0]) || '';
+    }
+    const Rec = win.SpeechRecognition || win.webkitSpeechRecognition;
+    if (!Rec) throw new Error('Voice input is not available here — use the keyboard microphone.');
+    return new Promise((resolve, reject) => {
+      const rec = new Rec(); rec.lang = speechLang(); rec.maxAlternatives = 1; rec.interimResults = false;
+      rec.onresult = e => resolve((e.results[0] && e.results[0][0] && e.results[0][0].transcript) || '');
+      rec.onerror = e => reject(new Error(e && e.error === 'not-allowed' ? 'Allow the microphone to use voice input.' : 'Did not catch that — try again.'));
+      rec.start();
+    });
+  }
+  on(doc, 'click', async e => {
+    const b = e.target.closest && e.target.closest('[data-mic]'); if (!b) return;
+    e.preventDefault();
+    const target = b.getAttribute('data-mic');
+    b.classList.add('is-listening');
+    try {
+      const said = String(await listen()).trim();
+      if (!said) { toast('Did not catch that — try again'); return; }
+      if (target === 'vitals') {
+        const v = parseSpokenVitals(said);
+        const map = { systolic_bp: 'systolicBp', diastolic_bp: 'diastolicBp', heart_rate: 'heartRate', resp_rate: 'respRate', spo2: 'spo2', glucose: 'glucose' };
+        const keys = Object.keys(v);
+        keys.forEach(k => { const el = $(map[k]); if (el) { el.value = String(v[k]); el.dispatchEvent(new win.Event('input', { bubbles: true })); } });
+        toast(keys.length ? 'Filled: ' + keys.length + ' vital' + (keys.length === 1 ? '' : 's') : 'Heard "' + said + '" — no vitals recognised');
+      } else {
+        const el = $(target); if (!el) return;
+        el.value = (el.value ? el.value.replace(/\s+$/, '') + ' ' : '') + said;
+        el.dispatchEvent(new win.Event('input', { bubbles: true }));
+      }
+    } catch (err) { toast((err && err.message) || 'Voice input failed'); }
+    finally { b.classList.remove('is-listening'); }
+  });
+
   on($('tripRecenter'), 'click', () => {
     nav.userAt = 0;
     const here = hereFor(nav.data);
@@ -1493,6 +1778,8 @@ function boot(win, doc) {
     closeOverlay('fallbackOverlay');
     fallbackData = null;
     state.lastFix = null;
+    state.extras = null; state.chatSeen = 0; state.deteriorationSeen = null;
+    paintExtras();
   }
 
   /* ── Nobody accepted: the nearest government hospital ─────────────────
@@ -1717,7 +2004,17 @@ function boot(win, doc) {
           stopped = true;
           return;
         }
-      } catch (_) { /* a dropped poll is not an event worth shouting about */ }
+      } catch (err) {
+        /* A dropped poll is not an event worth shouting about — but a case
+           the server no longer knows must not hold the crew on the trip. */
+        if (err && err.status === 404 && caseCode === state.activeCaseCode) {
+          stopped = true;
+          caseBook.setStatus(caseCode, 'CANCELLED', { fallback_active: false });
+          stopSharingPosition(); stopNav(); syncTrip(); renderHome();
+          toast('This case is no longer on the server — the trip has ended');
+          return;
+        }
+      }
       if (!stopped) pollTimer = setTimeout(tick, pollMs());
     };
     pollTimer = setTimeout(tick, pollMs());
@@ -1727,6 +2024,7 @@ function boot(win, doc) {
     if (!body) return;
     /* A late answer about an earlier case must not repaint this one. */
     if (body.id && state.activeCaseCode && body.id !== state.activeCaseCode) return;
+    if (body.extras) takeExtras(body.extras);
     const before = state.activeCaseCode ? (caseBook.get(state.activeCaseCode) || {}).status : null;
     updateStatusChip(body);
     if (state.activeCaseCode) {
@@ -1738,6 +2036,7 @@ function boot(win, doc) {
       if (acceptedBy) extra.accepted_by = acceptedBy;
       if (body.live_eta_minutes != null) extra.eta_minutes = body.live_eta_minutes;
       if (body.eta_source) extra.eta_source = body.eta_source;
+      if (body.status === 'ARRIVED') extra.arrived_at = body.arrived_at || new Date().toISOString();
       caseBook.setStatus(state.activeCaseCode, body.status, extra);
     }
     if (body.status === 'ACCEPTED') { startSharingPosition(body); startNav(state.activeCaseCode); }
@@ -1777,6 +2076,7 @@ function boot(win, doc) {
     } catch (_) { socket = null; return; }
     socket.on('connect', () => socket.emit('case:follow', { case_code: caseCode, crew_token: crewTokenFor(caseCode) }));
     socket.on('case:status', body => applyStatus(normaliseStatus(body)));
+    socket.on('case:extras', body => { if (body && body.case_code === state.activeCaseCode) takeExtras(body.extras, true); });
     socket.on('case:position', body => paintTracking(body));
     socket.on('disconnect', () => { const t = $('trackingText'); if (t) t.textContent = 'Disconnected — hospital is not receiving location updates'; });
     socket.on('patient:updated', () => {
@@ -1918,7 +2218,7 @@ function boot(win, doc) {
     try {
       if (!state.demo) await recordArrival({ socket, fetch: win.fetch && win.fetch.bind(win), apiRoot: env.apiRoot, caseCode: state.activeCaseCode, crewToken: crewTokenFor(state.activeCaseCode) });
       stopSharingPosition();
-      caseBook.setStatus(state.activeCaseCode, 'ARRIVED');
+      caseBook.setStatus(state.activeCaseCode, 'ARRIVED', { arrived_at: new Date().toISOString() });
       updateStatusChip({ status: 'ARRIVED', accepted_by: (caseBook.get(state.activeCaseCode) || {}).accepted_by });
       const banner = $('arrivedBanner');
       if (banner) banner.hidden = false;
@@ -2100,6 +2400,8 @@ function boot(win, doc) {
         toast(result.sent.length + ' queued case' + (result.sent.length === 1 ? '' : 's') + ' sent');
         setNetPill('live');
         const last = result.sent[result.sent.length - 1];
+        result.sent.forEach(x => { if (x.entry && x.entry.id) caseBook.remove(x.entry.id); });
+        beginCase(last.response.id);
         state.activeCaseCode = last.response.id;
         state.lastResponse = last.response;
         recordCase(last.response, last.entry.payload, 'PENDING');
@@ -2114,6 +2416,7 @@ function boot(win, doc) {
   /* ── Case book / home ────────────────────────────────────────────────── */
 
   function recordCase(res, payload, status) {
+    if (res && res.id && state.caseFamilyPhone !== undefined) { const fp = state.caseFamilyPhone; state.caseFamilyPhone = undefined; setTimeout(() => { if (fp) caseBook.setStatus(res.id, (caseBook.get(res.id) || {}).status || status, { family_phone: fp }); }, 0); }
     const type = state.caseTypes.find(t => Number(t.id) === Number(payload.case_type_id));
     if (res.crew_token) state.crewTokens[res.id] = res.crew_token;
     caseBook.record(Object.assign({
@@ -2186,7 +2489,27 @@ function boot(win, doc) {
     }
     renderRecentInto('homeRecentList', 4);
     paintTrip();
+    paintFallbackReopen();
   }
+  /* v9.8: the government-hospital suggestion stays one tap away after the
+     crew closes it (for two hours, until they head somewhere). */
+  function lostCase() {
+    const c = caseBook.all()[0];
+    if (!c || ['REJECTED', 'EXPIRED'].indexOf(c.status) === -1 || c.fallback_active || c.fallback_reached_at) return null;
+    return Date.now() - new Date(c.updated_at || c.created_at).getTime() < 2 * 3600 * 1000 ? c : null;
+  }
+  function paintFallbackReopen() {
+    const b = $('fallbackReopen'); if (!b) return;
+    const c = state.demo ? null : lostCase();
+    b.hidden = !c;
+    if (c) { const t = $('fallbackReopenText'); if (t) t.textContent = 'No hospital accepted ' + c.case_code + '. See the nearest government hospital.'; }
+  }
+  on($('fallbackReopen'), 'click', () => {
+    const c = lostCase(); if (!c) return;
+    state.activeCaseCode = c.case_code;
+    fallbackAsked[c.case_code] = null;
+    offerFallback(c.case_code, { status: c.status, hospitals_notified: 1 });
+  });
 
   function renderRecentInto(containerId, limit) {
     const list = $(containerId);
@@ -2277,7 +2600,18 @@ function boot(win, doc) {
     state.fastState = { face: false, arm: false, speech: false };
     state.needsTouched = false;
     state.images = [];
+    state.imageTags = [];
     state.lastClientRequestId = null;
+    state.fastEd = { armGrade: 1, speechGrade: 1, eye: 0, neglect: 0 };
+    state.cardiac = { stemi: 'unknown', rosc: false, chestPain: false };
+    state.trauma = { criteria: [] };
+    state.handover = { ago: null, treatment: [] };
+    ['mechanism', 'injuries', 'burnsPct', 'familyPhone'].forEach(id => { const el = $(id); if (el) el.value = ''; });
+    $$('#agoChips .chip, #treatChips .chip, #traumaChips .chip').forEach(c => c.classList.remove('is-on'));
+    resetRadioGroup('armGrade', 'data-grade', '1'); resetRadioGroup('speechGrade', 'data-grade', '1');
+    resetRadioGroup('eyeGrade', 'data-grade', '0'); resetRadioGroup('neglectGrade', 'data-grade', '0');
+    resetRadioGroup('stemiSeg', 'data-yn', 'unknown'); resetRadioGroup('roscSeg', 'data-yn', 'no'); resetRadioGroup('cpainSeg', 'data-yn', 'no');
+    ['cardiacSection', 'traumaSection'].forEach(id => { const el = $(id); if (el) el.hidden = true; });
 
     ['age', 'systolicBp', 'diastolicBp', 'heartRate', 'respRate', 'spo2', 'glucose', 'eta', 'onsetHours', 'notes']
       .forEach(id => { const el = $(id); if (el) el.value = ''; });
@@ -2300,6 +2634,7 @@ function boot(win, doc) {
 
     repaintAllVitals();
     renderPhotos();
+    paintScreens();
     refreshNeeds();
     markAnswered();
     /* The ambulance has moved since the last case. Ask again. */
@@ -2356,6 +2691,59 @@ function boot(win, doc) {
   refreshSubmitHint();
   showView('home');
   if (!state.demo && auth) startHeartbeat();
+
+  /* v9.8 — the live clock, today's count, and the live-beds ticker */
+  function tickClock() {
+    const now = new Date();
+    const c = $('topClock');
+    if (c) c.innerHTML = '<b>' + now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + '</b><small>' + now.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' }) + '</small>';
+  }
+  function renderToday() {
+    const now = new Date();
+    const all = caseBook.all();
+    const sent = all.filter(c => c.created_at && sameLocalDay(c.created_at, now) && c.status !== 'QUEUED');
+    const delivered = all.filter(c => (c.status === 'ARRIVED' && sameLocalDay(c.arrived_at || c.updated_at, now)) || (c.fallback_reached_at && sameLocalDay(c.fallback_reached_at, now)))
+      .sort((a, b) => String(b.arrived_at || b.fallback_reached_at || b.updated_at).localeCompare(String(a.arrived_at || a.fallback_reached_at || a.updated_at)));
+    const setT = (id, v) => { const el = $(id); if (el) el.textContent = v; };
+    setT('todayDate', now.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }));
+    setT('todayDelivered', String(delivered.length)); setT('todaySent', String(sent.length));
+    const list = $('todayList');
+    if (list) list.innerHTML = delivered.map(c => '<li><time>' + new Date(c.arrived_at || c.fallback_reached_at || c.updated_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) +
+      '</time><span><b>' + escapeHtml(c.case_label || 'Case') + '</b><small>' + escapeHtml((c.fallback && c.fallback_reached_at ? c.fallback.name : c.accepted_by) || 'Hospital') + ' · ' + escapeHtml(c.case_code) + '</small></span></li>').join('');
+    const empty = $('todayEmpty'); if (empty) empty.hidden = delivered.length > 0;
+  }
+  tickClock(); renderToday();
+  setInterval(() => { tickClock(); if (new Date().getSeconds() < 2) renderToday(); }, 1000);
+
+  let capTimer = null, capData = null;
+  function hereForTicker() { return state.lastFix || (state.location && state.location.lat != null ? { lat: state.location.lat, lng: state.location.lng } : null); }
+  async function refreshTicker() {
+    const bar = $('capTicker');
+    if (!bar || state.demo || !auth) return;
+    const here = hereForTicker();
+    if (!here) return;
+    try {
+      const body = await fetchNearbyCapacity(fetcher, env.apiRoot, auth.token, here, 20);
+      capData = body.hospitals || [];
+      paintTicker();
+    } catch (_) { /* keep the last list */ }
+  }
+  function paintTicker() {
+    const bar = $('capTicker'), track = $('capTrack');
+    if (!bar || !track || !capData) return;
+    const onTrip = state.view === 'trip' || state.view === 'signin';
+    bar.hidden = onTrip || !capData.length;
+    const items = capData.map(h => '<span class="cap-item tone-' + tickerTone(h) + '"><i aria-hidden="true"></i>' + escapeHtml(tickerItem(h)) + '</span>').join('');
+    track.innerHTML = items + items;     /* twice, so the scroll loops without a gap */
+    track.style.setProperty('--cap-secs', Math.max(18, capData.length * 7) + 's');
+    const list = $('capList');
+    if (list) list.innerHTML = capData.map(h => '<li class="cap-row tone-' + tickerTone(h) + '"><span><b>' + escapeHtml(h.name) + '</b><small>' + h.distance_km + ' km' +
+      (h.minutes_since_update != null && !h.stale ? ' · updated ' + (h.minutes_since_update < 1 ? 'just now' : Math.round(h.minutes_since_update) + ' min ago') : ' · not reported recently') + '</small></span>' +
+      (h.diversion ? '<em class="cap-div">Diversion</em>' : '<span class="cap-nums"><b>' + (h.resus_beds == null ? '—' : h.resus_beds) + '</b><small>beds</small></span><span class="cap-nums"><b>' + (h.ventilators == null ? '—' : h.ventilators) + '</b><small>vent.</small></span>') + '</li>').join('');
+  }
+  on($('capTicker'), 'click', () => { paintTicker(); openOverlay('capOverlay'); });
+  if (!state.demo && auth) { setTimeout(refreshTicker, 2500); capTimer = setInterval(refreshTicker, 20000); }
+  win.__GH_refreshTicker = refreshTicker;
   if (!state.demo && auth) {
     on(win, 'online', sendHeartbeat);
     const cur = caseBook.current();
