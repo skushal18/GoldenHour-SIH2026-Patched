@@ -168,11 +168,11 @@
       var labels = caps.labels || {};
       $('#capRows').innerHTML = hs.sort(function (a, b) { return ['diversion', 'full', 'unknown', 'open'].indexOf(a.state) - ['diversion', 'full', 'unknown', 'open'].indexOf(b.state); }).map(function (h) {
         var c = h.capacity || {};
-        return '<tr><td><b>' + esc(h.name) + '</b><div class="sub">' + esc(h.district || '') + '</div></td><td><span class="cap-state cap-' + h.state + '">' + STATE_WORDS[h.state] + '</span></td>' +
+        var upd = h.minutes_since_update != null ? 'updated ' + GH.ago(new Date(Date.now() - h.minutes_since_update * 60000).toISOString()) : 'never updated';
+        return '<tr><td><b>' + esc(h.name) + '</b><div class="sub">' + esc(h.district || '') + '</div></td><td><span class="cap-state cap-' + h.state + '">' + STATE_WORDS[h.state] + '</span><div class="sub">' + esc(upd) + '</div></td>' +
           '<td>' + (h.capacity ? (c.resus_bays_available | 0) : '—') + '</td><td>' + (h.capacity ? (c.ventilators_available | 0) : '—') + '</td>' +
-          '<td class="cap-cell">' + (h.capabilities.length ? h.capabilities.map(function (t) { return '<span class="mini-tag" title="' + esc(labels[t] || t) + '">' + esc((labels[t] || t).split(/[:(]/)[0]) + '</span>'; }).join('') : '<span class="sub">none set</span>') + '</td>' +
-          '<td>' + (h.minutes_since_update != null ? esc(GH.ago(new Date(Date.now() - h.minutes_since_update * 60000).toISOString())) : '—') + '</td></tr>';
-      }).join('') || '<tr><td colspan="6" class="table-empty">No hospital has a live login yet.</td></tr>';
+          '<td class="cap-cell">' + (h.capabilities.length ? h.capabilities.map(function (t) { return '<span class="mini-tag" title="' + esc(labels[t] || t) + '">' + esc((labels[t] || t).split(/[:(]/)[0]) + '</span>'; }).join('') : '<span class="sub">none set</span>') + '</td></tr>';
+      }).join('') || '<tr><td colspan="5" class="table-empty">No hospital has a live login yet.</td></tr>';
       $('#dqCount').textContent = issues.length ? issues.length + ' item' + (issues.length === 1 ? '' : 's') : 'all clear';
       $('#dqList').innerHTML = issues.map(function (i) { return '<li class="dq-' + i.severity + '"><span class="dq-kind">' + esc(i.kind) + '</span>' + esc(i.text) + '</li>'; }).join('') || '<li class="sub">Nothing to fix.</li>';
       paintCapMap(hs);

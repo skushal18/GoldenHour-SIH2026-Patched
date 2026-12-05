@@ -736,3 +736,12 @@ h1, h2, h3 { font-family: var(--font-head); }
 .look-glass .side-panel > .side-sec, .look-glass .side-panel > .cap-sub { margin: 18px 20px 10px; }
 .arrivals li { grid-template-columns: 74px 1fr; }
 .arrivals time { white-space: nowrap; }
+/* v9.8 fit: the side panel pads itself instead of its children having side
+   margins (full-width children were 40 px wider than the panel). */
+.look-glass .side-panel { padding: 0 20px 18px; }
+.look-glass .side-panel > * { margin-left: 0; margin-right: 0; max-width: 100%; }
+.look-glass .side-panel > .head { margin: 0 -20px; padding: 16px 20px 14px; }
+.look-glass .side-panel > .side-sec, .look-glass .side-panel > .cap-sub { margin: 18px 0 10px; }
+.look-glass .side-panel > :last-child { margin-bottom: 0; }
+.look-glass .side-tabs { box-sizing: border-box; }
+.look-glass .side-panel > .head { max-width: none; }
