@@ -180,6 +180,7 @@
   <main class="scroll view signin-view" id="signinView" hidden>
     <section class="signin-hero">
       <div class="signin-logo" data-logo data-animated aria-hidden="true"></div>
+      <button type="button" class="lang-chip" data-lang-toggle><span class="lang-label">ಕನ್ನಡ</span></button>
       <h1>Sign in this ambulance</h1>
       <p>Each ambulance has its own GoldenHour login. Enter the sign-in code your GoldenHour administrator gave for this vehicle. You do this once on this phone.</p>
     </section>
@@ -782,6 +783,11 @@
          the case logic or the server. -->
     <section class="card" id="appearanceCard">
       <div class="card-head"><h2><span class="head-icon" aria-hidden="true"><svg class="i"><use href="#i-sparkles"/></svg></span>Appearance</h2></div>
+      <span class="field-label" id="langLabel">Language</span>
+      <div class="seg lang-seg" role="radiogroup" aria-labelledby="langLabel">
+        <button type="button" class="seg-btn" data-lang-choice="en" role="radio" aria-checked="true">English</button>
+        <button type="button" class="seg-btn" data-lang-choice="kn" role="radio" aria-checked="false" lang="kn">ಕನ್ನಡ</button>
+      </div>
       <span class="field-label" id="themeLabel">Theme</span>
       <div class="seg seg-icons" id="themeSeg" role="radiogroup" aria-labelledby="themeLabel">
         <button type="button" class="seg-btn" data-theme-choice="system" role="radio" aria-checked="true"><svg class="i" aria-hidden="true"><use href="#i-monitor"/></svg>System</button>
@@ -1112,6 +1118,8 @@
 <script src="config.js"></script>
 <script src="logo.js"></script>
 <script src="vendor/socket.io.min.js"></script>
+<script src="i18n-kn.js"></script>
+<script src="i18n.js"></script>
 <script src="app.js"></script>
 <script src="ui.js"></script>
 </body>

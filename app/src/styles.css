@@ -1943,3 +1943,8 @@ html.ui-big .tab { min-height: 64px; }
 .trip-actions > * { flex: none; }
 .today-list time { white-space: nowrap; }
 @media (max-width: 370px) { .top-clock small { display: none; } }
+/* Language */
+.lang-chip { align-self: center; min-height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--hairline-strong); background: var(--surface); color: var(--brand-ink); font: 700 14px/1 var(--font-sans); }
+.lang-seg { margin-bottom: 6px; }
+html.lang-kn body { font-family: "Google Sans", "Noto Sans Kannada", "Nirmala UI", "Tunga", system-ui, sans-serif; }
+html.lang-kn .card-head h2, html.lang-kn .field-label { line-height: 1.35; }

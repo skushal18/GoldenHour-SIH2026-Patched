@@ -42,6 +42,7 @@
       <div id="loginError" class="c-alert c-alert-error" role="alert" hidden></div>
       <button id="loginBtn" class="c-btn c-btn-primary" type="submit">Sign in</button>
       <p class="signin-trust"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 4.4 3.4 8.2 8 9 4.6-.8 8-4.6 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg>Your hospital is identified by your login, never by this page. Every sign-in is recorded.</p>
+      <p class="signin-foot"><button type="button" class="c-btn-link" data-lang-toggle><span class="lang-label">ಕನ್ನಡ</span></button></p>
       <p class="signin-foot">New to GoldenHour? <a href="#activate" id="toActivate">Activate your hospital's login with its activation code</a>.</p>
     </form>
   </main>
@@ -200,6 +201,7 @@
         <div class="acct-who"><b id="acctName"></b><small id="acctRole">ER desk login</small></div>
         <button id="soundBtn" type="button" class="menu-toggle" role="menuitemcheckbox" aria-pressed="true" aria-label="New-case sound on" title="New-case sound">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5z"/><path id="soundWaves" d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg><span>New-case sound</span><i class="menu-state" aria-hidden="true"></i></button>
+        <button type="button" role="menuitem" data-lang-toggle><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h9M8.5 3v2M6 5c0 4 3 7 6 8M11 5c0 3-3 7-7 9"/><path d="m13 20 4-9 4 9M14.5 17h5"/></svg><span class="lang-label">ಕನ್ನಡ</span></button>
         <button id="teamsBtn" type="button" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg>Teams &amp; contacts</button>
         <button id="filterBtn" type="button" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18l-7 8v6l-4 2v-8z"/></svg>Alerts on this screen</button>
         <button id="securityBtn" type="button" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 4.4 3.4 8.2 8 9 4.6-.8 8-4.6 8-9V6z"/></svg>Security</button>
@@ -316,6 +318,8 @@
 <script src="/vendor/socket.io.min.js"></script>
 <script src="/vendor/leaflet/leaflet.js"></script>
 <script src="logo.js"></script>
+<script src="i18n-kn.js"></script>
+<script src="i18n.js"></script>
 <script src="common.js"></script>
 <script src="security.js"></script>
 <script src="board.js"></script>

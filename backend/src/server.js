@@ -96,7 +96,7 @@ const APP_DIR = path.join(__dirname, '..', '..', 'app', 'www');
    anything before sign-in. */
 app.use('/hospital', express.static(path.join(PUBLIC_DIR, 'hospital')));
 app.use('/admin', express.static(path.join(PUBLIC_DIR, 'admin')));
-const ADMIN_SHARED = new Set(['/common.js', '/logo.js', '/config.js', '/desk.css', '/theme.css', '/security.js']);
+const ADMIN_SHARED = new Set(['/common.js', '/logo.js', '/config.js', '/desk.css', '/theme.css', '/security.js', '/i18n.js', '/i18n-kn.js']);
 app.use('/admin', (req, res, next) => (ADMIN_SHARED.has(req.path) ? express.static(path.join(PUBLIC_DIR, 'hospital'))(req, res, next) : next()));
 app.use('/ambulance', express.static(APP_DIR));
 app.use('/', express.static(path.join(PUBLIC_DIR, 'landing')));
