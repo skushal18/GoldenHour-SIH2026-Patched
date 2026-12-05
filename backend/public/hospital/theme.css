@@ -1,3 +1,9 @@
+/* Google Sans (SIL Open Font License 1.1 — fonts/LICENSE-GoogleSans.txt),
+   bundled so it works offline and under the 'self'-only font policy. */
+@font-face{ font-family: "Google Sans"; font-style: normal; font-weight: 400 700; font-display: swap;
+  src: url("/hospital/fonts/google-sans-latin.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face{ font-family: "Google Sans"; font-style: normal; font-weight: 400 700; font-display: swap;
+  src: url("/hospital/fonts/google-sans-latin-ext.woff2") format("woff2"); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
 /* ============================================================================
    GoldenHour v9 — navy + gold design system.
 
@@ -20,7 +26,7 @@
   --blue: #2477D4; --blue-ink: #175AA6; --blue-wash: #EAF3FC; --blue-line: #B9D5F3;
   --red: #E5484D; --amber: #E9A23B; --green: #269B70; --slate: #64748B;
   --bg: #F4F7FA; --surface: #FFFFFF; --line: #E3E9F0; --line-2: #D3DCE6; --ink: #0F1D2E;
-  --font-head: "Plus Jakarta Sans", "Inter", "Segoe UI", Roboto, system-ui, sans-serif;
+  --font-head: "Google Sans", "Inter", "Segoe UI", Roboto, system-ui, sans-serif;
 
   /* the shared tokens, remapped */
   --c-bg: var(--bg); --c-surface: #fff; --c-line: var(--line); --c-line-strong: var(--line-2);
@@ -579,3 +585,24 @@ h1, h2, h3 { font-family: var(--font-head); }
 .look-glass .case .actions .g-btn-transfer { margin-left: auto; }
 .look-glass .case .case-top { gap: 8px 16px; }
 @media (max-width: 720px) { .look-glass .case .stats { grid-template-columns: 1fr 1fr; } .look-glass .case .stat-fix { grid-column: 1 / -1; } }
+
+/* ── v9.7 Board proportions and narrow cards ──────────────────────────────
+   The cases are what the desk reads, so they get the widest column; the map
+   is a glance. In a narrow card the priority pill and ETA share the top row
+   and the title gets the full width; the buttons sit on an even grid. */
+.board.has-map { grid-template-columns: minmax(520px, 1.3fr) minmax(400px, 1fr) 320px; }
+@media (max-width: 1360px) { .board.has-map { grid-template-columns: minmax(0, 1fr) 340px; } }
+@media (max-width: 980px) { .board.has-map { grid-template-columns: 1fr; } }
+@container (max-width: 620px) {
+  .look-glass .case .case-top { grid-template-columns: 1fr auto; }
+  .look-glass .case .case-top > .prio { grid-column: 1; grid-row: 1; justify-self: start; }
+  .look-glass .case .case-top > .eta { grid-column: 2; grid-row: 1; }
+  .look-glass .case .case-top > .titles { grid-column: 1 / -1; grid-row: 2; }
+  .look-glass .case .actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .look-glass .case .actions .g-btn { width: 100%; padding-left: 10px; padding-right: 10px; justify-content: center; }
+  .look-glass .case .actions > .g-btn-act { grid-column: 1 / -1; }
+  .look-glass .case .actions .g-btn-transfer { margin-left: 0; }
+  .look-glass .case .actions:has([data-act="decline"]) { grid-template-columns: 1fr 1fr; }
+  .look-glass .case .actions:has([data-act="decline"]) > .g-btn-act { grid-column: auto; }
+  .look-glass .case .actions > .warn, .look-glass .case .actions > .why { grid-column: 1 / -1; margin-left: 0; }
+}

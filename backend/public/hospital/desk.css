@@ -14,7 +14,7 @@
    ========================================================================== */
 
 :root {
-  --font: "Inter", "Segoe UI", Roboto, "Helvetica Neue", system-ui, sans-serif;
+  --font: "Google Sans", "Inter", "Segoe UI", Roboto, "Helvetica Neue", system-ui, sans-serif;
   --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
 
   /* golden hour — sign-in, password, admin. Dusk plum, ember and gold on cream. */
@@ -632,3 +632,22 @@ button { cursor: pointer; }
 .relogin-opts label { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border: 1px solid var(--c-line); border-radius: 12px; font-size: 14.5px; cursor: pointer; }
 .relogin-opts label:has(input:checked) { border-color: var(--gh-amber); background: #FFF6E6; }
 .relogin-note { color: var(--warn-ink); }
+
+/* v9.7: a table's visually-hidden header label is absolutely positioned; with
+   no positioned ancestor it escaped the table's scroll box and widened the
+   whole page on phones. */
+.table-box { position: relative; }
+/* long button labels wrap instead of being cut off on narrow screens */
+.c-btn { white-space: normal; text-align: center; }
+/* the handover sheet on a phone: one column, nothing past the edge */
+@media (max-width: 640px) {
+  .ho-page { padding: 16px !important; width: auto !important; max-width: 100%; box-sizing: border-box; }
+  .ho-cols { grid-template-columns: 1fr; }
+  .ho-vitals { font-size: 12px; }
+  .ho-main, .ho-side { min-width: 0; }
+}
+@media (max-width: 640px) {
+  .ho-vitals { width: 100%; table-layout: fixed; }
+  .ho-vitals th, .ho-vitals td { padding-left: 4px; padding-right: 4px; overflow-wrap: anywhere; }
+  .ho-vitals .ho-range { display: none; }
+}

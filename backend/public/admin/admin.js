@@ -682,7 +682,7 @@
           '<td>' + esc(c.ambulance || '—') + '</td><td>' + esc(c.accepted_hospital || '—') + '</td>' +
           '<td>' + secs(c.seconds_to_accept) + '</td><td>' + mins(c.minutes_accept_to_arrival) + '</td>' +
           '<td>' + (c.eta_error_minutes == null ? '—' : (c.eta_error_minutes > 0 ? '+' : '') + c.eta_error_minutes + ' min') + '</td>' +
-          '<td>' + (c.gps_fixes ? c.gps_fixes + ' fixes' + (c.gps_approx_pct ? ' · ' + c.gps_approx_pct + '% approx.' : '') : '—') + '</td></tr>';
+          '<td>' + (c.gps_fixes ? c.gps_fixes + (c.gps_fixes === 1 ? ' fix' : ' fixes') + (c.gps_approx_pct ? ' · ' + c.gps_approx_pct + '% approx.' : '') : '—') + '</td></tr>';
       }).join('');
       $('#metRows').innerHTML = rows || '<tr><td colspan="9" class="table-empty">No cases in this period.</td></tr>';
     }).catch(function (e) { $('#metRows').innerHTML = '<tr><td colspan="9" class="table-empty">' + esc(e.message) + '</td></tr>'; });
@@ -841,7 +841,7 @@
     syncMode();
     $('#adminName').textContent = account.username;
     if ($('#adminInitials')) $('#adminInitials').textContent = GH.initials(account.username || 'A');
-    if ($('#adminMeta')) $('#adminMeta').textContent = 'Administrator · authenticator ' + (account.mfa_enabled ? 'on' : 'off');
+    if ($('#adminMeta')) $('#adminMeta').textContent = 'Administrator\nAuthenticator ' + (account.mfa_enabled ? 'on' : 'off');
     loadStates(); loadCoverage(); loadKpis(); showTab('accounts');
     timers.push(setInterval(function () { loadKpis(); loadCoverage(); if (!$('[data-pane="ambulances"]').hidden) loadAmbulances(); }, 15000));
     timers.push(setInterval(function () { if (!$('[data-pane="live"]').hidden) loadLive(); }, 10000));
