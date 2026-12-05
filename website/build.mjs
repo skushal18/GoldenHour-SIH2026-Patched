@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.join(ROOT, 'public');
-const REPO = 'https://github.com/skushal18/GoldenHour-SIH2026-Patched';
+const REPO = 'https://github.com/skushal18/GoldenHour';
 const read = f => JSON.parse(fs.readFileSync(path.join(ROOT, f), 'utf8'));
 /* Content hash per file, so a changed stylesheet or script gets a new URL and no browser keeps an old copy. */
 const ver = f => crypto.createHash('sha256').update(fs.readFileSync(path.join(ROOT, 'assets', f))).digest('hex').slice(0, 10);
@@ -102,7 +102,7 @@ const FOOT = `</main>
     <div class="foot-grid">
       <div>
         <a class="brand" href="index.html"><img src="assets/img/logo.png" alt="" width="36" height="36"><span>Golden<b>Hour</b></span></a>
-        <p style="max-width:340px;margin:16px 0 0">Pre-arrival coordination between ambulance crews and hospital emergency departments. Built for Smart India Hackathon 2026.</p>
+        <p style="max-width:340px;margin:16px 0 0">Pre-arrival coordination between ambulance crews and hospital emergency departments.</p>
       </div>
       <div><h4>Product</h4><ul>
         <li><a href="index.html#how">How it works</a></li><li><a href="index.html#demo">Demo</a></li><li><a href="showcase.html">Showcase</a></li><li><a href="index.html#products">The three parts</a></li></ul></div>
@@ -111,7 +111,7 @@ const FOOT = `</main>
       <div><h4>Team</h4><ul>
         <li><a href="about.html">About</a></li><li><a href="developers.html">Developers</a></li><li><a href="${REPO}" target="_blank" rel="noopener">Source code</a></li><li><a href="contact.html">Contact</a></li></ul></div>
     </div>
-    <div class="foot-note"><span>© 2026 GoldenHour team · Mihir Mishra &amp; Kushal S</span><span>Decision support, not a certified medical device. Priority is computed from vitals, never a diagnosis.</span></div>
+    <div class="foot-note"><span>© 2026 GoldenHour · Mihir Mishra (lead), Kushal S, Kousthub R Aithal, Lakshitha M</span><span>Decision support, not a certified medical device. Priority is computed from vitals, never a diagnosis.</span></div>
   </div>
 </footer>
 <script src="assets/vendor/gsap.min.js" defer></script>
@@ -160,7 +160,7 @@ function home() {
 <section class="hero">
   <div class="wrap hero-grid">
     <div>
-      <span class="badge"><b>SIH 2026</b> Emergency response &amp; hospital coordination</span>
+      <span class="badge"><b>Pilot-ready</b> Emergency response &amp; hospital coordination</span>
       <h1><span class="line"><span>Every second</span></span><span class="line"><span class="sun-text">matters.</span></span></h1>
       <p class="lead">One alert from the ambulance reaches every capable emergency department at once. The first to accept takes the patient — and both follow the ambulance, live, to the door.</p>
       <div class="hero-actions">
@@ -456,12 +456,12 @@ function about() {
     ['Pilot-ready', 'Secure, measured, on AWS', 'Per-ambulance logins, hospital activation, authenticator codes, audit log, pilot metrics, alarms and backups — running on AWS.'],
     ['Field tools', 'Screens, handover, teams', 'FAST-ED, heart and trauma screens with capability routing, ATMIST handover, bay and team alerts, messages, offload clock and Kannada.'],
   ].map(([s, b, p]) => `<li data-reveal><small>${s}</small><b>${b}</b><p>${p}</p></li>`).join('');
-  return head('about.html', 'About — GoldenHour', 'Why GoldenHour exists, the principles behind it, and how it was built for Smart India Hackathon 2026.') + `
+  return head('about.html', 'About — GoldenHour', 'Why GoldenHour exists, the principles behind it, and how it was built.') + `
 <section class="page-hero">
   <div class="wrap">
     <span class="eyebrow">About</span>
     <h1>Turning sixty phone calls <span class="sun-text">into one message.</span></h1>
-    <p class="lead">GoldenHour is a pre-arrival coordination system for ambulance crews and hospital emergency departments, built for Smart India Hackathon 2026.</p>
+    <p class="lead">GoldenHour is a pre-arrival coordination system for ambulance crews and hospital emergency departments, built by a team of four college students. It is live on AWS and ready for pilots.</p>
   </div>
 </section>
 <section class="section" style="padding-top:20px">
@@ -498,17 +498,16 @@ function developers() {
   <div class="wrap">
     <span class="eyebrow">Developers</span>
     <h1>The people <span class="sun-text">and the plumbing.</span></h1>
-    <p class="lead">Who built GoldenHour, how it fits together, and how to run it on your own laptop in a few minutes.</p>
+    <p class="lead">GoldenHour is built by a team of four college students. Here is who we are, how it fits together, and how to run it on your own laptop in a few minutes.</p>
   </div>
 </section>
 <section class="section" style="padding-top:10px">
   <div class="wrap">
     <div class="team">
-      <article class="person" data-reveal>
+      <article class="person lead-person" data-reveal>
         <div class="avatar">MM</div>
         <h3>Mihir Mishra</h3>
-        <div class="role">Co-creator · Developer</div>
-        <p>Product, design and engineering across the ambulance app, the ER desk and the admin console.</p>
+        <div class="role">Team lead</div>
         <div class="links">
           <a class="btn btn-ghost btn-sm" href="mailto:mihirmishra747@gmail.com">${icon('mail')} Email</a>
           <a class="btn btn-ghost btn-sm" href="https://github.com/Gokuxhope" target="_blank" rel="noopener">${icon('github')} GitHub</a>
@@ -517,12 +516,24 @@ function developers() {
       <article class="person" data-reveal>
         <div class="avatar">KS</div>
         <h3>Kushal S</h3>
-        <div class="role">Co-creator · Developer</div>
-        <p>Engineering across the server, the cloud deployment and the apps; keeper of the GoldenHour repository.</p>
+        <div class="role">Developer</div>
         <div class="links">
           <a class="btn btn-ghost btn-sm" href="mailto:kushal.sentheel@gmail.com">${icon('mail')} Email</a>
           <a class="btn btn-ghost btn-sm" href="https://github.com/skushal18" target="_blank" rel="noopener">${icon('github')} GitHub</a>
         </div>
+      </article>
+      <article class="person" data-reveal>
+        <div class="avatar">KA</div>
+        <h3>Kousthub R Aithal</h3>
+        <div class="role">Developer</div>
+        <div class="links">
+          <a class="btn btn-ghost btn-sm" href="https://github.com/kousthubraithal739-glitch" target="_blank" rel="noopener">${icon('github')} GitHub</a>
+        </div>
+      </article>
+      <article class="person" data-reveal>
+        <div class="avatar">LM</div>
+        <h3>Lakshitha M</h3>
+        <div class="role">Developer</div>
       </article>
     </div>
   </div>
@@ -555,7 +566,7 @@ function developers() {
       <h3 style="margin-bottom:14px">Run it yourself</h3>
       <pre class="code"><span class="c"># Get the code</span>
 <span class="k">git</span> clone ${REPO}
-<span class="k">cd</span> GoldenHour-SIH2026-Patched
+<span class="k">cd</span> GoldenHour
 
 <span class="c"># Install, build the app, start the demo server</span>
 <span class="k">npm</span> run setup
@@ -627,7 +638,7 @@ function contact() {
         <label>Organisation<input name="org" autocomplete="organization"></label>
       </div>
       <label>I am writing about
-        <select name="topic"><option>Piloting GoldenHour</option><option>A hospital or ER</option><option>An ambulance service</option><option>Hackathon / judging</option><option>Press</option><option>Something else</option></select>
+        <select name="topic"><option>Piloting GoldenHour</option><option>A hospital or ER</option><option>An ambulance service</option><option>Partnership or funding</option><option>Press</option><option>Something else</option></select>
       </label>
       <label>Message<textarea name="message" required placeholder="Tell us a little about what you need"></textarea></label>
       <button class="btn btn-sun" type="submit">${icon('send')} Write the email</button>

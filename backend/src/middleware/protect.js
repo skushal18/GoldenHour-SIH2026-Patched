@@ -3,7 +3,7 @@
 
    Written by hand rather than pulled from npm on purpose: this is perhaps
    sixty lines of logic, the deployment is a single process behind Railway,
-   and a hackathon repo that a judge may read benefits more from three
+   and a codebase that reviewers read benefits more from three
    auditable functions than from two more transitive dependency trees.
    ========================================================================== */
 'use strict';

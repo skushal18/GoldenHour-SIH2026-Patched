@@ -3,7 +3,7 @@
 Three machines, one Wi-Fi network, about ten minutes.
 
 > Deploying to a real server instead? That is [DEPLOYMENT.md](DEPLOYMENT.md).
-> This file is the hackathon demo only.
+> This file is the two-laptop LAN demo only.
 
 | machine | role | what to open |
 |---|---|---|
@@ -59,7 +59,7 @@ It prints the addresses to hand out:
   Open on the HOSPITAL laptops :  http://192.168.1.100:5000/hospital
   Open on the AMBULANCE device :  http://192.168.1.100:5000/ambulance
 
-  Hackathon mode          :  ON — every broadcast alerts BOTH laptops
+  LAN demo mode           :  ON — every broadcast alerts BOTH laptops
     #1  192.168.1.101    City Emergency Hospital
     #2  192.168.1.102    Apollo Hospital
 ──────────────────────────────────────────────────────────────────

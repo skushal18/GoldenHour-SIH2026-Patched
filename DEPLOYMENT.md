@@ -4,7 +4,7 @@ Three ways to run GoldenHour, in the order you will need them.
 
 | | what it is | guide |
 |---|---|---|
-| **1** | The hackathon: one laptop serving two ER boards on a closed Wi-Fi | [QUICKSTART.md](QUICKSTART.md) |
+| **1** | The LAN demo: one laptop serving two ER boards on a closed Wi-Fi | [QUICKSTART.md](QUICKSTART.md) |
 | **2** | A developer machine with the real MySQL schema | [§2 below](#2--local-development-with-mysql) |
 | **3** | A real server other people depend on | [§3 below](#3--production) |
 
@@ -20,7 +20,7 @@ Three ways to run GoldenHour, in the order you will need them.
 
 Worth reading before you start, because most of it is one line each:
 
-| | hackathon | production |
+| | LAN demo | production |
 |---|---|---|
 | `HACKATHON_MODE` (`config/hospitals.config.js`) | `true` — every broadcast alerts both laptops | `false` — Haversine radius matching |
 | Hospitals | two hardcoded laptop IPs | rows in the `hospitals` table |
@@ -36,7 +36,7 @@ The server prints its own posture on startup, so you can always see which one
 you are running:
 
 ```
-  Hackathon mode          :  ON — every broadcast alerts BOTH laptops
+  LAN demo mode           :  ON — every broadcast alerts BOTH laptops
   ER desk auth            :  by laptop IP — LAN only, no login
   CORS                    :  any origin (*)
 ```
@@ -250,7 +250,7 @@ CORS_ORIGIN=https://goldenhour.example.org
 node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
 ```
 
-Then turn off the hackathon wiring in `config/hospitals.config.js`:
+Then turn off the LAN demo wiring in `config/hospitals.config.js`:
 
 ```js
 const HACKATHON_MODE = false;              // radius matching goes live

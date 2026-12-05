@@ -1,7 +1,7 @@
 # GoldenHour — Ambulance App: Master Document
 
 **Version:** 3.0 (geo-broadcast · photos · liquid-glass UI · shipped code)
-**Status:** Working prototype for Smart India Hackathon 2026
+**Status:** Working system, live on AWS and ready for pilots
 **Last updated:** 2026-08-20
 **Supersedes:** v2.0
 

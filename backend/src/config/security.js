@@ -7,7 +7,7 @@
    worth far less than a process that dies in the deploy log with a sentence
    explaining what to set.
 
-   Development and the hackathon demo keep their conveniences. What changes is
+   Development and the LAN demo keep their conveniences. What changes is
    that those conveniences are now impossible to ship by accident.
    ========================================================================== */
 'use strict';

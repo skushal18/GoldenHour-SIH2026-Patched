@@ -1,5 +1,5 @@
 /* ============================================================================
-   End-to-end test of the thing the hackathon is actually judged on.
+   End-to-end test of the core promise: one alert reaches every ER at once.
 
    Boots the real server, connects two socket clients pretending to be the two
    laptops, and checks:
