@@ -19,6 +19,12 @@
    the icons are an inline sprite in index.html.
    ========================================================================== */
 
+/* Google Sans (SIL Open Font License 1.1 — fonts/LICENSE-GoogleSans.txt),
+   bundled so it works offline and under the 'self'-only font policy. */
+@font-face{ font-family: "Google Sans"; font-style: normal; font-weight: 400 700; font-display: swap;
+  src: url("fonts/google-sans-latin.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face{ font-family: "Google Sans"; font-style: normal; font-weight: 400 700; font-display: swap;
+  src: url("fonts/google-sans-latin-ext.woff2") format("woff2"); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
 @font-face{
   font-family: "Inter";
   font-style: normal;
@@ -34,10 +40,10 @@
    Colour values are unchanged from the previous build: cyan navigates,
    orange acts, green/amber/red only ever mean clinical state. */
 :root{
-  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text",
+  --font-sans: "Google Sans", "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text",
                "Segoe UI Variable Text", "Segoe UI", Roboto,
                "Helvetica Neue", system-ui, sans-serif;
-  --font-num:  "Inter", ui-rounded, -apple-system, "SF Pro Rounded", Roboto, system-ui, sans-serif;
+  --font-num:  "Google Sans", "Inter", ui-rounded, -apple-system, "SF Pro Rounded", Roboto, system-ui, sans-serif;
 
   --t-micro:  11px;
   --t-small:  13px;
@@ -1782,3 +1788,13 @@ body.on-trip .topbar .brand-sub { display: none; }
 .divert-reason[aria-checked="true"]::before { border-color: var(--critical-fill); box-shadow: inset 0 0 0 4px #fff; background: var(--critical-fill); }
 
 .trip-map .leaflet-bottom.leaflet-left { margin-bottom: 30px; }
+
+/* v9.7 The map library stacks its own layers at 400–1000, which put the trip
+   map above every sheet (Edit patient, Divert, Delay…) and above the top bar
+   when scrolled. Its own stacking context keeps all of that inside the map. */
+.trip-map-wrap, .nav-map { isolation: isolate; z-index: 0; }
+/* The sheet overlaps the map's bottom 22px: keep the OpenStreetMap credit
+   (required by its licence), zoom and re-centre above it. */
+.trip-map .leaflet-bottom { margin-bottom: 22px; }
+.trip-map .leaflet-bottom.leaflet-left { margin-bottom: 30px; }
+.trip-recenter { bottom: 34px; }
