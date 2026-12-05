@@ -1,0 +1,80 @@
+{
+ "duration": 81.9,
+ "chapters": [
+  {
+   "t": 0,
+   "label": "The crew opens a new alert",
+   "side": "app"
+  },
+  {
+   "t": 5,
+   "label": "FAST-ED stroke screen: 5 / 9 — large-vessel stroke likely",
+   "side": "app"
+  },
+  {
+   "t": 10.3,
+   "label": "Vitals and the ATMIST handover",
+   "side": "app"
+  },
+  {
+   "t": 18.5,
+   "label": "One tap: sent only to hospitals that can remove a clot",
+   "side": "app"
+  },
+  {
+   "t": 20.7,
+   "label": "The ER desk sees it instantly — screen, vitals, handover",
+   "side": "desk"
+  },
+  {
+   "t": 25.7,
+   "label": "First to accept takes the patient",
+   "side": "desk"
+  },
+  {
+   "t": 29.3,
+   "label": "The app becomes the trip: live map, route, ETA",
+   "side": "app"
+  },
+  {
+   "t": 31.8,
+   "label": "Desk assigns the bay and calls the stroke team",
+   "side": "desk"
+  },
+  {
+   "t": 40.2,
+   "label": "A message to the crew",
+   "side": "desk"
+  },
+  {
+   "t": 43.8,
+   "label": "The crew sees the bay, the team and the message",
+   "side": "app"
+  },
+  {
+   "t": 51.8,
+   "label": "The ER follows the ambulance live",
+   "side": "desk"
+  },
+  {
+   "t": 60.3,
+   "label": "Arriving in 2 minutes — one chime at the desk",
+   "side": "desk"
+  },
+  {
+   "t": 65.4,
+   "label": "At the door: bay and handover on one screen",
+   "side": "app"
+  },
+  {
+   "t": 71.6,
+   "label": "Offload clock runs until the patient is handed over",
+   "side": "desk"
+  },
+  {
+   "t": 79.4,
+   "label": "Done — counted in today's arrivals",
+   "side": "desk"
+  }
+ ]
+}
