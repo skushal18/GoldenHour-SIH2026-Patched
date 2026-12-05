@@ -941,7 +941,7 @@ Resources:
     Type: AWS::CloudWatch::Alarm
     Properties:
       AlarmName: goldenhour-waker-failing
-      AlarmDescription: The waker failed — GoldenHour may not start when a desk or ambulance needs it
+      AlarmDescription: The waker failed, so GoldenHour may not start when a desk or ambulance needs it
       Namespace: AWS/Lambda
       MetricName: Errors
       Dimensions: [{ Name: FunctionName, Value: !Ref Waker }]
