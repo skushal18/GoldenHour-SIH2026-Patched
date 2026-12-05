@@ -176,6 +176,24 @@ async function dataQuality() {
   const rank = { warn: 0, info: 1 };
   return out.sort((x, y) => rank[x.severity] - rank[y.severity]);
 }
+/* Today's arrivals across the network. `since` is the console's own local
+   midnight (so "today" is the administrator's day, not the server's). */
+router.get('/arrivals', async (req, res, next) => {
+  try {
+    const since = Date.parse(req.query.since);
+    const from = Number.isFinite(since) ? since : new Date().setHours(0, 0, 0, 0);
+    const store = getStore();
+    const records = typeof store.listRange === 'function' ? await store.listRange(new Date(from - 86400000), new Date(Date.now() + 60000)) : await store.listAll(2000);
+    const rows = records.filter(r => r.arrived_at && Date.parse(r.arrived_at) >= from).map(r => {
+      const w = (r.targets || []).find(t => Number(t.hospital_id) === Number(r.accepted_hospital_id)) || {};
+      return { case_code: r.case_code, chief_complaint: r.chief_complaint, priority: r.priority_now || r.priority, hospital: w.name || null,
+        ambulance: (r.ambulance && r.ambulance.registration) || r.ambulance_id || null, arrived_at: r.arrived_at,
+        offload_minutes: r.handover_at ? Math.round((Date.parse(r.handover_at) - Date.parse(r.arrived_at)) / 6000) / 10 : null };
+    }).sort((a, b) => Date.parse(b.arrived_at) - Date.parse(a.arrived_at));
+    res.json({ success: true, since: new Date(from).toISOString(), count: rows.length, arrivals: rows });
+  } catch (e) { next(e); }
+});
+
 router.get('/data-quality', async (req, res, next) => {
   try { res.json({ success: true, issues: await dataQuality() }); } catch (e) { next(e); }
 });

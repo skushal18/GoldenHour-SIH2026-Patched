@@ -271,3 +271,44 @@
 .site-admin [data-pane="directory"] td.actions .c-btn-link { display: inline-block; width: auto; margin: 0 0 0 14px; padding: 6px 0; }
 .site-admin [data-pane="directory"] td.actions .c-btn-link:first-child { margin-left: 0; }
 .site-admin [data-pane="metrics"] td:last-child { white-space: nowrap; }
+
+/* ── v9.8 Network capacity, benchmarks, arrivals, clock ─────────────────── */
+.admin-clock { margin: auto 18px 12px; padding: 12px 14px; border-radius: 14px; background: rgba(255,255,255,.06); color: #fff; display: flex; flex-direction: column; gap: 2px; }
+.admin-clock b { font: 700 20px/1.1 "Google Sans", Inter, sans-serif; font-variant-numeric: tabular-nums; }
+.admin-clock small { font-size: 12px; color: rgba(255,255,255,.7); }
+.net-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 16px; }
+.net-tile { padding: 14px 16px; border-radius: 16px; background: #fff; border: 1px solid #E3E8EF; border-left-width: 6px; display: flex; flex-direction: column; gap: 2px; }
+.net-tile b { font: 800 26px/1 "Google Sans", Inter, sans-serif; color: #10243A; } .net-tile span { font-size: 13px; color: #5B6B80; }
+.net-open { border-left-color: #16A34A; } .net-full { border-left-color: #F59E0B; } .net-diversion { border-left-color: #DC2626; } .net-unknown { border-left-color: #94A3B8; }
+.cap-dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px #CBD5E1; margin-right: 6px; vertical-align: -1px; }
+.cap-dot.cap-open { background: #16A34A; } .cap-dot.cap-full { background: #F59E0B; } .cap-dot.cap-diversion { background: #DC2626; } .cap-dot.cap-unknown { background: #94A3B8; }
+.cap-state { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 650; white-space: nowrap; }
+.cap-state.cap-open { background: #DCFCE7; color: #166534; } .cap-state.cap-full { background: #FEF3C7; color: #92400E; }
+.cap-state.cap-diversion { background: #FEE2E2; color: #991B1B; } .cap-state.cap-unknown { background: #F1F5F9; color: #475569; }
+.net-grid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(280px, 1fr); gap: 16px; margin-top: 16px; align-items: start; }
+@media (max-width: 1100px) { .net-grid { grid-template-columns: 1fr; } }
+.cap-cell { max-width: 280px; } .mini-tag { display: inline-block; margin: 2px 4px 2px 0; padding: 2px 8px; border-radius: 999px; background: #EEF2FF; color: #3730A3; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+.dq-panel h2 { margin: 0 0 10px; font-size: 16px; display: flex; justify-content: space-between; }
+.dq-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; max-height: 520px; overflow: auto; }
+.dq-list li { padding: 10px 12px; border-radius: 12px; background: #F8FAFC; border: 1px solid #E3E8EF; font-size: 13.5px; line-height: 1.4; }
+.dq-list li.dq-warn { background: #FFF7ED; border-color: #FED7AA; }
+.dq-kind { display: inline-block; margin-right: 8px; padding: 1px 8px; border-radius: 999px; background: #10243A; color: #fff; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+.bench-table td { white-space: nowrap; }
+.bench-pill { display: inline-block; padding: 3px 10px; border-radius: 999px; font-weight: 700; font-size: 12.5px; }
+.bench-pill.is-good { background: #DCFCE7; color: #166534; } .bench-pill.is-bad { background: #FEE2E2; color: #991B1B; }
+.arr-panel h2 { display: flex; align-items: center; gap: 12px; margin: 0 0 8px; font-size: 16px; }
+.arr-panel h2 .sub { font-weight: 500; }
+.arr-count { margin-left: auto; min-width: 40px; padding: 4px 12px; border-radius: 999px; background: #10243A; color: #fff; text-align: center; font-size: 16px; }
+.site-admin .arrivals { list-style: none; margin: 0; padding: 0; }
+.site-admin .arrivals li { display: grid; grid-template-columns: 76px 1fr; gap: 12px; padding: 10px 0; border-top: 1px solid #EEF1F5; }
+.site-admin .arrivals li:first-child { border-top: 0; }
+.site-admin .arrivals time { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.site-admin .arrivals span { display: flex; flex-direction: column; } .site-admin .arrivals small { color: #64748B; font-size: 12.5px; }
+.cap-tags { display: flex; flex-direction: column; gap: 8px; margin: 12px 0; }
+.cap-tag { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 12px; border: 1px solid #E3E8EF; cursor: pointer; font-size: 14px; }
+.cap-tag input { width: 18px; height: 18px; }
+.cap-tag:has(input:checked) { border-color: #3BAA77; background: #EFFAF4; }
+.sheet-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+.net-grid .table th, .net-grid .table td { padding-left: 12px; padding-right: 12px; }
+.net-grid .table th { white-space: normal; }
+.net-grid .table td:last-child { white-space: nowrap; }
