@@ -24,7 +24,7 @@ git -C "$ROOT" rev-parse --short HEAD > "$B/backend/REVISION" 2>/dev/null || ech
 
 # ── static front-ends ────────────────────────────────────────────────────────
 W="$OUT/web"
-cp "$ROOT/backend/public/landing/index.html" "$W/index.html"
+cp "$ROOT/backend/public/landing/index.html" "$ROOT/backend/public/landing/landing.js" "$W/"
 cp -R "$ROOT/backend/public/hospital" "$W/hospital"
 # The admin console is its own site: its page and scripts, plus the files it
 # shares with the ER desk (the same list server.js serves under /admin/).
