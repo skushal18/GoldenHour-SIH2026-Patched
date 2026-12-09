@@ -132,6 +132,7 @@ The top bar shows the **date and time**. **Today** lists every patient accepted 
 
 ## Ambulance app: new tools for the crew
 
+- **Keeps tracking in the background** (Android app): during a trip the hospital keeps seeing the ambulance when you switch to Google Maps or lock the phone. Android shows a "GoldenHour is sharing your location" notification while it does; it stops when you reach the hospital. Allow location (**While using the app** is enough: the notification keeps the trip "in use") and allow notifications. If the hospital accepts, sends a message, assigns a bay or transfers the case while the app is in the background, a phone notification tells you.
 - **Live beds ticker** (top of Home): hospitals within 20 km and their free resus beds and ventilators, as the ER desks update them; red when full or on diversion.
 - **Stroke, heart and trauma screens** in the alert form. A stroke score of 4 or more (FAST-ED) sends the case only to hospitals that can do thrombectomy, onset within 4.5 hours only to hospitals that can give clot-busting treatment; STEMI or a restarted heart goes to cath-lab hospitals; major trauma to trauma centres; burns over 20% to burns units. If none of those is in range, the case goes to all nearby hospitals and says so.
 - **ATMIST handover**: when it happened, mechanism, injuries and treatment given, sent with the case. The **Handover** button on the trip screen shows the full card to read out at the bay.
@@ -152,3 +153,16 @@ The top bar shows the **date and time**. **Today** lists every patient accepted 
 ## Language (ಕನ್ನಡ)
 
 Every screen — app, ER desk, admin and the start page — can switch to Kannada: in the app under **Settings → Language** (or on the sign-in screen), on the desk and console in the account menu or on the sign-in page. The choice is remembered on that device. Case codes, names and numbers stay as they are. The Kannada wording should be reviewed by a native speaker before wide rollout.
+
+## Phone alerts (ER desk)
+
+Get new cases, **patient got worse**, **arriving in 2 minutes** and crew messages as notifications on a phone or computer, even with GoldenHour closed:
+
+1. Sign in to the ER desk on that phone or computer.
+2. Account menu → **Phone alerts** → name the device (for example *Resus nurse phone*) → **Turn on alerts here** → allow notifications.
+3. **Send a test alert** to check it arrives.
+
+Each device follows that screen's **Alerts on this screen** filter (case types and quiet hours); **RED always alerts**. The list shows every device with alerts on for your hospital; **Remove** stops one (for example a lost phone). Signing out of a screen turns its alerts off.
+
+- **Android and computers:** Chrome, Edge or Firefox; Safari on a Mac.
+- **iPhone / iPad (iOS 16.4 or later):** open the desk in Safari → **Share → Add to Home Screen**, open GoldenHour from the Home Screen, sign in, then turn alerts on.

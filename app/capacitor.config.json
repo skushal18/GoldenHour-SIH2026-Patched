@@ -4,7 +4,8 @@
   "webDir": "www",
   "android": {
     "allowMixedContent": true,
-    "backgroundColor": "#ECFAFC"
+    "backgroundColor": "#ECFAFC",
+    "useLegacyBridge": true
   },
   "server": {
     "androidScheme": "https"

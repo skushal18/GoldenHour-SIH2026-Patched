@@ -260,7 +260,9 @@
     var had = GH.session();
     var done = function () { GH.saveSession(null); showLogin(); };
     if (!had) return done();
-    GH.api('/auth/logout', { method: 'POST', body: {} }).then(done, done);
+    /* A screen that signs out stops getting this hospital's phone alerts. */
+    var stopAlerts = window.GHPush ? window.GHPush.forget() : Promise.resolve();
+    stopAlerts.then(function () { return GH.api('/auth/logout', { method: 'POST', body: {} }); }).then(done, done);
   }
   $('#pwSignOut').addEventListener('click', signOut);
   window.GHSignOut = signOut;

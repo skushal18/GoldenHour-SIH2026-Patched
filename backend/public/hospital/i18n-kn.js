@@ -111,3 +111,24 @@ Object.assign(window.GH_KN, {
   "Pick a case type to broadcast": "ಕಳುಹಿಸಲು ಪ್ರಕರಣ ಪ್ರಕಾರ ಆಯ್ಕೆಮಾಡಿ", "Trauma & injury": "ಗಾಯಗಳು", "Heart": "ಹೃದಯ",
 });
 window.GH_KN_PATTERNS.push([/^Ready to broadcast · (.+)$/, 'ಕಳುಹಿಸಲು ಸಿದ್ಧ · $1']);
+/* v10: phone alerts */
+Object.assign(window.GH_KN, {
+  "Phone alerts": "ಫೋನ್ ಎಚ್ಚರಿಕೆಗಳು",
+  "Alerts are on for this device": "ಈ ಸಾಧನಕ್ಕೆ ಎಚ್ಚರಿಕೆಗಳು ಆನ್ ಆಗಿವೆ",
+  "Alerts are off for this device": "ಈ ಸಾಧನಕ್ಕೆ ಎಚ್ಚರಿಕೆಗಳು ಆಫ್ ಆಗಿವೆ",
+  "Turn on alerts here": "ಇಲ್ಲಿ ಎಚ್ಚರಿಕೆಗಳನ್ನು ಆನ್ ಮಾಡಿ",
+  "Turning on…": "ಆನ್ ಆಗುತ್ತಿದೆ…",
+  "Turn off here": "ಇಲ್ಲಿ ಆಫ್ ಮಾಡಿ",
+  "Send a test alert": "ಪರೀಕ್ಷಾ ಎಚ್ಚರಿಕೆ ಕಳುಹಿಸಿ",
+  "Test alert sent": "ಪರೀಕ್ಷಾ ಎಚ್ಚರಿಕೆ ಕಳುಹಿಸಲಾಗಿದೆ",
+  "Name this device": "ಈ ಸಾಧನಕ್ಕೆ ಹೆಸರು ನೀಡಿ",
+  "Remove": "ತೆಗೆದುಹಾಕಿ",
+  "this device": "ಈ ಸಾಧನ",
+  "No device yet.": "ಇನ್ನೂ ಯಾವುದೇ ಸಾಧನ ಇಲ್ಲ.",
+  "Notifications are blocked for this site in the browser settings.": "ಬ್ರೌಸರ್ ಸೆಟ್ಟಿಂಗ್‌ಗಳಲ್ಲಿ ಈ ಸೈಟ್‌ಗೆ ಅಧಿಸೂಚನೆಗಳನ್ನು ನಿರ್ಬಂಧಿಸಲಾಗಿದೆ.",
+  "This browser cannot show alerts when GoldenHour is closed.": "GoldenHour ಮುಚ್ಚಿದಾಗ ಈ ಬ್ರೌಸರ್ ಎಚ್ಚರಿಕೆಗಳನ್ನು ತೋರಿಸಲು ಸಾಧ್ಯವಿಲ್ಲ.",
+  "Get new cases, \"patient got worse\", \"arriving in 2 minutes\" and crew messages as notifications on this phone or computer, even with GoldenHour closed. They follow this screen's alert filter; RED always alerts.": "ಹೊಸ ಪ್ರಕರಣಗಳು, \"ರೋಗಿಯ ಸ್ಥಿತಿ ಹದಗೆಟ್ಟಿದೆ\", \"2 ನಿಮಿಷದಲ್ಲಿ ಬರುತ್ತಿದೆ\" ಮತ್ತು ಸಿಬ್ಬಂದಿ ಸಂದೇಶಗಳನ್ನು GoldenHour ಮುಚ್ಚಿದ್ದರೂ ಈ ಫೋನ್ ಅಥವಾ ಕಂಪ್ಯೂಟರ್‌ನಲ್ಲಿ ಅಧಿಸೂಚನೆಗಳಾಗಿ ಪಡೆಯಿರಿ. ಇವು ಈ ಪರದೆಯ ಎಚ್ಚರಿಕೆ ಫಿಲ್ಟರ್ ಅನುಸರಿಸುತ್ತವೆ; RED ಯಾವಾಗಲೂ ಎಚ್ಚರಿಸುತ್ತದೆ.",
+});
+window.GH_KN_PATTERNS.push([/^Devices with alerts on \((\d+)\)$/, 'ಎಚ್ಚರಿಕೆ ಆನ್ ಇರುವ ಸಾಧನಗಳು ($1)']);
+window.GH_KN_PATTERNS.push([/^(.+) · last alert (.+)$/, '$1 · ಕೊನೆಯ ಎಚ್ಚರಿಕೆ $2']);
+window.GH_KN_PATTERNS.push([/^(.+) · no alert yet$/, '$1 · ಇನ್ನೂ ಎಚ್ಚರಿಕೆ ಇಲ್ಲ']);

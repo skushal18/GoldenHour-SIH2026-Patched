@@ -745,3 +745,24 @@ h1, h2, h3 { font-family: var(--font-head); }
 .look-glass .side-panel > :last-child { margin-bottom: 0; }
 .look-glass .side-tabs { box-sizing: border-box; }
 .look-glass .side-panel > .head { max-width: none; }
+
+/* ── v10 Phone alerts sheet ─────────────────────────────────────────── */
+.push-this { border: 1px solid var(--line, #e3e7ef); border-radius: 14px; padding: 14px 16px; margin: 4px 0 18px; background: #fff; }
+.push-state { display: flex; flex-direction: column; gap: 2px; margin-bottom: 10px; }
+.push-state b { font-size: 15px; }
+.push-state span { font-size: 13px; color: #b42318; }
+.push-state.is-on b { color: #0b7a55; }
+.push-state.is-on b::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #12a37a; margin-right: 8px; vertical-align: 1px; }
+.push-state.is-off b { color: #4b5675; }
+.push-label { display: grid; gap: 6px; font-size: 13px; font-weight: 600; color: #4b5675; margin-bottom: 10px; }
+.push-h { margin: 6px 0 8px; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: #667090; }
+.push-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.push-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid #e3e7ef; border-radius: 12px; background: #fff; }
+.push-list li.is-me { border-color: #f0b25a; background: #fffaf2; }
+.push-list li > div { min-width: 0; display: flex; flex-direction: column; }
+.push-list b { font-size: 14px; }
+.push-list b em { font-style: normal; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #a85800; margin-left: 6px; }
+.push-list span { font-size: 12.5px; color: #667090; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.push-note { margin-top: 14px; padding: 10px 12px; border-radius: 12px; background: #f1f4fa; font-size: 13px; color: #4b5675; }
+.c-btn-danger { color: #b42318; }
+.push-list .c-btn-sm { min-height: 34px; padding: 0 12px; font-size: 13px; flex: none; }

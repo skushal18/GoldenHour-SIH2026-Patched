@@ -17,7 +17,7 @@
 		});
 		if (!(flags & 1)) __defProp(target, Symbol.toStringTag, { value: "Module" });
 		return flags & 2 ? target : Object.preventExtensions(target);
-	}, ExceptionCode, CapacitorException, getPlatformId, createCapacitor, initCapacitorGlobal, Capacitor, registerPlugin, WebPlugin, encode, decode, CapacitorCookiesPluginWeb, readBlobAsBase64, normalizeHttpHeaders, buildUrlParams, buildRequestInit, CapacitorHttpPluginWeb, SystemBarsStyle, SystemBarType, SystemBarsPluginWeb;
+	}, ExceptionCode, CapacitorException, getPlatformId, createCapacitor, initCapacitorGlobal, Capacitor, registerPlugin, WebPlugin, encode, decode, CapacitorCookiesPluginWeb, readBlobAsBase64, normalizeHttpHeaders, buildUrlParams, buildRequestInit, CapacitorHttpPluginWeb, CapacitorHttp, SystemBarsStyle, SystemBarType, SystemBarsPluginWeb;
 	var init_dist = __esmMin((() => {
 		/*! Capacitor: https://capacitorjs.com/ - MIT License */
 		(function(ExceptionCode) {
@@ -433,7 +433,7 @@
 				return this.request(Object.assign(Object.assign({}, options), { method: "DELETE" }));
 			}
 		};
-		registerPlugin("CapacitorHttp", { web: () => new CapacitorHttpPluginWeb() });
+		CapacitorHttp = registerPlugin("CapacitorHttp", { web: () => new CapacitorHttpPluginWeb() });
 		(function(SystemBarsStyle) {
 			/**
 			* Light system bar content on a dark background.
@@ -505,12 +505,12 @@
 		});
 	};
 	// node_modules/@capacitor/geolocation/dist/esm/web.js
-	var web_exports$1 = /* @__PURE__ */ __exportAll({
+	var web_exports$2 = /* @__PURE__ */ __exportAll({
 		Geolocation: () => Geolocation$1,
 		GeolocationWeb: () => GeolocationWeb
 	});
 	var GeolocationWeb, Geolocation$1;
-	var init_web$1 = __esmMin((() => {
+	var init_web$2 = __esmMin((() => {
 		GeolocationWeb = class extends WebPlugin {
 			constructor() {
 				super();
@@ -606,10 +606,24 @@
 	}));
 	// src/modules/geolocation-plugin.js
 	init_dist();
-	var Geolocation = registerPlugin("Geolocation", { web: () => __vitePreload(() => Promise.resolve().then(() => (init_web$1(), web_exports$1)).then((m) => new m.GeolocationWeb()), void 0, {}.url) });
+	var Geolocation = registerPlugin("Geolocation", { web: () => __vitePreload(() => Promise.resolve().then(() => (init_web$2(), web_exports$2)).then((m) => new m.GeolocationWeb()), void 0, {}.url) });
 	// src/modules/position-watch.js
-	function watchPosition({ native, plugin, geolocation, onPosition, onError }) {
-		let cancelled = false, id = null;
+	function toPosition(loc) {
+		if (!loc) return null;
+		return {
+			coords: {
+				latitude: loc.latitude,
+				longitude: loc.longitude,
+				accuracy: loc.accuracy == null ? null : loc.accuracy,
+				speed: loc.speed == null ? null : loc.speed,
+				heading: loc.bearing == null ? null : loc.bearing,
+				altitude: loc.altitude == null ? null : loc.altitude
+			},
+			timestamp: Number.isFinite(loc.time) ? loc.time : Date.now()
+		};
+	}
+	function watchPosition({ native, plugin, geolocation, background, backgroundText, onPosition, onError, onMode }) {
+		let cancelled = false, id = null, bgId = null;
 		const options = {
 			enableHighAccuracy: true,
 			maximumAge: 5e3,
@@ -618,6 +632,10 @@
 			interval: 1e4
 		};
 		const clear = () => {
+			if (bgId !== null) {
+				Promise.resolve(background.removeWatcher({ id: bgId })).catch(() => {});
+				bgId = null;
+			}
 			if (id === null) return;
 			if (native) Promise.resolve(plugin.clearWatch({ id })).catch(() => {});
 			else geolocation.clearWatch(id);
@@ -629,16 +647,52 @@
 		const failure = (err) => {
 			if (!cancelled) onError(err);
 		};
-		if (native) Promise.resolve().then(async () => {
+		const mode = (m) => {
+			if (!cancelled && onMode) onMode(m);
+		};
+		const foreground = async () => {
 			const permission = await plugin.requestPermissions({ permissions: ["location"] });
 			if (cancelled) return;
 			if (permission.location !== "granted") throw new Error("Allow precise location permission to share GPS.");
 			id = await plugin.watchPosition(options, (pos, err) => err ? failure(err) : pos && success(pos));
+			mode("foreground");
 			if (cancelled) clear();
-		}).catch(failure);
+		};
+		if (native && background) Promise.resolve().then(async () => {
+			const t = backgroundText || {};
+			bgId = await background.addWatcher({
+				backgroundTitle: t.title || "GoldenHour is sharing your location",
+				backgroundMessage: t.message || "The hospital is following the ambulance. Tap to open GoldenHour.",
+				requestPermissions: true,
+				stale: false,
+				distanceFilter: 10
+			}, (loc, err) => {
+				if (err) {
+					failure(err);
+					return;
+				}
+				const pos = toPosition(loc);
+				if (pos) success(pos);
+			});
+			if (cancelled) {
+				clear();
+				return;
+			}
+			mode("background");
+		}).catch(async (err) => {
+			bgId = null;
+			if (cancelled) return;
+			try {
+				await foreground();
+			} catch (e) {
+				failure(e || err);
+			}
+		});
+		else if (native) Promise.resolve().then(foreground).catch(failure);
 		else try {
 			if (!geolocation || !geolocation.watchPosition) throw new Error("Location service is unavailable.");
 			id = geolocation.watchPosition(success, failure, options);
+			mode("browser");
 		} catch (err) {
 			failure(err);
 		}
@@ -646,6 +700,279 @@
 			cancelled = true;
 			clear();
 		};
+	}
+	// node_modules/@capacitor/local-notifications/dist/esm/definitions.js
+	/**
+	* Day of the week. Used for scheduling notifications on a particular weekday.
+	*/
+	var Weekday;
+	(function(Weekday) {
+		Weekday[Weekday["Sunday"] = 1] = "Sunday";
+		Weekday[Weekday["Monday"] = 2] = "Monday";
+		Weekday[Weekday["Tuesday"] = 3] = "Tuesday";
+		Weekday[Weekday["Wednesday"] = 4] = "Wednesday";
+		Weekday[Weekday["Thursday"] = 5] = "Thursday";
+		Weekday[Weekday["Friday"] = 6] = "Friday";
+		Weekday[Weekday["Saturday"] = 7] = "Saturday";
+	})(Weekday || (Weekday = {}));
+	// node_modules/@capacitor/local-notifications/dist/esm/web.js
+	var web_exports$1 = /* @__PURE__ */ __exportAll({ LocalNotificationsWeb: () => LocalNotificationsWeb });
+	var LocalNotificationsWeb;
+	var init_web$1 = __esmMin((() => {
+		init_dist();
+		LocalNotificationsWeb = class extends WebPlugin {
+			constructor() {
+				super(...arguments);
+				this.pending = [];
+				this.deliveredNotifications = [];
+				this.hasNotificationSupport = () => {
+					if (!("Notification" in window) || !Notification.requestPermission) return false;
+					if (Notification.permission !== "granted") try {
+						new Notification("");
+					} catch (e) {
+						if (e instanceof Error && e.name === "TypeError") return false;
+					}
+					return true;
+				};
+			}
+			async getDeliveredNotifications() {
+				const deliveredSchemas = [];
+				for (const notification of this.deliveredNotifications) {
+					const deliveredSchema = {
+						title: notification.title,
+						id: parseInt(notification.tag),
+						body: notification.body
+					};
+					deliveredSchemas.push(deliveredSchema);
+				}
+				return { notifications: deliveredSchemas };
+			}
+			async removeDeliveredNotifications(delivered) {
+				for (const toRemove of delivered.notifications) {
+					const found = this.deliveredNotifications.find((n) => n.tag === String(toRemove.id));
+					found === null || found === void 0 || found.close();
+					this.deliveredNotifications = this.deliveredNotifications.filter(() => !found);
+				}
+			}
+			async removeDeliveredNotificationsById(options) {
+				for (const id of options.ids) {
+					const found = this.deliveredNotifications.find((n) => n.tag === String(id));
+					found === null || found === void 0 || found.close();
+					this.deliveredNotifications = this.deliveredNotifications.filter((n) => n !== found);
+				}
+			}
+			async removeAllDeliveredNotifications() {
+				for (const notification of this.deliveredNotifications) notification.close();
+				this.deliveredNotifications = [];
+			}
+			async getByIds(options) {
+				const ids = options.ids.map((id) => String(id));
+				const scheduled = this.pending.filter((n) => ids.includes(String(n.id)));
+				const delivered = this.deliveredNotifications.filter((n) => ids.includes(n.tag)).map((n) => this.deliveredToSchema(n));
+				return { notifications: [...scheduled, ...delivered] };
+			}
+			async getAll(options) {
+				const scheduled = [...this.pending];
+				const delivered = this.deliveredNotifications.map((n) => this.deliveredToSchema(n));
+				if ((options === null || options === void 0 ? void 0 : options.state) === "SCHEDULED") return { notifications: scheduled };
+				if ((options === null || options === void 0 ? void 0 : options.state) === "TRIGGERED") return { notifications: delivered };
+				return { notifications: [...scheduled, ...delivered] };
+			}
+			deliveredToSchema(notification) {
+				return {
+					title: notification.title,
+					id: parseInt(notification.tag),
+					body: notification.body
+				};
+			}
+			async createChannel() {
+				throw this.unimplemented("Not implemented on web.");
+			}
+			async deleteChannel() {
+				throw this.unimplemented("Not implemented on web.");
+			}
+			async listChannels() {
+				throw this.unimplemented("Not implemented on web.");
+			}
+			async schedule(options) {
+				if (!this.hasNotificationSupport()) throw this.unavailable("Notifications not supported in this browser.");
+				for (const notification of options.notifications) this.sendNotification(notification);
+				return { notifications: options.notifications.map((notification) => ({ id: notification.id })) };
+			}
+			async update(options) {
+				if (!this.hasNotificationSupport()) throw this.unavailable("Notifications not supported in this browser.");
+				const updated = [];
+				for (const notification of options.notifications) {
+					const index = this.pending.findIndex((n) => n.id === notification.id);
+					if (index === -1) continue;
+					this.pending.splice(index, 1);
+					this.sendNotification(notification);
+					updated.push(notification);
+				}
+				return { notifications: updated.map((notification) => ({ id: notification.id })) };
+			}
+			async getPending() {
+				return { notifications: this.pending };
+			}
+			async cancelAll() {
+				this.pending = [];
+			}
+			async registerActionTypes() {
+				throw this.unimplemented("Not implemented on web.");
+			}
+			async cancel(pending) {
+				this.pending = this.pending.filter((notification) => !pending.notifications.find((n) => n.id === notification.id));
+			}
+			async areEnabled() {
+				const { display } = await this.checkPermissions();
+				return { value: display === "granted" };
+			}
+			async changeExactNotificationSetting() {
+				throw this.unimplemented("Not implemented on web.");
+			}
+			async checkExactNotificationSetting() {
+				throw this.unimplemented("Not implemented on web.");
+			}
+			async requestPermissions() {
+				if (!this.hasNotificationSupport()) throw this.unavailable("Notifications not supported in this browser.");
+				return { display: this.transformNotificationPermission(await Notification.requestPermission()) };
+			}
+			async checkPermissions() {
+				if (!this.hasNotificationSupport()) throw this.unavailable("Notifications not supported in this browser.");
+				return { display: this.transformNotificationPermission(Notification.permission) };
+			}
+			transformNotificationPermission(permission) {
+				switch (permission) {
+					case "granted": return "granted";
+					case "denied": return "denied";
+					default: return "prompt";
+				}
+			}
+			sendPending() {
+				var _a;
+				const toRemove = [];
+				const now = (/* @__PURE__ */ new Date()).getTime();
+				for (const notification of this.pending) if (((_a = notification.schedule) === null || _a === void 0 ? void 0 : _a.at) && notification.schedule.at.getTime() <= now) {
+					this.buildNotification(notification);
+					toRemove.push(notification);
+				}
+				this.pending = this.pending.filter((notification) => !toRemove.find((n) => n === notification));
+			}
+			sendNotification(notification) {
+				var _a;
+				if ((_a = notification.schedule) === null || _a === void 0 ? void 0 : _a.at) {
+					const diff = notification.schedule.at.getTime() - (/* @__PURE__ */ new Date()).getTime();
+					this.pending.push(notification);
+					setTimeout(() => {
+						this.sendPending();
+					}, diff);
+					return;
+				}
+				this.buildNotification(notification);
+			}
+			buildNotification(notification) {
+				const localNotification = new Notification(notification.title, {
+					body: notification.body,
+					tag: String(notification.id)
+				});
+				localNotification.addEventListener("click", this.onClick.bind(this, notification), false);
+				localNotification.addEventListener("show", this.onShow.bind(this, notification), false);
+				localNotification.addEventListener("close", () => {
+					this.deliveredNotifications = this.deliveredNotifications.filter(() => !this);
+				}, false);
+				this.deliveredNotifications.push(localNotification);
+				return localNotification;
+			}
+			onClick(notification) {
+				const data = {
+					actionId: "tap",
+					notification
+				};
+				this.notifyListeners("localNotificationActionPerformed", data);
+			}
+			onShow(notification) {
+				this.notifyListeners("localNotificationReceived", notification);
+			}
+		};
+	}));
+	// node_modules/@capacitor/local-notifications/dist/esm/index.js
+	init_dist();
+	var LocalNotifications = registerPlugin("LocalNotifications", { web: () => __vitePreload(() => Promise.resolve().then(() => (init_web$1(), web_exports$1)).then((m) => new m.LocalNotificationsWeb()), void 0, {}.url) });
+	// src/modules/native-bridge.js
+	init_dist();
+	var BackgroundGeolocation = registerPlugin("BackgroundGeolocation");
+	/** fetch(url, { method, headers, body, signal }) over native HTTP; resolves to { ok, status, json() }. */
+	function nativeFetch(url, opts) {
+		const o = opts || {};
+		let data;
+		if (o.body != null) try {
+			data = JSON.parse(o.body);
+		} catch (_) {
+			data = o.body;
+		}
+		return CapacitorHttp.request({
+			url,
+			method: o.method || "GET",
+			headers: o.headers || {},
+			data,
+			connectTimeout: 8e3,
+			readTimeout: 8e3
+		}).then((res) => {
+			const body = res.data;
+			return {
+				ok: res.status >= 200 && res.status < 300,
+				status: res.status,
+				json: () => Promise.resolve(typeof body === "string" ? (() => {
+					try {
+						return JSON.parse(body);
+					} catch (_) {
+						return {};
+					}
+				})() : body || {})
+			};
+		});
+	}
+	var nextId = 1;
+	var permission = null;
+	/** Ask once, at the start of a trip (Android 13+ also needs it for the GPS notification). */
+	async function prepareNotifications(native) {
+		try {
+			if (native) {
+				permission = (await LocalNotifications.checkPermissions()).display === "granted" ? "granted" : (await LocalNotifications.requestPermissions()).display;
+				try {
+					await LocalNotifications.createChannel({
+						id: "trip",
+						name: "Trip updates",
+						description: "Accepted, messages from the ER, bay and transfers",
+						importance: 5,
+						vibration: true
+					});
+				} catch (_) {}
+			} else if (typeof Notification !== "undefined") permission = Notification.permission === "default" ? await Notification.requestPermission() : Notification.permission;
+		} catch (_) {
+			permission = "denied";
+		}
+		return permission;
+	}
+	/** Show a notification now. Never throws. */
+	async function notify(native, title, body) {
+		try {
+			if (permission !== "granted") return false;
+			if (native) await LocalNotifications.schedule({ notifications: [{
+				id: nextId++ % 1e5 + 1,
+				title,
+				body,
+				channelId: "trip",
+				smallIcon: "ic_stat_goldenhour"
+			}] });
+			else if (typeof Notification !== "undefined") new Notification(title, {
+				body,
+				tag: "goldenhour-trip-" + nextId++
+			});
+			return true;
+		} catch (_) {
+			return false;
+		}
 	}
 	// src/modules/arrival.js
 	async function recordArrival({ socket, fetch: fetcher, apiRoot, caseCode, crewToken, timeoutMs = 5e3 }) {
@@ -4214,10 +4541,12 @@
 		function takeExtras(ex, fromSocket) {
 			if (!ex) return;
 			const before = state.extras && state.extras.messages ? state.extras.messages.length : 0;
+			const bayBefore = state.extras ? state.extras.bay : void 0;
 			state.extras = ex;
 			const msgs = ex.messages || [];
 			if (msgs.length > before && msgs[msgs.length - 1].from === "desk" && (fromSocket || before)) {
 				toast("ER: " + msgs[msgs.length - 1].text);
+				notifyIfAway("Message from the ER", msgs[msgs.length - 1].text);
 				if (win.navigator && win.navigator.vibrate) try {
 					win.navigator.vibrate([
 						120,
@@ -4226,7 +4555,11 @@
 					]);
 				} catch (_) {}
 			}
+			if (fromSocket && ex.bay && ex.bay !== bayBefore) notifyIfAway("Go to " + ex.bay, "The ER has your bay ready.");
 			paintExtras();
+		}
+		function notifyIfAway(title, body) {
+			if (win.document && win.document.visibilityState === "hidden") notify(isCapacitorRuntime(win), title, body);
 		}
 		function paintChat() {
 			const list = $("chatThread");
@@ -4854,8 +5187,12 @@
 			}
 			renderHome();
 			syncTrip();
+			if (body.status === "PENDING" && body.transfer && before === "ACCEPTED") notifyIfAway("The hospital stepped back", "Waiting for another hospital to accept. Open GoldenHour.");
+			if ((body.status === "REJECTED" || body.status === "EXPIRED") && before !== body.status) notifyIfAway("No hospital accepted", "Open GoldenHour for the nearest government hospital.");
 			if (body.status === "ACCEPTED" && before !== "ACCEPTED") {
-				toast((body.accepted_hospital && body.accepted_hospital.name || body.accepted_by || "A hospital") + " accepted — directions started");
+				const who = body.accepted_hospital && body.accepted_hospital.name || body.accepted_by || "A hospital";
+				notifyIfAway(who + " accepted", "They are expecting you. Open GoldenHour for directions.");
+				toast(who + " accepted — directions started");
 				if (win.navigator && win.navigator.vibrate) try {
 					win.navigator.vibrate([
 						200,
@@ -4918,10 +5255,21 @@
 			const text = $("trackingText");
 			if (text) text.textContent = "Waiting for GPS…";
 			let lastSent = 0, inFlight = false;
+			const native = isCapacitorRuntime(win);
+			const accepted = (caseBook.get(code) || {}).accepted_by;
+			prepareNotifications(native);
 			geoWatch = watchPosition({
-				native: isCapacitorRuntime(win),
+				native,
 				plugin: Geolocation,
 				geolocation: geo,
+				background: native ? BackgroundGeolocation : null,
+				backgroundText: {
+					title: "GoldenHour is sharing your location",
+					message: (accepted ? accepted + " is" : "The hospital is") + " following the ambulance. Tap to open."
+				},
+				onMode: (m) => {
+					state.trackingMode = m;
+				},
 				onPosition: (pos) => {
 					if (state.activeCaseCode !== code || (caseBook.get(code) || {}).status !== "ACCEPTED") return;
 					const c0 = pos && pos.coords;
@@ -4943,9 +5291,10 @@
 					}
 					lastSent = now;
 					inFlight = true;
+					const away = native && win.document && win.document.visibilityState === "hidden";
 					sharePosition({
-						socket,
-						fetch: win.fetch && win.fetch.bind(win),
+						socket: away ? null : socket,
+						fetch: away ? nativeFetch : win.fetch && win.fetch.bind(win),
 						apiRoot: env.apiRoot,
 						caseCode: code,
 						crewToken: crewTokenFor(code),
@@ -4958,7 +5307,7 @@
 					});
 				},
 				onError: (err) => {
-					if (text) text.textContent = "GPS unavailable — check location permission and keep the app open";
+					if (text) text.textContent = "GPS unavailable — allow location and notifications for GoldenHour, then tap Retry GPS";
 				}
 			});
 		}

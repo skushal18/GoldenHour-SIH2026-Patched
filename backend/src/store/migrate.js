@@ -133,6 +133,27 @@ const TABLES = {
     updated_by VARCHAR(64) NULL,
     updated_at DATETIME NOT NULL
   )`,
+  /* v10: phone and browser alerts for ER desks (pushService). The key pair
+     is generated once; each subscription keeps the desk's alert filter. */
+  push_config: `CREATE TABLE IF NOT EXISTS push_config (
+    k VARCHAR(40) PRIMARY KEY,
+    v TEXT NOT NULL
+  )`,
+  push_subscriptions: `CREATE TABLE IF NOT EXISTS push_subscriptions (
+    endpoint VARCHAR(1000) NOT NULL,
+    endpoint_hash CHAR(64) AS (SHA2(endpoint, 256)) STORED,
+    hospital_id INT NOT NULL,
+    username VARCHAR(64) NULL,
+    p256dh VARCHAR(200) NOT NULL,
+    auth VARCHAR(64) NOT NULL,
+    label VARCHAR(60) NULL,
+    filter JSON NULL,
+    created_at DATETIME NOT NULL,
+    last_ok_at DATETIME NULL,
+    fails INT NOT NULL DEFAULT 0,
+    PRIMARY KEY (endpoint_hash),
+    KEY idx_push_hospital (hospital_id)
+  )`,
   /* v9: each hospital's logo, set by an administrator (brandingService). */
   hospital_branding: `CREATE TABLE IF NOT EXISTS hospital_branding (
     hospital_id INT PRIMARY KEY,

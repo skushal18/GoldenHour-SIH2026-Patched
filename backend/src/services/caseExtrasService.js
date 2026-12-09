@@ -98,6 +98,14 @@ async function addMessage(caseCode, actor, text, io) {
   if (!r.ok) return fail(r.reason);
   audit.record(caseCode, 'MESSAGE', { from, length: t.length }, isDesk(actor) ? actor : { kind: 'crew' });
   emit(io, r.record, 'message', { message: msg });
+  if (from === 'crew' && r.record.accepted_hospital_id) {
+    /* A crew message reaches ER phones too. Not awaited: the crew never waits on a push service. */
+    try {
+      require('./pushService').notifyHospital(r.record.accepted_hospital_id, { kind: 'message', case_code: caseCode,
+        category: r.record.case_category, priority: r.record.priority_now || r.record.priority,
+        title: 'Crew message — ' + caseCode, body: t.slice(0, 140) }).catch(() => {});
+    } catch (_) {}
+  }
   return { ok: true, message: msg, record: r.record };
 }
 
