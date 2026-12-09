@@ -66,9 +66,9 @@ Parameters:
     Description: Load data/hospitals/network_hospitals.csv into an empty hospitals table at boot (idempotent).
   TurnInstanceType:
     Type: String
-    Default: t4g.nano
-    AllowedValues: [t4g.nano, t4g.micro, t4g.small]
-    Description: The video-call relay (coturn). t4g.nano carries a handful of calls at once; go up a size for more.
+    Default: t4g.micro
+    AllowedValues: [t4g.micro, t4g.small, t9g.micro, t9g.small]
+    Description: The video-call relay (coturn, arm64). A free-plan project can only launch free-tier types; t4g.micro carries several calls at once.
   IdleStopMinutes:
     Type: Number
     Default: 120

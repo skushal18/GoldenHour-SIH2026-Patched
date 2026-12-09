@@ -66,6 +66,6 @@ All alarms email `AlertEmail` through the `goldenhour-alerts` topic.
 
 ## Video-call relay (TURN)
 
-`TurnInstance` runs coturn (Docker image `coturn/coturn:4.19.2`) on a Graviton `t4g.nano` (`TurnInstanceType`) with an Elastic IP (`TurnAddress`, also in the stack outputs). It listens on UDP/TCP 3478 and relays on UDP 49160–49250. It authenticates with `TURN_SECRET` from the `goldenhour/app` secret (filled by the seeder): the API hands each caller a one-hour HMAC credential (`/api/v1/desk/ice`, `/api/v1/requests/:code/ice`). It never relays to private, loopback, link-local or multicast addresses. The idle sleeper stops it with the rest of the stack and the waker starts it again; `power.sh status` shows it.
+`TurnInstance` runs coturn (Docker image `coturn/coturn:4.19.2`) on a Graviton `t4g.micro` (`TurnInstanceType`; a free-plan project can only launch free-tier types) with an Elastic IP (`TurnAddress`, also in the stack outputs). It listens on UDP/TCP 3478 and relays on UDP 49160–49250. It authenticates with `TURN_SECRET` from the `goldenhour/app` secret (filled by the seeder): the API hands each caller a one-hour HMAC credential (`/api/v1/desk/ice`, `/api/v1/requests/:code/ice`). It never relays to private, loopback, link-local or multicast addresses. The idle sleeper stops it with the rest of the stack and the waker starts it again; `power.sh status` shows it.
 
-Running cost while awake: roughly the instance (t4g.nano), the public IPv4 address, an 8 GB gp3 volume and data transfer out for relayed calls; while asleep, only the address and the volume.
+Running cost while awake: roughly the instance (t4g.micro), the public IPv4 address, an 8 GB gp3 volume and data transfer out for relayed calls; while asleep, only the address and the volume.
