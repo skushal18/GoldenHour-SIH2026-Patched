@@ -1014,6 +1014,7 @@
         var sel = $$('[data-cat]').filter(function (x) { return x.getAttribute('aria-pressed') === 'true'; }).map(function (x) { return x.dataset.cat; });
         state.filter = { cats: sel.length === CATS.length ? null : sel, quiet: $('#quietOn').checked, from: $('#quietFrom').value || '22:00', to: $('#quietTo').value || '07:00' };
         try { localStorage.setItem('goldenhour.desk.filter', JSON.stringify(state.filter)); } catch (_) {}
+        if (window.GHPush) window.GHPush.syncFilter(state.filter);
         GH.closeSheet(); paint(); GH.toast('Saved for this screen');
       }
     };
@@ -1478,6 +1479,7 @@
     if ($('#securityBtn')) $('#securityBtn').addEventListener('click', function () { if (window.GHSecurity) window.GHSecurity.open(); });
     if ($('#teamsBtn')) $('#teamsBtn').addEventListener('click', function () { if (state) { var m = $('#acctMenu'); if (m) m.hidden = true; teamsEditor(); } });
     if ($('#filterBtn')) $('#filterBtn').addEventListener('click', function () { if (state) { var m = $('#acctMenu'); if (m) m.hidden = true; filterSheet(); } });
+    if ($('#pushBtn')) $('#pushBtn').addEventListener('click', function () { if (state && window.GHPush) { var m = $('#acctMenu'); if (m) m.hidden = true; window.GHPush.sheet(state.filter); } });
   }
 
   /* The hospital's own logo when one is set, else its monogram. Identity

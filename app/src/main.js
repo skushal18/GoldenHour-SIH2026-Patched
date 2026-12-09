@@ -14,6 +14,7 @@
 import './styles.css';
 import { Geolocation } from './modules/geolocation-plugin.js';
 import { watchPosition } from './modules/position-watch.js';
+import { BackgroundGeolocation, nativeFetch, prepareNotifications, notify } from './modules/native-bridge.js';
 import { recordArrival } from './modules/arrival.js';
 import { fixFromPosition, sharePosition, describeShare } from './modules/position-share.js';
 import {
@@ -1631,13 +1632,21 @@ function boot(win, doc) {
   function takeExtras(ex, fromSocket) {
     if (!ex) return;
     const before = state.extras && state.extras.messages ? state.extras.messages.length : 0;
+    const bayBefore = state.extras ? state.extras.bay : undefined;
     state.extras = ex;
     const msgs = ex.messages || [];
     if (msgs.length > before && msgs[msgs.length - 1].from === 'desk' && (fromSocket || before)) {
       toast('ER: ' + msgs[msgs.length - 1].text);
+      notifyIfAway('Message from the ER', msgs[msgs.length - 1].text);
       if (win.navigator && win.navigator.vibrate) { try { win.navigator.vibrate([120, 60, 120]); } catch (_) {} }
     }
+    if (fromSocket && ex.bay && ex.bay !== bayBefore) notifyIfAway('Go to ' + ex.bay, 'The ER has your bay ready.');
     paintExtras();
+  }
+  /* A phone notification, only when the crew is not looking at the app
+     (switched to Maps, screen locked). On screen, the toast is enough. */
+  function notifyIfAway(title, body) {
+    if (win.document && win.document.visibilityState === 'hidden') notify(isCapacitorRuntime(win), title, body);
   }
   function paintChat() {
     const list = $('chatThread'); if (!list) return;
@@ -2047,8 +2056,11 @@ function boot(win, doc) {
     }
     renderHome();
     syncTrip();
+    if (body.status === 'PENDING' && body.transfer && before === 'ACCEPTED') notifyIfAway('The hospital stepped back', 'Waiting for another hospital to accept. Open GoldenHour.');
+    if ((body.status === 'REJECTED' || body.status === 'EXPIRED') && before !== body.status) notifyIfAway('No hospital accepted', 'Open GoldenHour for the nearest government hospital.');
     if (body.status === 'ACCEPTED' && before !== 'ACCEPTED') {
       const who = (body.accepted_hospital && body.accepted_hospital.name) || body.accepted_by || 'A hospital';
+      notifyIfAway(who + ' accepted', 'They are expecting you. Open GoldenHour for directions.');
       toast(who + ' accepted — directions started');
       if (win.navigator && win.navigator.vibrate) { try { win.navigator.vibrate([200, 80, 200]); } catch (_) {} }
     }
@@ -2093,7 +2105,13 @@ function boot(win, doc) {
     const text = $('trackingText');
     if (text) text.textContent = 'Waiting for GPS…';
     let lastSent = 0, inFlight = false;
-    geoWatch = watchPosition({ native: isCapacitorRuntime(win), plugin: Geolocation, geolocation: geo,
+    const native = isCapacitorRuntime(win);
+    const accepted = (caseBook.get(code) || {}).accepted_by;
+    prepareNotifications(native);
+    geoWatch = watchPosition({ native, plugin: Geolocation, geolocation: geo,
+      background: native ? BackgroundGeolocation : null,
+      backgroundText: { title: 'GoldenHour is sharing your location', message: (accepted ? accepted + ' is' : 'The hospital is') + ' following the ambulance. Tap to open.' },
+      onMode: m => { state.trackingMode = m; },
       onPosition: pos => {
         if (state.activeCaseCode !== code || (caseBook.get(code) || {}).status !== 'ACCEPTED') return;
         const c0 = pos && pos.coords;
@@ -2108,7 +2126,10 @@ function boot(win, doc) {
         lastSent = now; inFlight = true;
         /* Socket first, HTTP if the socket is down or the acknowledgement is
            lost — the hospital's map must not depend on one connection. */
-        sharePosition({ socket, fetch: win.fetch && win.fetch.bind(win), apiRoot: env.apiRoot,
+        /* In the background the WebView's own network is throttled after a few
+           minutes; native HTTP is not, so a hidden app reports that way. */
+        const away = native && win.document && win.document.visibilityState === 'hidden';
+        sharePosition({ socket: away ? null : socket, fetch: away ? nativeFetch : (win.fetch && win.fetch.bind(win)), apiRoot: env.apiRoot,
           caseCode: code, crewToken: crewTokenFor(code), fix: checked.fix }).then(result => {
           inFlight = false;
           if (state.activeCaseCode !== code || (caseBook.get(code) || {}).status !== 'ACCEPTED') return;
@@ -2116,7 +2137,7 @@ function boot(win, doc) {
           if (text) text.textContent = describeShare(result);
         });
       },
-      onError: err => { if (text) text.textContent = 'GPS unavailable — check location permission and keep the app open'; },
+      onError: err => { if (text) text.textContent = 'GPS unavailable — allow location and notifications for GoldenHour, then tap Retry GPS'; },
     });
   }
 

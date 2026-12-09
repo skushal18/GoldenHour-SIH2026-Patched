@@ -181,6 +181,39 @@ router.put('/teams', async (req, res, next) => {
     res.json({ success: true, teams: r.profile.teams });
   } catch (e) { next(e); }
 });
+/* ── Phone and browser alerts (pushService) ───────────────────────────── */
+const push = require('../services/pushService');
+const pushReply = (res, r, body) => r.ok ? res.json(Object.assign({ success: true }, body || {}))
+  : res.status(r.status || 409).json({ success: false, reason: r.reason, message: r.message });
+router.get('/push', (req, res) => {
+  res.json({ success: true, public_key: push.publicKey(), devices: push.list(req.hospital.hospital_id) });
+});
+router.post('/push', async (req, res, next) => {
+  try {
+    const b = req.body || {};
+    const r = await push.subscribe(req.hospital.hospital_id, req.account ? req.account.username : null, b.subscription, { label: b.label, filter: b.filter });
+    if (r.ok) audit.record('HOSPITAL', 'PUSH_DEVICE_ADDED', { hospital_id: Number(req.hospital.hospital_id), device: r.device.id, label: r.device.label }, deskActor(req));
+    pushReply(res, r, r.ok ? { device: r.device } : null);
+  } catch (e) { next(e); }
+});
+router.put('/push/filter', async (req, res, next) => {
+  try { const b = req.body || {}; const r = await push.setFilter(req.hospital.hospital_id, b.endpoint, b.filter); pushReply(res, r, r.ok ? { device: r.device } : null); } catch (e) { next(e); }
+});
+router.post('/push/test', async (req, res, next) => {
+  try { pushReply(res, await push.sendTest(req.hospital.hospital_id, (req.body || {}).device || (req.body || {}).endpoint)); } catch (e) { next(e); }
+});
+router.delete('/push/:device', async (req, res, next) => {
+  try {
+    const r = await push.unsubscribe(req.hospital.hospital_id, req.params.device);
+    if (r.ok) audit.record('HOSPITAL', 'PUSH_DEVICE_REMOVED', { hospital_id: Number(req.hospital.hospital_id), device: req.params.device }, deskActor(req));
+    pushReply(res, r);
+  } catch (e) { next(e); }
+});
+router.post('/push/remove', async (req, res, next) => {
+  /* The same, by endpoint, for a device removing itself (sign-out, alerts off). */
+  try { pushReply(res, await push.unsubscribe(req.hospital.hospital_id, (req.body || {}).endpoint)); } catch (e) { next(e); }
+});
+
 router.post('/message/:caseCode', async (req, res, next) => {
   try { reply(res, await extras.addMessage(req.params.caseCode, deskActor(req), (req.body || {}).text, req.app.get('io'))); } catch (e) { next(e); }
 });

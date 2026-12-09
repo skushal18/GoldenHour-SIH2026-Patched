@@ -119,6 +119,20 @@ function lifecycleFor(record) {
   return record.status === 'PENDING' ? 'pending' : 'resolved';
 }
 
+/* Phone and browser alerts (pushService). Never awaited by the caller and
+   never throws: the desk screen and the crew must not wait on a push service. */
+function pushAlert(hospitalId, message) {
+  try {
+    require('./pushService').notifyHospital(hospitalId, message)
+      .catch(e => console.warn('push failed for hospital ' + hospitalId + ': ' + (e && e.message)));
+  } catch (e) { console.warn('push unavailable: ' + (e && e.message)); }
+}
+function alertText(record) {
+  const prio = { RED: 'RED · critical', AMBER: 'AMBER · urgent', GREEN: 'GREEN · stable' }[record.priority_now || record.priority] || '';
+  const eta = record.eta_minutes != null ? ' · ETA ' + record.eta_minutes + ' min' : '';
+  return { title: (prio ? prio + ' — ' : '') + (record.chief_complaint || 'Emergency'), body: record.case_code + eta + ' · Open the ER desk to accept.' };
+}
+
 function toDashboardCard(record, hospitalId) {
   const mine = record.targets.find(t => t.hospital_id === Number(hospitalId)) || null;
   const winner = record.accepted_hospital_id
@@ -272,6 +286,13 @@ function recordPosition(code, record, pos, io) {
       eta_source: live.eta_source, at: r.point.at, approximate: r.point.approximate,
     });
   }
+  /* "Arriving in about 2 minutes", once per case: the bay should be ready. */
+  const etaNow = live.live_eta_minutes != null ? live.live_eta_minutes : live.est_eta_minutes;
+  if (etaNow != null && etaNow <= 2 && !record.arrived_at && require('./pushService').arrivingOnce(code)) {
+    pushAlert(record.accepted_hospital_id, { kind: 'arriving', case_code: code, category: record.case_category, priority: record.priority_now || record.priority,
+      title: 'Arriving in about ' + Math.max(1, Math.round(etaNow)) + ' min — ' + code,
+      body: (record.chief_complaint || 'Ambulance') + (live.distance_km != null ? ' · ' + (live.distance_km < 1 ? Math.round(live.distance_km * 1000) + ' m' : live.distance_km.toFixed(1) + ' km') + ' away' : '') });
+  }
   return { ok: true, message: 'ok', approximate: r.point.approximate };
 }
 
@@ -394,6 +415,7 @@ async function createBroadcast(body, io, opts) {
   if (io) {
     for (const t of targets) io.to(`hospital_${t.hospital_id}`).emit('broadcast:new', toDashboardCard(record, t.hospital_id));
   }
+  for (const t of targets) pushAlert(t.hospital_id, Object.assign({ kind: 'new', case_code: caseCode, category: record.case_category, priority }, alertText(record)));
   console.log(`📡 ${caseCode} ${priority} "${record.chief_complaint}" → ${targets.length ? targets.map(t => `#${t.hospital_id} ${t.name}`).join(' + ') : 'no hospital on GoldenHour in range'}`);
   /* A copy: the stored record keeps only the hash, never the token itself. */
   return Object.assign({}, record, { crew_token: crewToken });
@@ -569,6 +591,10 @@ async function updatePatient(caseCode, patch, io) {
       if (io && result.record.accepted_hospital_id) {
         io.to(`hospital_${result.record.accepted_hospital_id}`).emit('case:deteriorated', Object.assign({ case_code: caseCode }, det));
       }
+      if (result.record.accepted_hospital_id && !result.record.arrived_at) {
+        pushAlert(result.record.accepted_hospital_id, { kind: 'worse', case_code: caseCode, category: result.record.case_category, priority: 'RED',
+          title: 'Patient got worse — ' + caseCode, body: (result.record.chief_complaint || 'Case') + ': now ' + nowPriority + (newFlags.length ? ' · ' + newFlags.join(', ') : '') });
+      }
     }
   }
 
@@ -737,6 +763,7 @@ async function transferBroadcast(caseCode, fromHospitalId, body, io, by) {
     for (const t of targets) io.to(`hospital_${t.hospital_id}`).emit('broadcast:new', toDashboardCard(r.record, t.hospital_id));
     io.to(`case_${caseCode}`).emit('case:status', toAmbulanceStatus(r.record));
   }
+  for (const t of targets) pushAlert(t.hospital_id, Object.assign({ kind: 'new', case_code: caseCode, category: r.record.case_category, priority: r.record.priority_now || r.record.priority }, alertText(r.record)));
   console.log(`🔁 ${caseCode} ${crew ? 'diverted by the crew from' : 'transferred by'} #${fromHospitalId} (${reason}) → ${targets.map(t => '#' + t.hospital_id).join(' + ')}`);
   return { ok: true, record: r.record, entry, offered_to: targets.map(t => ({ hospital_id: t.hospital_id, name: t.name, distance_km: t.distance_km })) };
 }
@@ -750,6 +777,7 @@ async function crewDivert(caseCode, body, io) {
 }
 
 module.exports = {
+  pushAlert,
   IMAGE_TAGS, TREATMENTS, cleanHandover,
   transferOptions, transferBroadcast, crewDivert, TRANSFER_REASONS, DIVERT_REASONS,
   crewTokenValid, hashToken, callAheadOptions,

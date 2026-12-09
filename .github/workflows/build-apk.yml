@@ -178,7 +178,8 @@ jobs:
           test -n "$SIGNER" || { echo "::error::No apksigner in $ANDROID_HOME/build-tools"; ls "$ANDROID_HOME"/build-tools; exit 1; }
           echo "apksigner: $SIGNER"
           "$SIGNER" verify --print-certs "$REL" > "$RUNNER_TEMP/certs.txt" || { cat "$RUNNER_TEMP/certs.txt"; echo "::error::apksigner could not verify $REL"; exit 1; }
-          grep -E "Signer #1 certificate (DN|SHA-256)" "$RUNNER_TEMP/certs.txt" || { cat "$RUNNER_TEMP/certs.txt"; echo "::error::No signer certificate in $REL"; exit 1; }
+          # apksigner before 37 prints "Signer #1 certificate DN: …"; 37 prints "V2 Signer: certificate DN: …".
+          grep -E "(Signer #1|V[0-9]+ Signer:?) certificate (DN|SHA-256)" "$RUNNER_TEMP/certs.txt" || { cat "$RUNNER_TEMP/certs.txt"; echo "::error::No signer certificate in $REL"; exit 1; }
           echo "REL_APK=$REL" >> "$GITHUB_ENV"
 
       # A release build with no signing keys produces app-release-unsigned.apk,

@@ -8,9 +8,11 @@ android {
 }
 
 dependencies {
+    implementation project(':capacitor-community-background-geolocation')
     implementation project(':capacitor-community-speech-recognition')
     implementation project(':capacitor-camera')
     implementation project(':capacitor-geolocation')
+    implementation project(':capacitor-local-notifications')
 
 }
 

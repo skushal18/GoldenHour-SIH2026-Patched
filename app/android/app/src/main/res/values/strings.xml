@@ -4,4 +4,8 @@
     <string name="title_activity_main">GoldenHour</string>
     <string name="package_name">com.goldenhour.app</string>
     <string name="custom_url_scheme">com.goldenhour.app</string>
+    <!-- Background location (@capacitor-community/background-geolocation) -->
+    <string name="capacitor_background_geolocation_notification_channel_name">Location sharing during a trip</string>
+    <string name="capacitor_background_geolocation_notification_icon">drawable/ic_stat_goldenhour</string>
+    <string name="capacitor_background_geolocation_notification_color">#F08A24</string>
 </resources>
