@@ -169,8 +169,16 @@ jobs:
         run: |
           REL=$(find app/android/app/build/outputs/apk/release -name '*.apk' ! -name '*unsigned*' | head -1)
           test -n "$REL" || { echo "::error::No signed release APK"; exit 1; }
-          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          "$BT"/apksigner verify --print-certs "$REL" | grep -E "Signer #1 certificate (DN|SHA-256)"
+          # The newest build-tools folder that actually has apksigner (a folder
+          # can be a partial install).
+          SIGNER=""
+          for BT in $(ls -d "$ANDROID_HOME"/build-tools/* | sort -Vr); do
+            if [ -x "$BT/apksigner" ]; then SIGNER="$BT/apksigner"; break; fi
+          done
+          test -n "$SIGNER" || { echo "::error::No apksigner in $ANDROID_HOME/build-tools"; ls "$ANDROID_HOME"/build-tools; exit 1; }
+          echo "apksigner: $SIGNER"
+          "$SIGNER" verify --print-certs "$REL" > "$RUNNER_TEMP/certs.txt" || { cat "$RUNNER_TEMP/certs.txt"; echo "::error::apksigner could not verify $REL"; exit 1; }
+          grep -E "Signer #1 certificate (DN|SHA-256)" "$RUNNER_TEMP/certs.txt" || { cat "$RUNNER_TEMP/certs.txt"; echo "::error::No signer certificate in $REL"; exit 1; }
           echo "REL_APK=$REL" >> "$GITHUB_ENV"
 
       # A release build with no signing keys produces app-release-unsigned.apk,
