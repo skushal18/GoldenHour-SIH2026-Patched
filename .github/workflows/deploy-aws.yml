@@ -43,7 +43,8 @@ jobs:
         with: { node-version: '24' }
       - run: npm run setup
       - run: npm test
-        env: { TEST_MYSQL_URL: 'mysql://root:testpw@127.0.0.1:3306/gh_test' }
+        # DB_ALLOW_PUBLIC_KEY_RETRIEVAL: CI's MySQL has no TLS (see tests.yml).
+        env: { TEST_MYSQL_URL: 'mysql://root:testpw@127.0.0.1:3306/gh_test', DB_ALLOW_PUBLIC_KEY_RETRIEVAL: 'true' }
 
   deploy:
     name: Deploy backend + front-ends
