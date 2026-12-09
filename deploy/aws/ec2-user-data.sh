@@ -1,7 +1,7 @@
 #!/bin/bash
 # =============================================================================
 # GoldenHour — EC2 first-boot setup (Amazon Linux 2023, arm64, e.g. t4g.small).
-# Pass this file as the instance's user data. It installs Node 22 and MariaDB,
+# Pass this file as the instance's user data. It installs Node 24 and MariaDB,
 # clones Patch-2, generates its own secrets (they never leave the machine),
 # starts the app on port 8080 and turns on auto-deploy from GitHub.
 # Log: /var/log/goldenhour-setup.log   Deploys: /var/log/goldenhour-deploys.log
@@ -14,10 +14,10 @@ REPO=https://github.com/skushal18/GoldenHour.git
 
 dnf install -y git mariadb105-server tar gzip
 
-# Node.js 22 LTS (official build)
+# Node.js 24 LTS (official build)
 cd /tmp
-curl -fsSLO https://nodejs.org/dist/v22.11.0/node-v22.11.0-linux-arm64.tar.gz
-tar -xzf node-v22.11.0-linux-arm64.tar.gz -C /usr/local --strip-components=1
+curl -fsSLO https://nodejs.org/dist/v24.23.0/node-v24.23.0-linux-arm64.tar.gz
+tar -xzf node-v24.23.0-linux-arm64.tar.gz -C /usr/local --strip-components=1
 /usr/local/bin/node -v
 
 # 1 GB swap so npm installs never run out of memory

@@ -70,7 +70,7 @@ GoldenHour is decision support, not a certified clinical product: priority is co
    │ POST /requests  ── case + vehicle ──┐       │  arriving alert (Socket.IO)
    │ GPS: socket · HTTP fallback         ▼       │
    │                         ┌─────────────────────────────┐
-   │ GET /requests/:c/route ◀│ Express + Socket.IO (Node 22)│──▶ OSRM (road route)
+   │ GET /requests/:c/route ◀│ Express + Socket.IO (Node 24)│──▶ OSRM (road route)
    └────────────────────────▶│ triage · matching · tracking │
                              │ accounts · audit · capacity  │
                              └──────────────┬──────────────┘
@@ -120,7 +120,7 @@ Three tiers in one CloudFormation template — [`infra/goldenhour.yaml`](infra/g
 | Tier | What |
 |---|---|
 | Presentation | S3 (private) + CloudFront with Origin Access Control; `/api/*`, `/socket.io/*` and `/health` go to the app tier uncached, WebSockets included |
-| Application | Elastic Beanstalk, Node.js 22 on Amazon Linux 2023, health on `/health`, logs in CloudWatch |
+| Application | Elastic Beanstalk, Node.js 24 on Amazon Linux 2023, health on `/health`, logs in CloudWatch |
 | Data | RDS for MySQL 8.4 in private subnets, encrypted, reachable only from the app |
 | Secrets | Secrets Manager (DB password, JWT secret, first administrator), read at boot by the instance role |
 | Cost | Sleeps after 2 idle hours (instance and database stopped), wakes on the next visit in ~8–10 min; monthly budget alarm |

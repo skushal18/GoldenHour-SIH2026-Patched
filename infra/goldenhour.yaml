@@ -1,7 +1,7 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Description: >-
   GoldenHour - three tiers in ap-southeast-2. Presentation: private
-  S3 + CloudFront (OAC). Application: Elastic Beanstalk Node.js 22 single
+  S3 + CloudFront (OAC). Application: Elastic Beanstalk Node.js 24 single
   instance behind CloudFront. Data: RDS for MySQL 8.4 in private subnets.
   Secrets in Secrets Manager, logs and alarms in CloudWatch, a monthly budget.
   Rebuild everything with one CreateStack; see infra/README.md.
@@ -33,7 +33,7 @@ Parameters:
     Description: com.amazonaws.global.cloudfront.origin-facing in ap-southeast-2.
   PlatformArn:
     Type: String
-    Default: arn:aws:elasticbeanstalk:ap-southeast-2::platform/Node.js 22 running on 64bit Amazon Linux 2023/6.11.12
+    Default: arn:aws:elasticbeanstalk:ap-southeast-2::platform/Node.js 24 running on 64bit Amazon Linux 2023/6.12.5
   InstanceType:
     Type: String
     Default: t4g.micro
@@ -290,7 +290,7 @@ Resources:
       Tags: [{ Key: Project, Value: GoldenHour }]
 
   # ==========================================================================
-  # Application tier: Elastic Beanstalk, Node.js 22 on Amazon Linux 2023,
+  # Application tier: Elastic Beanstalk, Node.js 24 on Amazon Linux 2023,
   # single instance, managed platform updates, enhanced health on /health,
   # logs streamed to CloudWatch. The app reads its secrets with the instance
   # role (backend/src/config/awsSecrets.js) - the environment holds only ARNs.

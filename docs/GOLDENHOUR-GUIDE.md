@@ -95,7 +95,7 @@ After **2 hours with no use**, GoldenHour puts its server to sleep and stops the
 
 ## Android APK: debug and signed release
 
-Every push that changes the app builds the APK in GitHub Actions (**Actions → Build GoldenHour APK**, artifact `goldenhour-apk`). Once the release key is in the repository's Actions secrets (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`), the same run also produces a **signed release APK** (artifact `goldenhour-release-apk`, version 9.0.*run*), checked with `apksigner`. A release APK cannot be installed over a debug one (different signature): uninstall the debug app first. Keep the release key safe — a lost key means a new app identity.
+The app needs **Android 8.0 or later**. Every push that changes the app builds the APK in GitHub Actions (**Actions → Build GoldenHour APK**, artifact `goldenhour-apk`). Once the release key is in the repository's Actions secrets (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`), the same run also produces a **signed release APK** (artifact `goldenhour-release-apk`, version 9.0.*run*), checked with `apksigner`. A release APK cannot be installed over a debug one (different signature): uninstall the debug app first. Keep the release key safe — a lost key means a new app identity.
 
 ## Phone security (ambulance crews)
 

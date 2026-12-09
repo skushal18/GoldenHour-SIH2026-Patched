@@ -246,13 +246,19 @@ async function main() {
      });
   });
   check("age toggle supports arrow-key selection and one tab stop", function () {
-    var adult = $("ageChips").querySelector("[data-age-band='adult']");
-    adult.focus();
-    adult.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
-    assert.strictEqual(w.__GH.state().selected.ageBand, 'senior');
-    assert.strictEqual(d.activeElement.dataset.ageBand, 'senior');
-    assert.strictEqual($("ageChips").querySelectorAll('[tabindex="0"]').length, 1);
-    adult.click();
+    /* A crew only uses the arrow keys on the form they can see, and nothing
+       inside a hidden section can take focus (in browsers and in jsdom 31). */
+    var form = $("formScroll"), wasHidden = form.hidden;
+    form.hidden = false;
+    try {
+      var adult = $("ageChips").querySelector("[data-age-band='adult']");
+      adult.focus();
+      adult.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+      assert.strictEqual(w.__GH.state().selected.ageBand, 'senior');
+      assert.strictEqual(d.activeElement.dataset.ageBand, 'senior');
+      assert.strictEqual($("ageChips").querySelectorAll('[tabindex="0"]').length, 1);
+      adult.click();
+    } finally { form.hidden = wasHidden; }
   });
   check("age and sex are marked required, and neither blocks a broadcast", function () {
     assert.strictEqual($("ageChips").getAttribute("aria-required"), "true");

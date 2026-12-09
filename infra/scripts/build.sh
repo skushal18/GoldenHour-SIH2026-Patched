@@ -4,7 +4,7 @@
 #                      node_modules + hospital data + nginx/Procfile from infra/eb)
 #   dist/web/          the static front-ends for the S3 bucket:
 #                      /index.html  /hospital/  /admin/  /ambulance/  /vendor/
-# Usage: infra/scripts/build.sh   (run from anywhere; needs node 22, npm, zip)
+# Usage: infra/scripts/build.sh   (run from anywhere; needs node 22 or later (24 recommended), npm, zip)
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 OUT="$ROOT/dist"

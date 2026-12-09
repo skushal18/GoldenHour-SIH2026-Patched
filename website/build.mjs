@@ -114,8 +114,8 @@ const FOOT = `</main>
     <div class="foot-note"><span>© 2026 GoldenHour · Mihir Mishra (lead), Kushal S, Kousthub R Aithal, Lakshitha M</span><span>Decision support, not a certified medical device. Priority is computed from vitals, never a diagnosis.</span></div>
   </div>
 </footer>
-<script src="assets/vendor/gsap.min.js" defer></script>
-<script src="assets/vendor/ScrollTrigger.min.js" defer></script>
+<script src="assets/vendor/gsap.min.js?v=${ver('vendor/gsap.min.js')}" defer></script>
+<script src="assets/vendor/ScrollTrigger.min.js?v=${ver('vendor/ScrollTrigger.min.js')}" defer></script>
 <script src="assets/site.js?v=${ver('site.js')}" defer></script>
 </body>
 </html>
