@@ -248,6 +248,14 @@
         <svg class="i banner-icon" aria-hidden="true"><use href="#i-circle-check"/></svg>
         <span class="banner-text">Arrival recorded. This case is closed.</span>
       </div>
+      <div class="arrived-extras" id="arrivedExtras" hidden>
+        <p class="outcome-line" id="outcomeLine" hidden></p>
+        <p class="sign-line" id="signLine"></p>
+        <div class="active-actions">
+          <button type="button" class="btn-primary" id="signHandoverBtn"><svg class="i" aria-hidden="true"><use href="#i-clipboard-check"/></svg><span>Sign handover</span></button>
+          <button type="button" class="btn-secondary" id="handoverPdfBtn" hidden><svg class="i" aria-hidden="true"><use href="#i-clipboard-check"/></svg><span>Handover PDF</span></button>
+        </div>
+      </div>
       <div class="active-actions">
         <button type="button" class="btn-secondary" id="continueCaseBtn"><svg class="i" aria-hidden="true"><use href="#i-radio-tower"/></svg><span>Case status</span></button>
       </div>
@@ -904,6 +912,24 @@
     <h2 id="hoTitle">Handover — ATMIST</h2>
     <p class="sheet-sub">Read it out at the door. The ER has the same card.</p>
     <dl class="atmist" id="atmistList"></dl>
+  </div>
+</div>
+
+<div class="overlay" id="signOverlay" hidden role="dialog" aria-modal="true" aria-labelledby="signTitle">
+  <div class="sheet sign-sheet">
+    <span class="sheet-grab" aria-hidden="true"></span>
+    <button type="button" class="sheet-x" data-close="signOverlay" aria-label="Close"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
+    <h2 id="signTitle">Sign the handover</h2>
+    <p class="sheet-sub">You confirm the patient was handed to the ER. When the ER signs too, both signatures go into a PDF kept with the case.</p>
+    <div class="sign-crew" id="signCrew" role="group" aria-label="Who is signing"></div>
+    <label class="field-label" for="signName">Name</label>
+    <input type="text" id="signName" class="input" maxlength="60" autocomplete="off" placeholder="Your name">
+    <label class="field-label" for="signRole">Role</label>
+    <input type="text" id="signRole" class="input" maxlength="40" autocomplete="off" placeholder="e.g. EMT, Paramedic">
+    <div class="sign-pad-wrap"><canvas id="signPad" class="sign-pad" width="600" height="200" aria-label="Sign here with your finger"></canvas><span class="sign-pad-hint" aria-hidden="true">Sign here</span></div>
+    <p class="sheet-note" id="signStatus" role="status"></p>
+    <button type="button" class="btn-primary" id="signSaveBtn"><svg class="i" aria-hidden="true"><use href="#i-circle-check"/></svg><span>Sign handover</span></button>
+    <button type="button" class="btn-ghost" id="signClearBtn">Clear signature</button>
   </div>
 </div>
 

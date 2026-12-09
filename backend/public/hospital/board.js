@@ -245,10 +245,26 @@
   /* Arrived: the ambulance waits at the door until the patient is handed over. */
   function offloadHtml(card) {
     var x = card.extras || {};
+    var after = afterHtml(card);
     if (x.handover_at) return '<p class="offload done">Handed over ' + esc(hhmm(x.handover_at)) + ' · offload ' + esc(x.offload_minutes != null ? x.offload_minutes + ' min' : '—') +
-      (x.offload_minutes != null && x.offload_minutes > 30 ? ' — over the 30-minute standard' : '') + '</p>';
+      (x.offload_minutes != null && x.offload_minutes > 30 ? ' — over the 30-minute standard' : '') + '</p>' + after;
     return '<div class="offload" data-offload="' + esc(card.arrived_at || '') + '"><span>Ambulance at the door for <b class="offload-clock">—</b></span>' +
-      '<button type="button" class="g-btn g-btn-act" data-act="handedover" data-cc="' + esc(card.case_code) + '">Patient handed over</button></div>';
+      '<button type="button" class="g-btn g-btn-act" data-act="handedover" data-cc="' + esc(card.case_code) + '">Patient handed over</button></div>' + after;
+  }
+  /* v10: signed handover and outcome, after arrival. */
+  function signState(x) {
+    var s = x.signatures || {};
+    if (x.handover_pdf) return { label: 'Handover PDF', cls: 'is-done', act: 'pdf' };
+    if (s.er && !s.crew) return { label: 'Signed · waiting for the crew', cls: 'is-wait', act: 'sign' };
+    if (s.crew && !s.er) return { label: 'Crew signed · sign now', cls: 'is-todo', act: 'sign' };
+    return { label: 'Sign handover', cls: '', act: 'sign' };
+  }
+  function afterHtml(card) {
+    var x = card.extras || {}, code = esc(card.case_code), st = signState(x), o = x.outcome;
+    return '<div class="after-row">' +
+      '<button type="button" class="g-btn after-btn ' + st.cls + '" data-act="' + st.act + '" data-cc="' + code + '">' + esc(st.label) + '</button>' +
+      '<button type="button" class="g-btn after-btn' + (o ? ' is-done' : '') + '" data-act="outcome" data-cc="' + code + '">' + (o ? 'Outcome: ' + esc(o.label) : 'Record outcome') + '</button>' +
+    '</div>';
   }
   function readFilter() {
     try { var f = JSON.parse(localStorage.getItem('goldenhour.desk.filter') || 'null'); if (f && typeof f === 'object') return f; } catch (_) {}
@@ -813,8 +829,11 @@
     var list = $('#arrivalsList');
     if (list) list.innerHTML = arrivedToday.map(function (c) {
       var x = c.extras || {};
+      var st = signState(x), o = x.outcome;
       return '<li><time>' + esc(hhmm(c.arrived_at)) + '</time><span><b>' + esc(c.chief_complaint || 'Emergency') + '</b><small><span class="mono">' + esc(c.case_code) + '</span> · ' + esc(c.priority || '') +
-        (x.offload_minutes != null ? ' · offload ' + x.offload_minutes + ' min' : (x.handover_at ? '' : ' · at the door')) + '</small></span></li>';
+        (x.offload_minutes != null ? ' · offload ' + x.offload_minutes + ' min' : (x.handover_at ? '' : ' · at the door')) + '</small>' +
+        '<span class="today-acts"><button type="button" class="mini-act' + (o ? ' is-done' : '') + '" data-act="outcome" data-cc="' + esc(c.case_code) + '">' + (o ? esc(o.label) : 'Outcome') + '</button>' +
+        '<button type="button" class="mini-act ' + st.cls + '" data-act="' + st.act + '" data-cc="' + esc(c.case_code) + '">' + (x.handover_pdf ? 'PDF' : (x.signatures && x.signatures.er ? 'Signed' : 'Sign')) + '</button></span></span></li>';
     }).join('');
     var em = $('#arrivalsEmpty'); if (em) em.hidden = arrivedToday.length > 0;
   }
@@ -897,12 +916,22 @@
     if (act === 'chat') return chatSheet(code);
     if (act === 'prep') return togglePrep(code, btn.dataset.item, btn);
     if (act === 'handedover') return handedOver(code, btn);
+    if (act === 'outcome') return outcomeSheet(code);
+    if (act === 'sign') return signSheet(code);
+    if (act === 'pdf') return openPdf(code, btn);
     if (act === 'filter') return filterSheet();
   }
 
   /* ── v9.8 sheets and actions ───────────────────────────────────────────── */
-  function cardOf(code) { return state.active[code] || state.pending[code]; }
-  function takeCase(c) { if (!c) return; if (state.active[c.case_code]) { state.active[c.case_code] = mergeLive(state.active[c.case_code], c); paint(); } }
+  function cardOf(code) {
+    return state.active[code] || state.pending[code] || (state.todayCases || []).filter(function (c) { return c.case_code === code; })[0];
+  }
+  function takeToday(c) {
+    if (!c || !state.todayCases) return;
+    state.todayCases = state.todayCases.map(function (t) { return t.case_code === c.case_code ? Object.assign({}, t, { extras: c.extras }) : t; });
+    paintToday();
+  }
+  function takeCase(c) { if (!c) return; if (state.active[c.case_code]) { state.active[c.case_code] = mergeLive(state.active[c.case_code], c); paint(); } takeToday(c); }
   function baySheet(code) {
     var x = (cardOf(code) || {}).extras || {};
     GH.openSheet('Bay for ' + code, '<p class="sheet-sub">The crew sees it on their screen and on arrival.</p><div class="bay-grid">' +
@@ -919,6 +948,64 @@
       if (e.target.closest('#bayClear')) return send('');
     };
   }
+  /* ── v10: outcome, signed handover ─────────────────────────────────────── */
+  var FINAL_LABELS = { TRAUMA: 'Trauma', CARDIAC: 'Cardiac', STROKE: 'Stroke', NEURO: 'Neuro', RESP: 'Breathing', PAEDIATRIC: 'Children', OBSTETRIC: 'Obstetric', METABOLIC: 'Metabolic', POISONING: 'Poisoning', ALLERGY: 'Allergy', OTHER: 'Other' };
+  function outcomeSheet(code) {
+    var card = cardOf(code) || {}, o = (card.extras || {}).outcome || {};
+    var labels = (state.profile && state.profile.outcome_labels) || {};
+    var hasScreen = !!(card.screen && card.screen.label);
+    var pick = { outcome: o.code || null, screen: o.screen_confirmed || null, cat: o.final_category || '' };
+    GH.openSheet('Outcome · ' + code, '<p class="sheet-sub">What happened after handover. The crew sees it; it counts towards your hospital\'s benchmarks. No names or notes are stored.</p>' +
+      '<div class="chips outcome-chips">' + Object.keys(labels).map(function (k) { return '<button type="button" class="chip' + (pick.outcome === k ? ' is-on' : '') + '" data-outcome="' + k + '" aria-pressed="' + (pick.outcome === k) + '">' + esc(labels[k]) + '</button>'; }).join('') + '</div>' +
+      (hasScreen ? '<div class="outcome-q"><b>Was the crew\'s field screen right?</b><small>' + esc(card.screen.label) + '</small><div class="seg3">' +
+        [['yes', 'Yes'], ['no', 'No'], ['unsure', 'Not sure']].map(function (a) { return '<button type="button" class="chip' + (pick.screen === a[0] ? ' is-on' : '') + '" data-screen="' + a[0] + '">' + a[1] + '</button>'; }).join('') + '</div></div>' : '') +
+      '<label class="c-field">Final diagnosis group (optional)<select id="outcomeCat" class="c-input"><option value="">—</option>' +
+        Object.keys(FINAL_LABELS).map(function (k) { return '<option value="' + k + '"' + (pick.cat === k ? ' selected' : '') + '>' + esc(FINAL_LABELS[k]) + '</option>'; }).join('') + '</select></label>' +
+      '<div class="sheet-actions"><button type="button" class="c-btn c-btn-primary" id="outcomeSave">' + (o.code ? 'Update outcome' : 'Save outcome') + '</button></div>');
+    $('#sheetBody').onclick = function (e) {
+      var b = e.target.closest('[data-outcome]');
+      if (b) { pick.outcome = b.dataset.outcome; $$('[data-outcome]').forEach(function (x) { var on = x === b; x.classList.toggle('is-on', on); x.setAttribute('aria-pressed', on); }); return; }
+      var sc = e.target.closest('[data-screen]');
+      if (sc) { pick.screen = sc.dataset.screen; $$('[data-screen]').forEach(function (x) { x.classList.toggle('is-on', x === sc); }); return; }
+      if (e.target.closest('#outcomeSave')) {
+        if (!pick.outcome) { GH.toast('Pick what happened first'); return; }
+        GH.api('/desk/outcome/' + encodeURIComponent(code), { method: 'POST', body: { outcome: pick.outcome, screen_confirmed: pick.screen, final_category: $('#outcomeCat').value || null } })
+          .then(function (r) { takeCase(r.case); GH.closeSheet(); GH.toast('Outcome saved — the crew can see it'); })
+          .catch(function (err) { GH.toast('Not saved — ' + err.message); });
+      }
+    };
+  }
+  function signSheet(code) {
+    var card = cardOf(code) || {}, x = card.extras || {}, s = x.signatures || {};
+    if (x.handover_pdf) { openPdf(code); return; }
+    if (s.er) { GH.openSheet('Signed handover · ' + code, '<p class="sheet-sub">You signed as <b>' + esc(s.er.name) + '</b> at ' + esc(hhmm(s.er.at)) + '. The PDF is made as soon as the crew signs on their phone.</p>'); return; }
+    /* Desk logins belong to the hospital, not a person: remember the last signer on this screen. */
+    var who = ''; try { who = localStorage.getItem('goldenhour.desk.signer') || ''; } catch (_) {}
+    GH.openSheet('Sign the handover · ' + code, '<p class="sheet-sub">Confirms the patient was handed over to your ER as described on the card. When both sides have signed, GoldenHour keeps a PDF with the case.</p>' +
+      '<p class="sign-crew ' + (s.crew ? 'is-done' : '') + '">' + (s.crew ? 'Crew signed: <b>' + esc(s.crew.name) + '</b>' + (s.crew.role ? ' (' + esc(s.crew.role) + ')' : '') + ' at ' + esc(hhmm(s.crew.at)) : 'The crew has not signed yet — they sign on their phone.') + '</p>' +
+      '<div class="sign-fields"><label class="c-field">Your name<input id="signName" class="c-input" maxlength="60" autocomplete="name" value="' + esc(who) + '"></label>' +
+      '<label class="c-field">Role<input id="signRole" class="c-input" maxlength="40" placeholder="e.g. Charge nurse"></label></div>' +
+      '<div class="sign-pad"><canvas id="signCanvas" width="560" height="180" aria-label="Sign here"></canvas><span class="sign-hint">Sign here</span></div>' +
+      '<div class="sheet-actions"><button type="button" class="c-btn" id="signClear">Clear</button><button type="button" class="c-btn c-btn-primary" id="signSave">Sign</button></div>');
+    var pad = GH.signaturePad($('#signCanvas'));
+    $('#sheetBody').onclick = function (e) {
+      if (e.target.closest('#signClear')) { pad.clear(); return; }
+      if (e.target.closest('#signSave')) {
+        var name = ($('#signName').value || '').trim();
+        if (name.length < 2) { GH.toast('Type your name'); $('#signName').focus(); return; }
+        if (pad.empty()) { GH.toast('Sign in the box first'); return; }
+        var btn = $('#signSave'); btn.disabled = true;
+        try { localStorage.setItem('goldenhour.desk.signer', name); } catch (_) {}
+        GH.api('/desk/sign/' + encodeURIComponent(code), { method: 'POST', body: { name: name, role: ($('#signRole').value || '').trim(), signature: pad.toDataURL() } })
+          .then(function (r) { takeCase(r.case); GH.closeSheet(); GH.toast(r.case.extras.handover_pdf ? 'Signed — the handover PDF is ready' : 'Signed — waiting for the crew'); })
+          .catch(function (err) { btn.disabled = false; GH.toast('Not signed — ' + err.message); });
+      }
+    };
+  }
+  function openPdf(code) {
+    GH.openFile('/desk/handover-pdf/' + encodeURIComponent(code)).catch(function (err) { GH.toast(err.message); });
+  }
+
   function teamSheet(code) {
     var card = cardOf(code) || {}, x = card.extras || {}, done = {};
     (x.teams || []).forEach(function (t) { done[t.team] = t.at; });
@@ -928,32 +1015,76 @@
         var people = contacts[k] || [];
         return '<div class="team-row' + (done[k] ? ' is-on' : '') + '"><div><b>' + esc(TEAM_LABELS[k]) + '</b><small>' + (done[k] ? 'Activated ' + esc(hhmm(done[k])) : (people.length ? people.length + ' contact' + (people.length === 1 ? '' : 's') : 'No contacts set')) + '</small></div>' +
           (done[k] ? '<span class="st st-on">Active</span>' : '<button type="button" class="c-btn c-btn-primary" data-team="' + k + '">Activate</button>') + '</div>' +
-          (people.length ? '<div class="team-people">' + people.map(function (p) { return '<a class="c-btn" href="tel:' + esc(String(p.phone || '').replace(/[^\d+]/g, '')) + '">' + esc(p.name || p.phone) + (p.role ? ' · ' + esc(p.role) : '') + '</a>'; }).join('') + '</div>' : '');
+          (people.length ? '<div class="team-people">' + sortOnDuty(people).map(function (p) { var on = onDutyNow(p); return '<a class="c-btn' + (on ? ' is-duty' : ' is-off') + '" href="tel:' + esc(String(p.phone || '').replace(/[^\d+]/g, '')) + '">' + esc(p.name || p.phone) + (p.role ? ' · ' + esc(p.role) : '') + '<small>' + (on ? 'on duty' : 'off shift · ' + esc(shiftText(p.shift))) + '</small></a>'; }).join('') + '</div>' : '');
       }).join('') + '</div><button type="button" class="c-btn-link" id="editTeamsLink">Edit teams &amp; contacts</button>');
     $('#sheetBody').onclick = function (e) {
       var b = e.target.closest('[data-team]');
       if (b) {
         b.disabled = true;
-        GH.api('/desk/team/' + encodeURIComponent(code), { method: 'POST', body: { team: b.dataset.team } }).then(function (r) { takeCase(r.case); teamSheet(code); GH.toast(TEAM_LABELS[b.dataset.team] + ' activated'); })
+        GH.api('/desk/team/' + encodeURIComponent(code), { method: 'POST', body: { team: b.dataset.team } }).then(function (r) {
+          takeCase(r.case); teamSheet(code);
+          var on = (r.contacts || []).filter(function (c) { return c.on_duty; });
+          GH.toast(TEAM_LABELS[b.dataset.team] + ' activated' + (on.length ? ' — on duty: ' + on.map(function (c) { return c.name; }).join(', ') : ''));
+        })
           .catch(function (err) { b.disabled = false; GH.toast(err.message); });
         return;
       }
       if (e.target.closest('#editTeamsLink')) teamsEditor();
     };
   }
+  /* v10: shifts. "Mon-Fri 08:00-20:00", "Sat,Sun 20:00-08:00" or blank = always on call. */
+  var DAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  function shiftText(sh) {
+    if (!sh) return 'always';
+    var d = sh.days.slice().sort(), run = d.length > 2 && d[d.length - 1] - d[0] === d.length - 1;
+    return (d.length === 7 ? 'Every day' : run ? DAY[d[0]] + '-' + DAY[d[d.length - 1]] : d.map(function (x) { return DAY[x]; }).join(',')) + ' ' + sh.from + '-' + sh.to;
+  }
+  function parseShift(txt) {
+    var t = String(txt || '').trim(); if (!t || /^always$/i.test(t)) return null;
+    var m = /^(.*?)\s*(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})$/.exec(t); if (!m) return undefined;
+    var dayPart = m[1].trim(), days = [];
+    if (!dayPart || /^every\s*day|daily$/i.test(dayPart)) days = [0, 1, 2, 3, 4, 5, 6];
+    else dayPart.split(',').forEach(function (bit) {
+      var r = bit.trim().split('-').map(function (x) { return DAY.map(function (d) { return d.toLowerCase(); }).indexOf(x.trim().slice(0, 3).toLowerCase()); });
+      if (r.some(function (i) { return i < 0; })) { days = null; return; }
+      if (days === null) return;
+      if (r.length === 1) days.push(r[0]); else { for (var i = r[0]; ; i = (i + 1) % 7) { days.push(i); if (i === r[1]) break; } }
+    });
+    if (!days || !days.length) return undefined;
+    var p = function (h, mm) { return ('0' + h).slice(-2) + ':' + mm; };
+    return { days: days, from: p(m[2], m[3]), to: p(m[4], m[5]) };
+  }
+  function onDutyNow(c) {
+    var sh = c && c.shift; if (!sh) return true;
+    var now = new Date(), day = now.getDay(), m = now.getHours() * 60 + now.getMinutes();
+    var a = sh.from.split(':'), b = sh.to.split(':'), s0 = (+a[0]) * 60 + (+a[1]), e0 = (+b[0]) * 60 + (+b[1]);
+    if (s0 < e0) return sh.days.indexOf(day) !== -1 && m >= s0 && m < e0;
+    return (sh.days.indexOf(day) !== -1 && m >= s0) || (sh.days.indexOf((day + 6) % 7) !== -1 && m < e0);
+  }
+  function sortOnDuty(list) { return list.slice().sort(function (a, b) { return Number(onDutyNow(b)) - Number(onDutyNow(a)); }); }
   function teamsEditor() {
     var prof = state.profile || {}, teams = prof.teams || {};
-    GH.openSheet('Teams & contacts', '<p class="sheet-sub">Who to call for each team. One per line: name, role, phone — e.g. <i>Dr Rao, Neurologist, +91 98450 00000</i>.</p>' +
+    GH.openSheet('Teams & contacts', '<p class="sheet-sub">Who to call for each team. One per line: <i>name, role, phone, shift</i> — e.g. <i>Dr Rao, Neurologist, +91 98450 00000, Mon-Fri 08:00-20:00</i>. Leave the shift out for someone always on call; a shift may run past midnight (<i>Sat,Sun 20:00-08:00</i>). Team calls list who is on duty first.</p>' +
       Object.keys(TEAM_LABELS).map(function (k) {
-        var lines = (teams[k] || []).map(function (p) { return [p.name, p.role, p.phone].filter(Boolean).join(', '); }).join('\n');
+        var lines = (teams[k] || []).map(function (p) { return [p.name, p.role, p.phone].concat(p.shift ? [shiftText(p.shift)] : []).filter(function (x, i) { return x || i < 3; }).join(', ').replace(/(, )+$/, ''); }).join('\n');
         return '<label class="c-field">' + esc(TEAM_LABELS[k]) + '<textarea class="c-input team-ta" rows="2" data-team-ta="' + k + '">' + esc(lines) + '</textarea></label>';
-      }).join('') + '<div class="sheet-actions"><button type="button" class="c-btn c-btn-primary" id="teamsSave">Save</button></div>');
+      }).join('') + '<p class="sheet-error" id="teamsErr" hidden></p><div class="sheet-actions"><button type="button" class="c-btn c-btn-primary" id="teamsSave">Save</button></div>');
     $('#sheetBody').onclick = function (e) {
       if (!e.target.closest('#teamsSave')) return;
-      var out = {};
+      var out = {}, bad = null;
       $$('[data-team-ta]').forEach(function (ta) {
-        out[ta.dataset.teamTa] = ta.value.split('\n').map(function (l) { var p = l.split(',').map(function (x) { return x.trim(); }); return p[0] || p[2] ? { name: p[0] || '', role: p.length > 2 ? p[1] : '', phone: p.length > 2 ? p[2] : (p[1] || '') } : null; }).filter(Boolean);
+        out[ta.dataset.teamTa] = ta.value.split('\n').map(function (l) {
+          var p = l.split(',').map(function (x) { return x.trim(); });
+          if (!(p[0] || p[2])) return null;
+          /* name, role, phone[, shift] — the shift may itself contain commas ("Sat,Sun 20:00-08:00"). */
+          var shiftTxt = p.length > 3 ? p.slice(3).join(',') : '', sh = parseShift(shiftTxt);
+          if (sh === undefined) { bad = bad || (TEAM_LABELS[ta.dataset.teamTa] + ': could not read the shift "' + shiftTxt + '"'); sh = null; }
+          var c = { name: p[0] || '', role: p.length > 2 ? p[1] : '', phone: p.length > 2 ? p[2] : (p[1] || '') };
+          if (sh) c.shift = sh;
+          return c;
+        }).filter(Boolean);
       });
+      if (bad) { var er = $('#teamsErr'); er.textContent = bad + ' — write it like Mon-Fri 08:00-20:00.'; er.hidden = false; return; }
       GH.api('/desk/teams', { method: 'PUT', body: { teams: out } }).then(function (r) { state.profile = Object.assign({}, state.profile, { teams: r.teams }); GH.closeSheet(); GH.toast('Teams saved'); })
         .catch(function (err) { GH.toast('Not saved — ' + err.message); });
     };
@@ -1479,7 +1610,7 @@
     if ($('#securityBtn')) $('#securityBtn').addEventListener('click', function () { if (window.GHSecurity) window.GHSecurity.open(); });
     if ($('#teamsBtn')) $('#teamsBtn').addEventListener('click', function () { if (state) { var m = $('#acctMenu'); if (m) m.hidden = true; teamsEditor(); } });
     if ($('#filterBtn')) $('#filterBtn').addEventListener('click', function () { if (state) { var m = $('#acctMenu'); if (m) m.hidden = true; filterSheet(); } });
-    if ($('#pushBtn')) $('#pushBtn').addEventListener('click', function () { if (state && window.GHPush) { var m = $('#acctMenu'); if (m) m.hidden = true; window.GHPush.sheet(state.filter); } });
+    if ($('#pushBtn')) $('#pushBtn').addEventListener('click', function () { if (state && window.GHPush) { var m = $('#acctMenu'); if (m) m.hidden = true; window.GHPush.sheet(state.filter, (state.profile || {}).team_labels); } });
   }
 
   /* The hospital's own logo when one is set, else its monogram. Identity

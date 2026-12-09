@@ -249,8 +249,40 @@
     return Math.round(s / 60) + ' min ago';
   }
 
+  /* A file (the signed handover PDF) opened in a new tab. The tab is opened
+     first, in the click, so a popup blocker lets it through. */
+  function openFile(path) {
+    var w = window.open('', '_blank');
+    var headers = {};
+    if (session && session.token) headers['Authorization'] = 'Bearer ' + session.token;
+    return fetch(API + path, { headers: headers, cache: 'no-store' }).then(function (res) {
+      if (!res.ok) return res.json().catch(function () { return {}; }).then(function (b) { throw new Error((b && b.message) || ('Could not open the file (' + res.status + ')')); });
+      return res.blob();
+    }).then(function (blob) {
+      var url = URL.createObjectURL(blob);
+      if (w) w.location.href = url; else location.assign(url);
+      setTimeout(function () { URL.revokeObjectURL(url); }, 120000);
+    }).catch(function (e) { if (w) w.close(); throw e; });
+  }
+
+  /* A signature pad on a <canvas>: mouse, pen or finger. */
+  function signaturePad(canvas) {
+    var ctx = canvas.getContext('2d'), drawing = false, last = null, inked = false;
+    function reset() { ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, canvas.width, canvas.height); ctx.strokeStyle = '#0f1934'; ctx.lineWidth = 2.6; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; inked = false; }
+    function pt(e) { var r = canvas.getBoundingClientRect(); return { x: (e.clientX - r.left) * canvas.width / r.width, y: (e.clientY - r.top) * canvas.height / r.height }; }
+    canvas.addEventListener('pointerdown', function (e) { drawing = true; last = pt(e); canvas.setPointerCapture && canvas.setPointerCapture(e.pointerId); e.preventDefault(); });
+    canvas.addEventListener('pointermove', function (e) {
+      if (!drawing) return; var p = pt(e);
+      ctx.beginPath(); ctx.moveTo(last.x, last.y); ctx.lineTo(p.x, p.y); ctx.stroke(); last = p; inked = true; e.preventDefault();
+    });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (ev) { canvas.addEventListener(ev, function () { drawing = false; }); });
+    canvas.style.touchAction = 'none';
+    reset();
+    return { clear: reset, empty: function () { return !inked; }, toDataURL: function () { return canvas.toDataURL('image/png'); } };
+  }
+
   window.GH = {
-    $: $, $$: $$, esc: esc, api: api,
+    $: $, $$: $$, esc: esc, api: api, openFile: openFile, signaturePad: signaturePad,
     session: getSession, saveSession: saveSession, expire: expire,
     signedOutReason: function () { return signedOutReason; },
     onSignedOut: function (fn) { onSignedOut = fn; },

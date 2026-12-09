@@ -171,7 +171,8 @@ const reply = (res, r, body) => r.ok ? res.json(Object.assign({ success: true },
 router.get('/profile', (req, res) => {
   const p = profile.get(req.hospital.hospital_id);
   res.json({ success: true, capabilities: p.capabilities, capability_labels: profile.CAPABILITIES, teams: p.teams || {},
-    team_labels: profile.TEAMS, prep_labels: extras.PREP, crew_checklist_labels: extras.CREW_CHECKLIST, quick_replies: extras.QUICK.desk });
+    team_labels: profile.TEAMS, prep_labels: extras.PREP, crew_checklist_labels: extras.CREW_CHECKLIST, quick_replies: extras.QUICK.desk,
+    outcome_labels: extras.OUTCOMES, final_categories: extras.FINAL_CATEGORIES });
 });
 router.put('/teams', async (req, res, next) => {
   try {
@@ -225,6 +226,19 @@ router.post('/prep/:caseCode', async (req, res, next) => {
 });
 router.post('/team/:caseCode', async (req, res, next) => {
   try { const r = await extras.activateTeam(req.params.caseCode, deskActor(req), (req.body || {}).team, req.app.get('io')); reply(res, r, r.ok ? { contacts: r.contacts } : null); } catch (e) { next(e); }
+});
+router.post('/outcome/:caseCode', async (req, res, next) => {
+  try { reply(res, await extras.setOutcome(req.params.caseCode, deskActor(req), req.body || {}, req.app.get('io'))); } catch (e) { next(e); }
+});
+router.post('/sign/:caseCode', async (req, res, next) => {
+  try { reply(res, await extras.signHandover(req.params.caseCode, deskActor(req), req.body || {}, req.app.get('io'))); } catch (e) { next(e); }
+});
+router.get('/handover-pdf/:caseCode', async (req, res, next) => {
+  try {
+    const r = await extras.handoverPdf(req.params.caseCode, deskActor(req));
+    if (!r.ok) return res.status(r.status || 409).json({ success: false, reason: r.reason, message: r.message });
+    res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': 'inline; filename="' + r.filename + '"', 'X-Content-SHA256': r.sha256, 'Cache-Control': 'private, no-store' }).send(r.content);
+  } catch (e) { next(e); }
 });
 router.post('/handed-over/:caseCode', async (req, res, next) => {
   try { const r = await extras.handOver(req.params.caseCode, deskActor(req), req.app.get('io')); reply(res, r, r.ok ? { offload_minutes: r.offload_minutes } : null); } catch (e) { next(e); }

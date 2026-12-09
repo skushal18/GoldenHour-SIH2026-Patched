@@ -1948,4 +1948,18 @@ html.ui-big .tab { min-height: 64px; }
 .lang-seg { margin-bottom: 6px; }
 html.lang-kn body { font-family: "Google Sans", "Noto Sans Kannada", "Nirmala UI", "Tunga", system-ui, sans-serif; }
 html.lang-kn .card-head h2, html.lang-kn .field-label { line-height: 1.35; }
+
+/* ── v10: signed handover and outcome ─────────────────────────────── */
+.arrived-extras{ display:flex; flex-direction:column; gap: var(--s-2); margin-top: var(--s-2); }
+.arrived-extras .active-actions{ margin-top: 0; }
+.outcome-line{ margin:0; padding: 10px 12px; border-radius: var(--r-md); background: var(--good-wash); color: var(--good-ink); box-shadow: inset 0 0 0 1px var(--good-line); font-weight: var(--w-semi); font-size: var(--t-small); }
+.sign-line{ margin:0; font-size: var(--t-small); color: var(--muted); line-height: 1.45; }
+.recent-outcome{ font-size: 12px; color: var(--good-ink); font-weight: var(--w-semi); }
+.sign-crew{ display:flex; flex-wrap:wrap; gap: 6px; }
+.sign-crew .chip{ min-height: 44px; padding: 6px 12px; border-radius: var(--r-pill); background: var(--field); color: var(--ink); box-shadow: inset 0 0 0 1px var(--hairline-strong); font: inherit; font-size: var(--t-small); border: 0; cursor: pointer; }
+.sign-pad-wrap{ position: relative; margin-top: var(--s-2); }
+.sign-pad{ display:block; width:100%; height: auto; aspect-ratio: 3 / 1; border-radius: var(--r-md); background:#fff; box-shadow: inset 0 0 0 1.5px var(--hairline-strong); cursor: crosshair; }
+.sign-pad-hint{ position:absolute; left: 14px; bottom: 10px; font-size: 12px; color: #6b7280; pointer-events:none; }
+.sign-pad.is-inked + .sign-pad-hint{ display:none; }
+.arrived-extras .active-actions > *{ grid-column: 1 / -1; }
 /*$vite$:1*/

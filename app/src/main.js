@@ -21,6 +21,7 @@ import {
   readAuth, writeAuth, describeDevice, signIn as ambSignIn, heartbeat as ambHeartbeat, saveCrew as ambSaveCrew,
   signOut as ambSignOut, fetchRoute, isSignedOut, nextStep, formatDistance, metres,
   fetchFallback, sendDivert, mapsUrl, fetchNearbyCapacity, sendCaseMessage, setCrewCheck,
+  signHandover, handoverPdfLink,
 } from './modules/ambulance.js';
 import {
   fastEdScore, strokeVerdict, cardiacVerdict, traumaVerdict, buildScreen, parseSpokenVitals, atmistRows,
@@ -1628,6 +1629,7 @@ function boot(win, doc) {
       toast('The hospital has been alerted: the patient is getting worse');
     }
     paintFamily();
+    paintHandover();
   }
   function takeExtras(ex, fromSocket) {
     if (!ex) return;
@@ -1691,6 +1693,151 @@ function boot(win, doc) {
   on($('handoverBtn'), 'click', openHandover);
   on($('arrHandoverBtn'), 'click', () => { closeOverlay('arrivingOverlay'); openHandover(); });
   on($('arrArrivedBtn'), 'click', () => { closeOverlay('arrivingOverlay'); const b = $('arrivedBtn'); if (b) b.click(); });
+
+  /* ── v10: the signed handover and the ER's outcome ───────────────────
+     Once the patient is in, the crew signs on the phone; when the ER has
+     signed too the server keeps a PDF with both signatures. The ER's
+     outcome (admitted, theatre, ICU…) comes back to the crew here and in
+     the case list, so they learn what happened to the patient. */
+  const SIGNER_KEY = 'goldenhour.app.signer';
+  let signPad = null;
+
+  function arrivedEntry() {
+    const code = state.activeCaseCode;
+    const entry = code ? caseBook.get(code) : null;
+    return entry && entry.status === 'ARRIVED' ? entry : null;
+  }
+  /* The trip's polling stops at arrival; one quiet re-read brings the ER's
+     signature, the PDF and the outcome. At most every 20 seconds a case. */
+  async function refreshClosed(code, force) {
+    if (state.demo || !code || !crewTokenFor(code)) return null;
+    const seen = state.closedRefreshAt || (state.closedRefreshAt = {});
+    if (!force && seen[code] && Date.now() - seen[code] < 20000) return null;
+    seen[code] = Date.now();
+    try {
+      const body = await transport.status(code, crewTokenFor(code));
+      const ex = body && body.extras;
+      if (ex) {
+        const extra = {};
+        if (ex.outcome && ex.outcome.label) extra.outcome_label = ex.outcome.label;
+        if (ex.handover_pdf) extra.handover_signed = true;
+        if (Object.keys(extra).length) caseBook.setStatus(code, body.status || 'ARRIVED', extra);
+        if (code === state.activeCaseCode) takeExtras(ex);
+      }
+      return body;
+    } catch (_) { return null; }
+  }
+  function paintHandover() {
+    const box = $('arrivedExtras'); if (!box) return;
+    const entry = arrivedEntry();
+    const show = !!entry && !state.demo;
+    box.hidden = !show;
+    if (!show) return;
+    const x = state.extras || {};
+    const sg = x.signatures || {};
+    const o = x.outcome;
+    const ol = $('outcomeLine');
+    if (ol) { ol.hidden = !o; ol.textContent = o ? 'ER outcome: ' + o.label : ''; }
+    const sl = $('signLine');
+    if (sl) sl.textContent = sg.crew && sg.er ? 'Handover signed by ' + sg.crew.name + ' and ' + sg.er.name + ' (ER).'
+      : sg.crew ? 'You signed as ' + sg.crew.name + '. Waiting for the ER to sign.'
+      : sg.er ? sg.er.name + ' (ER) has signed. Add your signature.'
+      : 'Sign once the ER has taken the patient.';
+    const sb = $('signHandoverBtn'); if (sb) sb.hidden = !!sg.crew;
+    const pb = $('handoverPdfBtn'); if (pb) pb.hidden = !x.handover_pdf;
+    const keep = {};
+    if (o && o.label && entry.outcome_label !== o.label) keep.outcome_label = o.label;
+    if (x.handover_pdf && !entry.handover_signed) keep.handover_signed = true;
+    if (Object.keys(keep).length) caseBook.setStatus(entry.case_code, 'ARRIVED', keep);
+    if (!state.extras || !x.handover_pdf || !o) refreshClosed(entry.case_code);
+  }
+  function readSigner() { try { return JSON.parse(storage.getItem(SIGNER_KEY) || 'null') || {}; } catch (_) { return {}; } }
+  function openSignSheet() {
+    const entry = arrivedEntry(); if (!entry) return;
+    const crew = (auth && auth.ambulance && auth.ambulance.crew) || [];
+    const last = readSigner();
+    const box = $('signCrew');
+    if (box) {
+      box.innerHTML = crew.map((c, i) => '<button type="button" class="chip" data-crew="' + i + '">' + escapeHtml(c.name) + (c.role ? ' · ' + escapeHtml(c.role) : '') + '</button>').join('');
+      box.hidden = !crew.length;
+    }
+    if ($('signName')) $('signName').value = last.name || (crew[0] && crew[0].name) || '';
+    if ($('signRole')) $('signRole').value = last.role || (crew[0] && crew[0].role) || '';
+    if ($('signStatus')) $('signStatus').textContent = '';
+    openOverlay('signOverlay');
+    const canvas = $('signPad');
+    if (canvas && !signPad) signPad = makeSignPad(canvas);
+    if (signPad) signPad.clear();
+  }
+  function makeSignPad(canvas) {
+    const ctx = canvas.getContext && canvas.getContext('2d');
+    if (!ctx) return null;
+    let drawing = false, last = null, inked = false;
+    const reset = () => {
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.strokeStyle = '#0f1934'; ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      inked = false; canvas.classList.remove('is-inked');
+    };
+    const pt = e => { const r = canvas.getBoundingClientRect(); return { x: (e.clientX - r.left) * canvas.width / r.width, y: (e.clientY - r.top) * canvas.height / r.height }; };
+    canvas.addEventListener('pointerdown', e => { drawing = true; last = pt(e); const st = $('signStatus'); if (st) st.textContent = ''; if (canvas.setPointerCapture) { try { canvas.setPointerCapture(e.pointerId); } catch (_) {} } e.preventDefault(); });
+    canvas.addEventListener('pointermove', e => {
+      if (!drawing) return; const p = pt(e);
+      ctx.beginPath(); ctx.moveTo(last.x, last.y); ctx.lineTo(p.x, p.y); ctx.stroke(); last = p;
+      if (!inked) { inked = true; canvas.classList.add('is-inked'); }
+      e.preventDefault();
+    });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => canvas.addEventListener(ev, () => { drawing = false; }));
+    canvas.style.touchAction = 'none';
+    reset();
+    return { clear: reset, empty: () => !inked, toDataURL: () => canvas.toDataURL('image/png') };
+  }
+  on($('signHandoverBtn'), 'click', openSignSheet);
+  on($('signClearBtn'), 'click', () => { if (signPad) signPad.clear(); });
+  on($('signCrew'), 'click', e => {
+    const b = e.target.closest('[data-crew]'); if (!b) return;
+    const c = ((auth && auth.ambulance && auth.ambulance.crew) || [])[Number(b.dataset.crew)]; if (!c) return;
+    if ($('signName')) $('signName').value = c.name || '';
+    if ($('signRole')) $('signRole').value = c.role || '';
+  });
+  on($('signSaveBtn'), 'click', async () => {
+    const entry = arrivedEntry(); const st = $('signStatus');
+    if (!entry) { closeOverlay('signOverlay'); return; }
+    const name = (($('signName') && $('signName').value) || '').trim();
+    const role = (($('signRole') && $('signRole').value) || '').trim();
+    if (name.length < 2) { if (st) st.textContent = 'Type the name of the person signing.'; return; }
+    if (!signPad || signPad.empty()) { if (st) st.textContent = 'Sign in the box first.'; return; }
+    const btn = $('signSaveBtn'); if (btn) btn.disabled = true;
+    if (st) st.textContent = 'Saving…';
+    try {
+      const body = await signHandover(fetcher, env.apiRoot, entry.case_code, crewTokenFor(entry.case_code), { name, role, signature: signPad.toDataURL() });
+      try { storage.setItem(SIGNER_KEY, JSON.stringify({ name, role })); } catch (_) {}
+      if (body.extras) takeExtras(body.extras);
+      if (body.extras && body.extras.handover_pdf) caseBook.setStatus(entry.case_code, 'ARRIVED', { handover_signed: true });
+      closeOverlay('signOverlay');
+      toast(body.extras && body.extras.handover_pdf ? 'Signed — the handover PDF is ready' : 'Signed — waiting for the ER');
+      renderHome();
+    } catch (e) {
+      if (st) st.textContent = e && e.network ? 'No signal — not signed. Try again.' : ((e && e.message) || 'Not signed.');
+    } finally { if (btn) btn.disabled = false; }
+  });
+  on($('handoverPdfBtn'), 'click', async () => {
+    const entry = arrivedEntry(); if (!entry) return;
+    /* A browser blocks a window opened after a wait, so open it now; the
+       Android app hands the link to the phone's own PDF viewer instead. */
+    const native = isCapacitorRuntime(win);
+    const tab = !native && win.open ? win.open('', '_blank') : null;
+    try {
+      const body = await handoverPdfLink(fetcher, env.apiRoot, entry.case_code, crewTokenFor(entry.case_code));
+      const url = env.apiRoot + body.path;
+      if (tab) { tab.location.href = url; return; }
+      const a = doc.createElement('a');
+      a.href = url; a.target = '_blank'; a.rel = 'noopener';
+      doc.body.appendChild(a); a.click(); a.remove();
+    } catch (e) {
+      if (tab) tab.close();
+      toast(e && e.network ? 'No signal — try again' : ((e && e.message) || 'The PDF could not be opened'));
+    }
+  });
   function paintFamily() {
     const a = $('familyBtn'); if (!a) return;
     const cur = caseBook.current() || {};
@@ -2504,6 +2651,7 @@ function boot(win, doc) {
         el.title = accepted ? '' : 'Available once a hospital accepts this case';
       });
     }
+    paintHandover();
     renderRecentInto('homeRecentList', 4);
     paintTrip();
     paintFallbackReopen();
@@ -2553,6 +2701,12 @@ function boot(win, doc) {
       const sex = ({ M: 'Male', F: 'Female', O: 'Other' })[entry.gender] || 'Sex not recorded';
       meta.textContent = ageBandLabel(entry.age) + ' · ' + sex + ' · ' + describeWhen(entry.created_at);
       main.appendChild(title); main.appendChild(meta);
+      if (entry.status === 'ARRIVED' && (entry.outcome_label || entry.handover_signed)) {
+        const out = doc.createElement('span');
+        out.className = 'recent-outcome';
+        out.textContent = [entry.outcome_label ? 'ER: ' + entry.outcome_label : '', entry.handover_signed ? 'Handover signed' : ''].filter(Boolean).join(' · ');
+        main.appendChild(out);
+      }
       const status = doc.createElement('span');
       status.className = 'recent-status tone-' + (STATUS_TONE[entry.status] || 'muted');
       status.textContent = STATUS_TEXT[entry.status] || entry.status;
@@ -2560,7 +2714,17 @@ function boot(win, doc) {
       list.appendChild(row);
     });
   }
-  function renderCaseList() { renderRecentInto('caseList', 50); }
+  function renderCaseList() {
+    renderRecentInto('caseList', 50);
+    /* The ER records the outcome after the crew has left: ask about recent
+       arrivals that have none yet (the ER can record it for 7 days). */
+    if (state.demo) return;
+    const weekAgo = Date.now() - 7 * 86400000;
+    const due = caseBook.all().filter(c => c.status === 'ARRIVED' && !c.outcome_label && crewTokenFor(c.case_code) &&
+      Date.parse(c.arrived_at || c.updated_at || c.created_at || 0) > weekAgo).slice(0, 8);
+    if (!due.length) return;
+    Promise.all(due.map(c => refreshClosed(c.case_code))).then(r => { if (r.some(Boolean)) renderRecentInto('caseList', 50); });
+  }
 
   /* ── Settings ──────────────────────────────────────────────────────────
      Only things this build actually has: which unit this is, what the app is

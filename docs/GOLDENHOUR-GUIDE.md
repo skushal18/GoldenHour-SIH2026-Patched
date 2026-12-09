@@ -166,3 +166,17 @@ Each device follows that screen's **Alerts on this screen** filter (case types a
 
 - **Android and computers:** Chrome, Edge or Firefox; Safari on a Mac.
 - **iPhone / iPad (iOS 16.4 or later):** open the desk in Safari → **Share → Add to Home Screen**, open GoldenHour from the Home Screen, sign in, then turn alerts on.
+
+**Team calls:** in **Phone alerts**, tick the teams this device should hear about (for example *Stroke* on the neurologist's phone). When the desk calls a team, only devices that ticked it get the alert.
+
+## On-duty specialists (ER desk)
+
+Account menu → **Teams & contacts**: one contact per line, `name, role, phone, shift`. The shift is optional, for example `Mon-Fri 08:00-20:00` or `Sat,Sun 20:00-08:00` (overnight shifts are fine; no shift means *every day*). When the desk calls a team, the contacts **on duty now** (India time) are listed first with a call button; the others show as *off shift*.
+
+## Outcome and signed handover
+
+After the patient has arrived:
+
+- **Signed handover.** The crew taps **Sign handover** on the phone (their name is filled in from the crew on shift) and signs with a finger. The ER taps **Sign handover** on the case card and signs. Once both have signed, GoldenHour makes a **handover PDF** (card, ATMIST, what the ER prepared, both signatures, a SHA-256 fingerprint) and keeps it with the case. The ER desk, the crew (**Handover PDF**) and the administrator (**Pilot metrics → Handover PDF**) can open it; no other hospital can. Each side signs once.
+- **Outcome.** On the desk, **Record outcome** on the arrived case (or in *Today*): admitted to a ward, ICU, theatre, cath lab, transferred, discharged, died or left; whether the crew's stroke/heart screen was right; and the final diagnosis group. It can be changed for **7 days** after arrival. The crew sees it on the case (**ER outcome**) and in **Cases**.
+- **Administrator.** **Benchmarks** and the weekly report show, per hospital, the share of arrivals with an outcome recorded and with a signed handover. **Pilot metrics** shows the outcome under each case.

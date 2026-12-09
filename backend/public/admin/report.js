@@ -21,12 +21,15 @@
       tile(o.within_standard_pct != null ? o.within_standard_pct + '%' : '—', 'Offloads within ' + (o.standard_minutes || 30) + ' min', 'standard: 90 %'),
       tile(s.deteriorated || 0, 'Patients who got worse en route', 'alerted to the ER'),
       tile(s.arrived || 0, 'Patients delivered', ''),
+      tile(s.outcomes && s.outcomes.recorded_pct != null ? s.outcomes.recorded_pct + '%' : '—', 'Arrivals with an ER outcome', s.outcomes ? s.outcomes.recorded + ' of ' + s.outcomes.arrived : ''),
+      tile(s.outcomes ? s.outcomes.handover_signed : 0, 'Handovers signed by both sides', 'PDF kept with the case'),
     ].join('');
     $('#rpRows').innerHTML = (r.hospitals || []).map(function (h) {
       return '<tr><td>' + esc(h.name) + '</td><td>' + h.offered + '</td><td>' + h.accepted + '</td><td>' + (h.accept_rate_pct == null ? '—' : h.accept_rate_pct + '%') + '</td><td>' +
         (h.median_seconds_to_accept == null ? '—' : GH.secs(h.median_seconds_to_accept)) + '</td><td>' + (h.median_offload_minutes == null ? '—' : h.median_offload_minutes + ' min') + '</td><td class="' +
-        (h.offload_within_standard_pct != null && h.offload_within_standard_pct < 90 ? 'bad' : '') + '">' + (h.offload_within_standard_pct == null ? '—' : h.offload_within_standard_pct + '%') + '</td></tr>';
-    }).join('') || '<tr><td colspan="7">No cases in this period.</td></tr>';
+        (h.offload_within_standard_pct != null && h.offload_within_standard_pct < 90 ? 'bad' : '') + '">' + (h.offload_within_standard_pct == null ? '—' : h.offload_within_standard_pct + '%') + '</td><td>' +
+        (h.outcome_recorded_pct == null ? '—' : h.outcome_recorded_pct + '%') + '</td><td>' + (h.handover_signed_pct == null ? '—' : h.handover_signed_pct + '%') + '</td></tr>';
+    }).join('') || '<tr><td colspan="9">No cases in this period.</td></tr>';
     $('#rpDq').innerHTML = (r.data_quality || []).slice(0, 40).map(function (i) { return '<li class="' + esc(i.severity) + '">' + esc(i.text) + '</li>'; }).join('') || '<li>Nothing to fix.</li>';
     $('#rpFoot').textContent = 'GoldenHour · de-identified: timings, counts and categories only. No patient names, notes, photos or locations.';
   }).catch(function (e) {

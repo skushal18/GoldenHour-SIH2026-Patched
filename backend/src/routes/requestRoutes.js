@@ -245,6 +245,48 @@ router.post('/requests/:code/checklist', extrasLimiter, async (req, res, next) =
   } catch (err) { next(err); }
 });
 
+/* v10: the crew signs the handover at the door; once the ER has signed too,
+   the PDF is kept with the case and the crew can open it. */
+router.post('/requests/:code/sign', extrasLimiter, async (req, res, next) => {
+  try {
+    if (!(await loadForCrew(req, res))) return;
+    const r = await extras.signHandover(req.params.code, { kind: 'crew' }, req.body || {}, req.app.get('io'));
+    if (!r.ok) return res.status(r.status || 409).json({ success: false, reason: r.reason, message: r.message });
+    res.json(Object.assign({ success: true }, toAmbulanceStatus(r.record)));
+  } catch (err) { next(err); }
+});
+/* The phone opens the PDF in its own browser or viewer, which cannot send
+   the crew token header, so the app first asks for a short-lived link. The
+   ticket only opens this one PDF, for five minutes. */
+const pdfTickets = new Map();
+const PDF_TICKET_MS = 5 * 60_000;
+router.post('/requests/:code/handover-pdf/link', extrasLimiter, async (req, res, next) => {
+  try {
+    const record = await loadForCrew(req, res);
+    if (!record) return;
+    if (!record.handover_pdf) return res.status(404).json({ success: false, reason: 'NOT_SIGNED', message: 'The handover has not been signed by both sides yet.' });
+    const now = Date.now();
+    for (const [k, v] of pdfTickets) if (v.exp < now) pdfTickets.delete(k);
+    if (pdfTickets.size > 5000) pdfTickets.clear();
+    const ticket = require('crypto').randomBytes(24).toString('base64url');
+    pdfTickets.set(ticket, { code: record.case_code, exp: now + PDF_TICKET_MS });
+    res.json({ success: true, ticket, path: '/requests/' + encodeURIComponent(record.case_code) + '/handover-pdf?ticket=' + ticket, expires_in: PDF_TICKET_MS / 1000 });
+  } catch (err) { next(err); }
+});
+function ticketValid(req) {
+  const t = typeof req.query.ticket === 'string' ? req.query.ticket : '';
+  const v = t && pdfTickets.get(t);
+  return !!v && v.exp >= Date.now() && v.code === req.params.code;
+}
+router.get('/requests/:code/handover-pdf', extrasLimiter, async (req, res, next) => {
+  try {
+    if (!ticketValid(req) && !(await loadForCrew(req, res))) return;
+    const r = await extras.handoverPdf(req.params.code, { kind: 'crew' });
+    if (!r.ok) return res.status(r.status || 409).json({ success: false, reason: r.reason, message: r.message });
+    res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': 'inline; filename="' + r.filename + '"', 'X-Content-SHA256': r.sha256, 'Cache-Control': 'private, no-store' }).send(r.content);
+  } catch (err) { next(err); }
+});
+
 /* Nobody took the case (every hospital declined, or none answered before it
    expired): the nearest government hospital with an emergency department,
    by road, never one of the hospitals already asked. `lat`/`lng` are where

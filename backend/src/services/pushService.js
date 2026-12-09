@@ -74,11 +74,12 @@ function publicKey() { return ensureKeys().publicKey; }
 /* ── Filter: the same rules as the desk's own (board.js shownHere/inQuiet) ── */
 function hhmm(v, dflt) { return /^([01]\d|2[0-3]):[0-5]\d$/.test(String(v || '')) ? String(v) : dflt; }
 function cleanFilter(f) {
-  if (!f || typeof f !== 'object') return { cats: null, quiet: false, from: '22:00', to: '07:00', tz_offset: -330 };
+  if (!f || typeof f !== 'object') return { cats: null, quiet: false, from: '22:00', to: '07:00', tz_offset: -330, teams: [] };
   const cats = Array.isArray(f.cats) ? f.cats.filter(c => typeof c === 'string' && /^[A-Z_]{2,20}$/.test(c)).slice(0, 20) : null;
   const tz = Number(f.tz_offset);
+  const teams = Array.isArray(f.teams) ? f.teams.filter(t => typeof t === 'string' && /^[a-z]{2,12}$/.test(t)).slice(0, 10) : [];
   return { cats: cats && cats.length ? cats : null, quiet: f.quiet === true, from: hhmm(f.from, '22:00'), to: hhmm(f.to, '07:00'),
-    tz_offset: Number.isFinite(tz) && Math.abs(tz) <= 840 ? Math.round(tz) : -330 };
+    tz_offset: Number.isFinite(tz) && Math.abs(tz) <= 840 ? Math.round(tz) : -330, teams };
 }
 function inQuiet(filter, now) {
   if (!filter || !filter.quiet) return false;
@@ -89,8 +90,9 @@ function inQuiet(filter, now) {
   const s = a1 * 60 + a2, e = b1 * 60 + b2;
   return s <= e ? (m >= s && m < e) : (m >= s || m < e);
 }
-/** Would this device want this alert? RED always goes through. */
-function wants(sub, { category, priority }, now) {
+/** Would this device want this alert? RED always goes through; team calls only to devices that asked for that team. */
+function wants(sub, { kind, team, category, priority }, now) {
+  if (kind === 'team') return !!(sub.filter && sub.filter.teams && sub.filter.teams.indexOf(team) !== -1);
   if (priority === 'RED') return true;
   const f = sub.filter;
   if (f && f.cats && category && f.cats.indexOf(category) === -1) return false;

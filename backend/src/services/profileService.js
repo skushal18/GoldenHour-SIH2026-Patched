@@ -60,13 +60,41 @@ async function setCapabilities(hospitalId, tags, by) {
   return { ok: true, profile: p };
 }
 
+/* v10: a contact's shift. No shift = always on call. days: 0 = Sunday … 6;
+   from/to are local times; a shift may run past midnight (20:00–08:00). */
+function hhmm(v) { return /^([01]\d|2[0-3]):[0-5]\d$/.test(String(v || '')) ? String(v) : null; }
+function cleanShift(s) {
+  if (!s || typeof s !== 'object') return null;
+  const days = Array.isArray(s.days) ? Array.from(new Set(s.days.map(Number).filter(d => Number.isInteger(d) && d >= 0 && d <= 6))).sort() : [];
+  const from = hhmm(s.from), to = hhmm(s.to);
+  if (!days.length || !from || !to || from === to) return null;
+  return { days, from, to };
+}
 function cleanContact(c) {
   if (!c || typeof c !== 'object') return null;
   const name = String(c.name || '').trim().slice(0, 60);
   const role = String(c.role || '').trim().slice(0, 40);
   const phone = String(c.phone || '').replace(/[^\d+\- ]/g, '').trim().slice(0, 20);
   if (!name && !phone) return null;
-  return { name, role, phone };
+  const shift = cleanShift(c.shift);
+  return shift ? { name, role, phone, shift } : { name, role, phone };
+}
+
+/**
+ * Is this contact on duty at `now`? India time by default (tzOffset = the
+ * browser's getTimezoneOffset(), IST = -330). A shift past midnight belongs
+ * to the day it starts on.
+ */
+function onDuty(contact, now, tzOffset) {
+  if (!contact || !contact.shift) return true;
+  const off = Number.isFinite(tzOffset) ? tzOffset : -330;
+  const local = new Date((now || new Date()).getTime() - off * 60000);
+  const day = local.getUTCDay(), m = local.getUTCHours() * 60 + local.getUTCMinutes();
+  const [a1, a2] = contact.shift.from.split(':').map(Number), [b1, b2] = contact.shift.to.split(':').map(Number);
+  const s = a1 * 60 + a2, e = b1 * 60 + b2;
+  if (s < e) return contact.shift.days.indexOf(day) !== -1 && m >= s && m < e;
+  /* overnight: today's shift after its start, or yesterday's before its end */
+  return (contact.shift.days.indexOf(day) !== -1 && m >= s) || (contact.shift.days.indexOf((day + 6) % 7) !== -1 && m < e);
 }
 async function setTeams(hospitalId, teams, by) {
   if (!teams || typeof teams !== 'object' || Array.isArray(teams)) return { ok: false, status: 400, reason: 'BAD_TEAMS', message: 'Send the teams as an object.' };
@@ -95,4 +123,4 @@ async function attachPersistence(mysqlPool) {
 }
 function reset() { profiles.clear(); pool = null; }
 
-module.exports = { CAPABILITIES, TEAMS, get, all, capabilitiesOf, has, setCapabilities, setTeams, attachPersistence, reset };
+module.exports = { CAPABILITIES, TEAMS, get, all, capabilitiesOf, has, setCapabilities, setTeams, attachPersistence, reset, onDuty, cleanContact };

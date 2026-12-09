@@ -133,6 +133,15 @@ const TABLES = {
     updated_by VARCHAR(64) NULL,
     updated_at DATETIME NOT NULL
   )`,
+  /* v10: documents kept with a case (documentService): the signed handover PDF. */
+  case_documents: `CREATE TABLE IF NOT EXISTS case_documents (
+    case_code VARCHAR(32) NOT NULL,
+    kind VARCHAR(20) NOT NULL,
+    content MEDIUMBLOB NOT NULL,
+    sha256 CHAR(64) NOT NULL,
+    created_at DATETIME NOT NULL,
+    PRIMARY KEY (case_code, kind)
+  )`,
   /* v10: phone and browser alerts for ER desks (pushService). The key pair
      is generated once; each subscription keeps the desk's alert filter. */
   push_config: `CREATE TABLE IF NOT EXISTS push_config (
