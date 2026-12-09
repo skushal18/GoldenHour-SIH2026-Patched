@@ -372,3 +372,11 @@
 .cor-form input { width: 100%; min-height: 44px; } .cor-form .c-btn { min-height: 44px; }
 .cor-form .form-error { grid-column: 1 / -1; margin: 0; }
 @media (max-width: 1100px) { .cor-form { grid-template-columns: 1fr 1fr; } }
+
+/* v10: automatic bed counts */
+.int-form { display: grid; grid-template-columns: 2fr 1.4fr auto; gap: 10px; align-items: end; }
+.int-form select, .int-form input { width: 100%; min-height: 44px; } .int-form .c-btn { min-height: 44px; }
+.int-form .form-error { grid-column: 1 / -1; margin: 0; }
+.int-secret { margin-top: 12px; border-left: 4px solid #AE570F; display: grid; gap: 8px; }
+.int-key { display: block; padding: 10px 12px; border-radius: 10px; background: #1b1b1f; color: #fff; font-size: 14px; word-break: break-all; user-select: all; }
+@media (max-width: 900px) { .int-form { grid-template-columns: 1fr; } }

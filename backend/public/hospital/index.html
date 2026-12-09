@@ -191,6 +191,16 @@
 
 <!-- ═══════════════════════ ER board ═══════════════════════ -->
 <div id="viewBoard" hidden>
+  <section class="call-panel" id="callPanel" hidden aria-live="polite" aria-label="Video call with the crew">
+    <div class="call-video"><video id="callRemote" autoplay playsinline></video><video id="callLocal" autoplay playsinline muted hidden></video></div>
+    <div class="call-bar">
+      <div class="call-who"><b id="callWho">—</b><span id="callStatus">—</span></div>
+      <button type="button" class="g-btn call-answer" id="callAnswer" hidden>Answer</button>
+      <button type="button" class="g-btn" id="callDecline" hidden>Decline</button>
+      <button type="button" class="g-btn" id="callMute" hidden>Mute</button>
+      <button type="button" class="g-btn call-hang" id="callHang" hidden>Hang up</button>
+    </div>
+  </section>
   <header class="deskbar glass">
     <div class="brand"><span class="mark gh-mark" data-logo aria-hidden="true"></span>GoldenHour <small>ER desk</small></div>
     <div class="spacer"></div>
@@ -332,6 +342,7 @@
 <script src="common.js"></script>
 <script src="security.js"></script>
 <script src="push.js"></script>
+<script src="rtc-call.js"></script>
 <script src="board.js"></script>
 <script src="main.js"></script>
 </body>

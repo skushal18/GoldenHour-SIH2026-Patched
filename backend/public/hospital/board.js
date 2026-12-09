@@ -230,6 +230,7 @@
       '<button type="button" class="g-btn coord-btn' + (x.bay ? ' has-value' : '') + '" data-act="bay" data-cc="' + code + '"><span>Bay</span><b>' + esc(x.bay || 'Assign') + '</b></button>' +
       '<button type="button" class="g-btn coord-btn" data-act="team" data-cc="' + code + '"><span>Team</span><b>' + (teams.length ? esc(teams.map(function (t) { return (TEAM_LABELS[t.team] || t.label).replace(/ team$/, ''); }).join(', ')) : 'Activate') + '</b></button>' +
       '<button type="button" class="g-btn coord-btn' + (unread ? ' has-unread' : '') + '" data-act="chat" data-cc="' + code + '"><span>Crew messages</span><b>' + ((x.messages || []).length ? (x.messages || []).length + (unread ? ' · ' + unread + ' new' : '') : 'Message') + '</b></button>' +
+      '<button type="button" class="g-btn coord-btn video-btn" data-act="video" data-cc="' + code + '"><span>Video call</span><b>Call crew</b></button>' +
       '<button type="button" class="g-btn coord-btn corridor-btn' + (card.corridor ? ' has-value' : '') + '" data-act="corridor" data-cc="' + code + '"><span>Green corridor</span><b>' + (card.corridor ? 'Asked ' + esc(hhmm(card.corridor.requested_at)) : 'Get link') + '</b></button>' +
       '</div>';
     var needs = card.needs || {};
@@ -821,6 +822,79 @@
      what was accepted. Starts again at midnight. (The tiles used to load
      once and count 90 days.) */
   function sameDay(iso, now) { if (!iso) return false; var a = new Date(iso), b = now || new Date(); return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate(); }
+  /* ── v10: video call with the crew ──────────────────────────────────
+     One call at a time per screen. The crew's phone shows its rear camera
+     (the patient); this screen sends its camera if it has one, else voice
+     only, else it just watches. Media goes peer to peer or through
+     GoldenHour's own relay. */
+  var video = { code: null, ctl: null, ring: null, clock: null };
+  function callSend(code) {
+    return function (type, data, callId) { if (state.socket) state.socket.emit('call:signal', { case_code: code, call_id: callId, type: type, data: data }); };
+  }
+  function newCall(code) {
+    var panel = $('#callPanel');
+    video.code = code;
+    video.ctl = window.GHRtc.createCall({
+      role: 'desk', caseCode: code, send: callSend(code),
+      ice: function () { return GH.api('/desk/ice'); },
+      media: function (c) { return navigator.mediaDevices && navigator.mediaDevices.getUserMedia ? navigator.mediaDevices.getUserMedia(c) : Promise.reject(new Error('no media')); },
+      Peer: window.RTCPeerConnection,
+      onLocal: function (s) { var v = $('#callLocal'); if (v) { v.srcObject = s; v.hidden = !(s && s.getVideoTracks().length); } },
+      onRemote: function (s) { var v = $('#callRemote'); if (v && s) { v.srcObject = s; v.play && v.play().catch(function () {}); } },
+      onState: function (st, info) { paintCall(st, info); },
+    });
+    panel.hidden = false;
+    return video.ctl;
+  }
+  function stopRing() { if (video.ring) { try { video.ring.stop(); } catch (_) {} video.ring = null; } }
+  function ringTone() {
+    try {
+      var Ctx = window.AudioContext || window.webkitAudioContext; if (!Ctx) return null;
+      var ctx = new Ctx(), on = true;
+      (function beep() {
+        if (!on) return;
+        [0, 0.25].forEach(function (t) { var o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = 880; g.gain.value = 0.12; o.connect(g); g.connect(ctx.destination); o.start(ctx.currentTime + t); o.stop(ctx.currentTime + t + 0.18); });
+        setTimeout(beep, 1600);
+      })();
+      return { stop: function () { on = false; ctx.close(); } };
+    } catch (_) { return null; }
+  }
+  function paintCall(st, info) {
+    var panel = $('#callPanel'), status = $('#callStatus'), card = cardOf(video.code) || {};
+    var who = 'Ambulance ' + (card.ambulance_id || '') + ' · ' + (video.code || '');
+    $('#callWho').textContent = who;
+    $('#callAnswer').hidden = st !== 'ringing'; $('#callDecline').hidden = st !== 'ringing';
+    $('#callMute').hidden = st !== 'connected' && st !== 'connecting'; $('#callHang').hidden = st === 'ringing' || st === 'ended';
+    panel.dataset.state = st;
+    clearInterval(video.clock);
+    if (st === 'ringing') { status.textContent = 'is video-calling you'; if (!video.ring) video.ring = ringTone(); GH.toast(who + ' is video-calling', 8000); }
+    else stopRing();
+    if (st === 'calling') status.textContent = 'Calling the crew…';
+    if (st === 'connecting') status.textContent = 'Connecting…';
+    if (st === 'connected') {
+      var tick = function () { var s = video.ctl ? video.ctl.seconds() : 0; status.textContent = 'Live · ' + Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2) + (info && info.relay === false ? ' · direct' : ''); };
+      tick(); video.clock = setInterval(tick, 1000);
+    }
+    if (st === 'ended') {
+      var why = { 'no-answer': 'No answer from the crew.', declined: 'The crew declined.', busy: 'The crew is on another call.', failed: 'The call could not connect.', 'remote-hangup': 'The crew hung up.', missed: 'Missed call.', 'answered-elsewhere': 'Answered on another screen.' }[info && info.reason] || 'Call ended.';
+      status.textContent = why + (info && info.seconds ? ' (' + Math.floor(info.seconds / 60) + ':' + ('0' + (info.seconds % 60)).slice(-2) + ')' : '');
+      setTimeout(function () { if (video.ctl && video.ctl.state === 'ended') { panel.hidden = true; video.ctl = null; video.code = null; ['#callRemote', '#callLocal'].forEach(function (s) { var v = $(s); if (v) v.srcObject = null; }); } }, 2500);
+    }
+  }
+  function startVideo(code) {
+    if (!window.GHRtc || !window.RTCPeerConnection) { GH.toast('This browser cannot make video calls.'); return; }
+    if (video.ctl && video.ctl.state !== 'ended') { GH.toast('Finish the current call first.'); return; }
+    newCall(code).start();
+  }
+  function onCallSignal(msg) {
+    if (!msg || !window.GHRtc) return;
+    if (msg.type === 'invite') {
+      if (video.ctl && video.ctl.state !== 'ended' && video.ctl.state !== 'idle') { callSend(msg.case_code)('busy', {}, msg.call_id); return; }
+      newCall(msg.case_code).handle(msg); return;
+    }
+    if (video.ctl && msg.case_code === video.code) video.ctl.handle(msg);
+  }
+
   /* ── v10: green corridor link for traffic police ───────────────────── */
   function corridorSheet(code) {
     GH.openSheet('Green corridor', '<p class="fine">Making a private live map of this ambulance for traffic police…</p>');
@@ -837,6 +911,14 @@
       refreshQueue();
     }).catch(function (e) { GH.openSheet('Green corridor', '<p class="fine">' + esc(e.message) + '</p>'); });
   }
+
+  (function bindCall() {
+    var bind = function (id, fn) { var el = document.getElementById(id); if (el) el.addEventListener('click', fn); };
+    bind('callAnswer', function () { if (video.ctl) video.ctl.accept(); });
+    bind('callDecline', function () { if (video.ctl) video.ctl.decline(); });
+    bind('callHang', function () { if (video.ctl) video.ctl.hangup(); });
+    bind('callMute', function () { if (!video.ctl) return; var m = video.ctl.toggleMute(); this.textContent = m ? 'Unmute' : 'Mute'; this.classList.toggle('is-on', m); });
+  })();
 
   /* ── v10: mass-casualty banner and this hospital's surge outlook ─────── */
   function loadIncidents() {
@@ -916,7 +998,7 @@
     d.setAttribute('aria-pressed', c.diversion_active ? 'true' : 'false');
     d.textContent = c.diversion_active ? 'On diversion — end' : 'Go on diversion';
     $('#diversionBand').hidden = !c.diversion_active;
-    $('#capUpdated').textContent = c.updated_at ? 'updated ' + GH.ago(c.updated_at) : 'not reported yet';
+    $('#capUpdated').textContent = c.updated_at ? capSource(c) + 'updated ' + GH.ago(c.updated_at) : 'not reported yet';
     setOps('statResus', c.updated_at ? (c.resus_bays_available | 0) : '—', c.updated_at && !(c.resus_bays_available | 0) ? 'is-warn' : '');
     setOps('statVents', c.updated_at ? (c.ventilators_available | 0) : '—', c.updated_at && !(c.ventilators_available | 0) ? 'is-warn' : '');
   }
@@ -965,6 +1047,7 @@
     if (act === 'team') return teamSheet(code);
     if (act === 'chat') return chatSheet(code);
     if (act === 'corridor') return corridorSheet(code);
+    if (act === 'video') return startVideo(code);
     if (act === 'prep') return togglePrep(code, btn.dataset.item, btn);
     if (act === 'handedover') return handedOver(code, btn);
     if (act === 'outcome') return outcomeSheet(code);
@@ -1535,6 +1618,7 @@
       if (c) { c.extras = Object.assign({}, c.extras || {}, { deterioration: d }); if (d.to) c.priority = d.to; paint(); }
       GH.toast(d.case_code + ': patient getting worse — now ' + d.to, 10000); tones([988, 740, 988, 740], 0.16);
     });
+    s.on('call:signal', onCallSignal);
     s.on('case:corridor', function (d) { refreshQueue(); if (d && d.corridor && d.corridor.by === 'crew') GH.toast(d.case_code + ': the crew asked traffic police for a green corridor', 6000); });
     s.on('incident:update', function (d) {
       loadIncidents();
@@ -1760,7 +1844,9 @@
     });
     tickArriving();
   }
-  function paintCapacityAge() { if (state && state.capacity.updated_at) $('#capUpdated').textContent = 'updated ' + GH.ago(state.capacity.updated_at); }
+  /* v10: numbers from the hospital's own system say so. */
+  function capSource(c) { return c && (c.source === 'hl7' || c.source === 'fhir') ? 'From your hospital system (' + c.source.toUpperCase() + ') · ' : ''; }
+  function paintCapacityAge() { if (state && state.capacity.updated_at) $('#capUpdated').textContent = capSource(state.capacity) + 'updated ' + GH.ago(state.capacity.updated_at); }
 
   function stop() {
     if (!state) return;

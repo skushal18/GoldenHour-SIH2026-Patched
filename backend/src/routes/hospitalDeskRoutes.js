@@ -206,6 +206,11 @@ router.post('/corridor/:caseCode', async (req, res, next) => {
     res.json({ success: true, path: r.path, contacts: r.contacts, message: r.message, link_hours: corridor.LINK_HOURS });
   } catch (e) { next(e); }
 });
+/* v10: video-call relay credentials for this desk (short-lived). */
+router.get('/ice', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json(Object.assign({ success: true }, require('../services/turnService').iceFor('desk-' + req.hospital.hospital_id)));
+});
 router.get('/forecast', async (req, res, next) => {
   try {
     const f = await require('../services/forecastService').forHospital(req.hospital.hospital_id, req.hospital.name);

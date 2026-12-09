@@ -64,6 +64,11 @@ Parameters:
     Default: 'true'
     AllowedValues: ['true', 'false']
     Description: Load data/hospitals/network_hospitals.csv into an empty hospitals table at boot (idempotent).
+  TurnInstanceType:
+    Type: String
+    Default: t4g.nano
+    AllowedValues: [t4g.nano, t4g.micro, t4g.small]
+    Description: The video-call relay (coturn). t4g.nano carries a handful of calls at once; go up a size for more.
   IdleStopMinutes:
     Type: Number
     Default: 120
@@ -197,7 +202,7 @@ Resources:
     Type: AWS::Lambda::Function
     Properties:
       FunctionName: goldenhour-secret-seeder
-      Description: Fills JWT_SECRET and SUPER_ADMIN_PASSWORD into goldenhour/app once. Never logs values.
+      Description: Fills JWT_SECRET, SUPER_ADMIN_PASSWORD and TURN_SECRET into goldenhour/app once. Never logs values.
       Runtime: python3.13
       Architectures: [arm64]
       Handler: index.handler
@@ -228,6 +233,9 @@ Resources:
                       if not cur.get('JWT_SECRET'):
                           cur['JWT_SECRET'] = secrets.token_urlsafe(48)
                           filled.append('JWT_SECRET')
+                      if not cur.get('TURN_SECRET'):
+                          cur['TURN_SECRET'] = secrets.token_urlsafe(32)
+                          filled.append('TURN_SECRET')
                       if not cur.get('SUPER_ADMIN_PASSWORD'):
                           pw = ''.join(secrets.choice(ALPHABET) for _ in range(20))
                           cur['SUPER_ADMIN_PASSWORD'] = '-'.join([pw[0:5], pw[5:10], pw[10:15], pw[15:20]])
@@ -254,6 +262,7 @@ Resources:
     Properties:
       ServiceToken: !GetAtt SecretSeederFunction.Arn
       SecretArn: !Ref AppSecret
+      Fields: JWT_SECRET,SUPER_ADMIN_PASSWORD,TURN_SECRET
 
   # ==========================================================================
   # Data tier: RDS for MySQL, single-AZ db.t4g.micro, 20 GB gp3, encrypted,
@@ -410,6 +419,114 @@ Resources:
         - { Namespace: 'aws:elasticbeanstalk:application:environment', OptionName: TRUST_PROXY, Value: '2' }
         - { Namespace: 'aws:elasticbeanstalk:application:environment', OptionName: DB_WAIT_SECONDS, Value: '1800' }
         - { Namespace: 'aws:elasticbeanstalk:application:environment', OptionName: HOSPITAL_SEED_ON_BOOT, Value: !Ref HospitalSeedOnBoot }
+        # Video calls: the TURN relay's address (its shared secret is TURN_SECRET in goldenhour/app).
+        - { Namespace: 'aws:elasticbeanstalk:application:environment', OptionName: TURN_HOST, Value: !Ref TurnAddress }
+        - { Namespace: 'aws:elasticbeanstalk:application:environment', OptionName: TURN_PORT, Value: '3478' }
+
+  # ==========================================================================
+  # Video calls: a TURN relay (coturn) so a phone on a mobile network and an
+  # ER desk behind a hospital firewall can always reach each other. One
+  # Graviton instance with a fixed address. Credentials are short-lived
+  # (HMAC of TURN_SECRET, issued by the API per call); the relay never
+  # forwards to private or link-local addresses. Sleeps and wakes with the
+  # rest of the stack.
+  # ==========================================================================
+  TurnSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: GoldenHour video-call relay - STUN/TURN on 3478 and the relay port range
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - { IpProtocol: udp, FromPort: 3478, ToPort: 3478, CidrIp: 0.0.0.0/0, Description: STUN and TURN over UDP }
+        - { IpProtocol: tcp, FromPort: 3478, ToPort: 3478, CidrIp: 0.0.0.0/0, Description: TURN over TCP for networks that block UDP }
+        - { IpProtocol: udp, FromPort: 49160, ToPort: 49250, CidrIp: 0.0.0.0/0, Description: TURN relay ports }
+      Tags: [{ Key: Project, Value: GoldenHour }, { Key: Name, Value: goldenhour-turn }]
+
+  TurnRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: goldenhour-turn
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement: [{ Effect: Allow, Principal: { Service: ec2.amazonaws.com }, Action: sts:AssumeRole }]
+      ManagedPolicyArns: [arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore]
+      Policies:
+        - PolicyName: read-turn-secret
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource: !Ref AppSecret
+      Tags: [{ Key: Project, Value: GoldenHour }]
+
+  TurnInstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      InstanceProfileName: goldenhour-turn
+      Roles: [!Ref TurnRole]
+
+  TurnInstance:
+    Type: AWS::EC2::Instance
+    DependsOn: AppSecretValues
+    Properties:
+      ImageId: '{{resolve:ssm:/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64}}'
+      InstanceType: !Ref TurnInstanceType
+      IamInstanceProfile: !Ref TurnInstanceProfile
+      SubnetId: !Select [0, !Ref PublicSubnetIds]
+      SecurityGroupIds: [!Ref TurnSecurityGroup]
+      MetadataOptions: { HttpTokens: required, HttpEndpoint: enabled, HttpPutResponseHopLimit: 1 }
+      BlockDeviceMappings:
+        - DeviceName: /dev/xvda
+          Ebs: { VolumeType: gp3, VolumeSize: 8, Encrypted: true, DeleteOnTermination: true }
+      Tags: [{ Key: Project, Value: GoldenHour }, { Key: Name, Value: goldenhour-turn }]
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          # GoldenHour video-call relay: coturn in Docker, started at every boot.
+          set -eu
+          dnf install -y docker jq
+          systemctl enable --now docker
+          cat >/usr/local/bin/goldenhour-turn <<'SCRIPT'
+          #!/bin/bash
+          set -eu
+          SECRET=$(aws secretsmanager get-secret-value --region ${AWS::Region} --secret-id ${AppSecret} --query SecretString --output text | jq -r .TURN_SECRET)
+          TOKEN=$(curl -s -X PUT http://169.254.169.254/latest/api/token -H 'X-aws-ec2-metadata-token-ttl-seconds: 60')
+          PUBLIC=$(curl -s -H "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta-data/public-ipv4)
+          PRIVATE=$(curl -s -H "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta-data/local-ipv4)
+          docker rm -f coturn >/dev/null 2>&1 || true
+          exec docker run --name coturn --network host --rm coturn/coturn:4.19.2 -n \
+            --listening-port=3478 --fingerprint --use-auth-secret --static-auth-secret="$SECRET" --realm=goldenhour \
+            --external-ip="$PUBLIC/$PRIVATE" --min-port=49160 --max-port=49250 \
+            --no-tls --no-dtls --no-cli --no-multicast-peers --no-loopback-peers --stale-nonce=600 \
+            --user-quota=12 --total-quota=90 --log-file=stdout --simple-log \
+            --denied-peer-ip=0.0.0.0-0.255.255.255 --denied-peer-ip=10.0.0.0-10.255.255.255 \
+            --denied-peer-ip=100.64.0.0-100.127.255.255 --denied-peer-ip=127.0.0.0-127.255.255.255 \
+            --denied-peer-ip=169.254.0.0-169.254.255.255 --denied-peer-ip=172.16.0.0-172.31.255.255 \
+            --denied-peer-ip=192.168.0.0-192.168.255.255 --denied-peer-ip=224.0.0.0-255.255.255.255
+          SCRIPT
+          chmod 755 /usr/local/bin/goldenhour-turn
+          cat >/etc/systemd/system/goldenhour-turn.service <<'UNIT'
+          [Unit]
+          Description=GoldenHour video-call relay (coturn)
+          After=docker.service network-online.target
+          Requires=docker.service
+          [Service]
+          ExecStart=/usr/local/bin/goldenhour-turn
+          Restart=always
+          RestartSec=5
+          [Install]
+          WantedBy=multi-user.target
+          UNIT
+          systemctl daemon-reload
+          systemctl enable --now goldenhour-turn
+
+  TurnAddress:
+    Type: AWS::EC2::EIP
+    Properties:
+      Domain: vpc
+      InstanceId: !Ref TurnInstance
+      Tags: [{ Key: Project, Value: GoldenHour }, { Key: Name, Value: goldenhour-turn }]
 
   # ==========================================================================
   # Presentation tier: private S3 bucket behind CloudFront with Origin Access
@@ -500,7 +617,7 @@ Resources:
           StrictTransportSecurity: { AccessControlMaxAgeSec: 31536000, IncludeSubdomains: true, Override: true }
         CustomHeadersConfig:
           Items:
-            - { Header: Permissions-Policy, Value: 'geolocation=(self), camera=(self), microphone=(), payment=()', Override: true }
+            - { Header: Permissions-Policy, Value: 'geolocation=(self), camera=(self), microphone=(self), payment=()', Override: true }
             - { Header: Cross-Origin-Opener-Policy, Value: same-origin, Override: true }
 
   Distribution:
@@ -611,6 +728,12 @@ Resources:
               - Effect: Allow
                 Action: [events:EnableRule, events:DisableRule]
                 Resource: !Sub 'arn:aws:events:${AWS::Region}:${AWS::AccountId}:rule/goldenhour-health-probe'
+              - Effect: Allow
+                Action: ec2:DescribeInstances
+                Resource: '*'
+              - Effect: Allow
+                Action: [ec2:StartInstances, ec2:StopInstances]
+                Resource: !Sub 'arn:aws:ec2:${AWS::Region}:${AWS::AccountId}:instance/${TurnInstance}'
       Tags: [{ Key: Project, Value: GoldenHour }]
 
   SleeperLogs:
@@ -634,12 +757,24 @@ Resources:
           IDLE_MINUTES: !Ref IdleStopMinutes
           DB_ID: goldenhour-db
           PROBE_RULE: goldenhour-health-probe
+          TURN_ID: !Ref TurnInstance
       Code:
         ZipFile: |
           import json, os, urllib.request
           import boto3
-          asg, rds, ev = boto3.client('autoscaling'), boto3.client('rds'), boto3.client('events')
-          DB, RULE = os.environ['DB_ID'], os.environ['PROBE_RULE']
+          asg, rds, ev, ec2 = boto3.client('autoscaling'), boto3.client('rds'), boto3.client('events'), boto3.client('ec2')
+          DB, RULE, TURN = os.environ['DB_ID'], os.environ['PROBE_RULE'], os.environ.get('TURN_ID')
+
+          def stop_relay():
+              if not TURN:
+                  return
+              try:
+                  st = ec2.describe_instances(InstanceIds=[TURN])['Reservations'][0]['Instances'][0]['State']['Name']
+                  if st == 'running':
+                      ec2.stop_instances(InstanceIds=[TURN])
+                      print('video relay stopped')
+              except Exception as e:
+                  print('relay stop skipped: ' + type(e).__name__)
 
           def group():
               f = [{'Name': 'tag:elasticbeanstalk:environment-name', 'Values': ['goldenhour-prod']}]
@@ -652,6 +787,7 @@ Resources:
                   if db == 'available':   # RDS restarts itself after 7 days stopped
                       rds.stop_db_instance(DBInstanceIdentifier=DB)
                       print('asleep: the database had restarted itself; stopped it again')
+                  stop_relay()
                   return {'state': 'asleep', 'db': db}
               try:
                   req = urllib.request.Request(os.environ['HEALTH_URL'], headers={'User-Agent': 'goldenhour-idle-sleeper'})
@@ -669,7 +805,8 @@ Resources:
               asg.update_auto_scaling_group(AutoScalingGroupName=g['AutoScalingGroupName'], MinSize=0, MaxSize=0, DesiredCapacity=0)
               if db == 'available':
                   rds.stop_db_instance(DBInstanceIdentifier=DB)
-              print('idle for %d s: asleep now (instance 0, database stopping, probe paused)' % idle)
+              stop_relay()
+              print('idle for %d s: asleep now (instance 0, database stopping, relay stopping, probe paused)' % idle)
               return {'state': 'sleeping', 'idle_seconds': idle}
       Tags: [{ Key: Project, Value: GoldenHour }]
 
@@ -705,13 +842,13 @@ Resources:
       Handler: index.handler
       Timeout: 20
       Role: !GetAtt PowerRole.Arn
-      Environment: { Variables: { DB_ID: goldenhour-db } }
+      Environment: { Variables: { DB_ID: goldenhour-db, TURN_ID: !Ref TurnInstance } }
       Code:
         ZipFile: |
           import json, os
           import boto3
-          asg, rds = boto3.client('autoscaling'), boto3.client('rds')
-          DB = os.environ['DB_ID']
+          asg, rds, ec2 = boto3.client('autoscaling'), boto3.client('rds'), boto3.client('ec2')
+          DB, TURN = os.environ['DB_ID'], os.environ.get('TURN_ID')
 
           def handler(event, context):
               started = []
@@ -724,6 +861,9 @@ Resources:
                   if g['MaxSize'] < 1:
                       asg.update_auto_scaling_group(AutoScalingGroupName=g['AutoScalingGroupName'], MinSize=1, MaxSize=1, DesiredCapacity=1)
                       started.append('server')
+                  if TURN and ec2.describe_instances(InstanceIds=[TURN])['Reservations'][0]['Instances'][0]['State']['Name'] == 'stopped':
+                      ec2.start_instances(InstanceIds=[TURN])
+                      started.append('video relay')
               except Exception as e:
                   print('wake failed: ' + type(e).__name__ + ': ' + str(e)[:200])
               print('wake: ' + (', '.join(started) or 'nothing to start'))
@@ -1175,6 +1315,9 @@ Outputs:
     Value: !Ref AppSecret
   AlertTopicArn:
     Value: !Ref AlertTopic
+  TurnAddress:
+    Description: The video-call relay (TURN/STUN on 3478)
+    Value: !Ref TurnAddress
   DeployRoleArn:
     Condition: WantDeployRole
     Value: !GetAtt DeployRole.Arn

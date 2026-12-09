@@ -256,6 +256,15 @@ router.post('/requests/:code/sign', extrasLimiter, async (req, res, next) => {
     res.json(Object.assign({ success: true }, toAmbulanceStatus(r.record)));
   } catch (err) { next(err); }
 });
+/* v10: video-call relay credentials for the crew of this case. */
+router.get('/requests/:code/ice', extrasLimiter, async (req, res, next) => {
+  try {
+    if (!(await loadForCrew(req, res))) return;
+    res.set('Cache-Control', 'no-store');
+    res.json(Object.assign({ success: true }, require('../services/turnService').iceFor('crew-' + req.params.code)));
+  } catch (err) { next(err); }
+});
+
 /* v10: green corridor. The crew asks; the answer is a private live link and
    the traffic-control contacts for the area, for the app to put in a text
    message the crew sends themselves. */

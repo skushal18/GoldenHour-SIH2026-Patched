@@ -21,7 +21,7 @@ import {
   readAuth, writeAuth, describeDevice, signIn as ambSignIn, heartbeat as ambHeartbeat, saveCrew as ambSaveCrew,
   signOut as ambSignOut, fetchRoute, isSignedOut, nextStep, formatDistance, metres,
   fetchFallback, sendDivert, mapsUrl, fetchNearbyCapacity, sendCaseMessage, setCrewCheck,
-  signHandover, handoverPdfLink, fetchIncidents, requestCorridor,
+  signHandover, handoverPdfLink, fetchIncidents, requestCorridor, fetchIce,
 } from './modules/ambulance.js';
 import {
   fastEdScore, strokeVerdict, cardiacVerdict, traumaVerdict, buildScreen, parseSpokenVitals, atmistRows,
@@ -30,6 +30,7 @@ import {
 import { SpeechRecognition } from '@capacitor-community/speech-recognition';
 import { BleClient } from '@capacitor-community/bluetooth-le';
 import { connectMonitor } from './modules/ble-vitals.js';
+import { createCall } from './modules/rtc-call.js';
 
 import {
   MAX_IMAGES, VITAL_KEYS, DEMO_CASE_TYPES, CATEGORY_LABELS,
@@ -2074,6 +2075,76 @@ function boot(win, doc) {
     }
   }
   on($('corridorBtn'), 'click', openCorridor);
+
+  /* -- v10: video call with the ER ---------------------------------------
+     The crew shows the patient on the rear camera; the ER sees and talks.
+     Either side can ring. Media goes peer to peer or through GoldenHour's
+     own relay; signalling rides the case's live connection. */
+  const vcall = { ctl: null, code: null, clock: null };
+  function appCall(code) {
+    vcall.code = code;
+    vcall.ctl = createCall({
+      role: 'crew', caseCode: code,
+      send: (type, data, callId) => { if (socket) socket.emit('call:signal', { case_code: code, crew_token: crewTokenFor(code), call_id: callId, type, data }); },
+      ice: () => fetchIce(fetcher, env.apiRoot, code, crewTokenFor(code)),
+      media: c => (win.navigator.mediaDevices && win.navigator.mediaDevices.getUserMedia ? win.navigator.mediaDevices.getUserMedia(c) : Promise.reject(new Error('no media'))),
+      Peer: win.RTCPeerConnection,
+      onLocal: s => { const v = $('callLocal'); if (v) { v.srcObject = s; v.hidden = !(s && s.getVideoTracks().length); } },
+      onRemote: s => { const v = $('callRemote'); if (v && s) { v.srcObject = s; if (v.play) v.play().catch(() => {}); } },
+      onState: (st, info) => paintAppCall(st, info),
+    });
+    return vcall.ctl;
+  }
+  function paintAppCall(st, info) {
+    const scr = $('callScreen'); if (!scr) return;
+    const entry = vcall.code ? caseBook.get(vcall.code) : null;
+    const who = (entry && entry.accepted_by) || (info && info.hospital) || 'The ER';
+    const set = (id, v) => { const el = $(id); if (el) el.textContent = v; };
+    const show = (id, on) => { const el = $(id); if (el) el.hidden = !on; };
+    scr.hidden = false; scr.dataset.state = st;
+    set('callTitle', who);
+    show('callAccept', st === 'ringing'); show('callDecline', st === 'ringing');
+    show('callMute', st === 'connecting' || st === 'connected'); show('callFlip', st === 'connected');
+    show('callEnd', st === 'calling' || st === 'connecting' || st === 'connected');
+    clearInterval(vcall.clock);
+    if (st === 'ringing') {
+      set('callStatus', 'is video-calling you');
+      if (win.navigator && win.navigator.vibrate) { try { win.navigator.vibrate([400, 200, 400, 200, 400]); } catch (_) {} }
+      notifyIfAway(who + ' is video-calling', 'Open GoldenHour to answer.');
+    }
+    if (st === 'calling') set('callStatus', 'Calling the ER…');
+    if (st === 'connecting') set('callStatus', 'Connecting…');
+    if (st === 'connected') {
+      const tick = () => { const s = vcall.ctl ? vcall.ctl.seconds() : 0; set('callStatus', 'Live · ' + Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2)); };
+      tick(); vcall.clock = setInterval(tick, 1000);
+    }
+    if (st === 'ended') {
+      const why = { 'no-answer': 'No answer from the ER.', declined: 'The ER declined.', busy: 'The ER is on another call.', failed: 'The call could not connect — check the signal.', 'remote-hangup': 'The ER hung up.', missed: 'Missed call from the ER.', 'answered-elsewhere': 'Call ended.' }[info && info.reason] || 'Call ended.';
+      set('callStatus', why);
+      setTimeout(() => { if (vcall.ctl && vcall.ctl.state === 'ended') { scr.hidden = true; vcall.ctl = null; vcall.code = null; ['callRemote', 'callLocal'].forEach(id => { const v = $(id); if (v) v.srcObject = null; }); } }, 2200);
+    }
+  }
+  function onAppCallSignal(msg) {
+    if (!msg || msg.case_code !== state.activeCaseCode) return;
+    if (msg.type === 'invite') {
+      if (vcall.ctl && vcall.ctl.state !== 'ended' && vcall.ctl.state !== 'idle') { if (socket) socket.emit('call:signal', { case_code: msg.case_code, crew_token: crewTokenFor(msg.case_code), call_id: msg.call_id, type: 'busy', data: {} }); return; }
+      appCall(msg.case_code).handle(msg); return;
+    }
+    if (vcall.ctl && msg.case_code === vcall.code) vcall.ctl.handle(msg);
+  }
+  on($('videoBtn'), 'click', () => {
+    const code = state.activeCaseCode;
+    if (state.demo) { toast('Demo mode — no ER to call'); return; }
+    if (!code || !socket || !socket.connected) { toast('Not connected — try again in a moment'); return; }
+    if (!win.RTCPeerConnection) { toast('This phone cannot make video calls'); return; }
+    if (vcall.ctl && vcall.ctl.state !== 'ended') return;
+    appCall(code).start();
+  });
+  on($('callAccept'), 'click', () => { if (vcall.ctl) vcall.ctl.accept(); });
+  on($('callDecline'), 'click', () => { if (vcall.ctl) vcall.ctl.decline(); });
+  on($('callEnd'), 'click', () => { if (vcall.ctl) vcall.ctl.hangup(); });
+  on($('callMute'), 'click', e => { if (!vcall.ctl) return; const m = vcall.ctl.toggleMute(); const b = e.currentTarget; b.classList.toggle('is-on', m); const sp = b.querySelector('span'); if (sp) sp.textContent = m ? 'Unmute' : 'Mute'; });
+  on($('callFlip'), 'click', () => { if (vcall.ctl) vcall.ctl.switchCamera(); });
   on($('corShareBtn'), 'click', async () => {
     if (!corridor.url) return;
     try {
@@ -2407,6 +2478,7 @@ function boot(win, doc) {
     socket.on('case:status', body => applyStatus(normaliseStatus(body)));
     socket.on('case:extras', body => { if (body && body.case_code === state.activeCaseCode) takeExtras(body.extras, true); });
     socket.on('case:position', body => paintTracking(body));
+    socket.on('call:signal', msg => onAppCallSignal(msg));
     socket.on('disconnect', () => { const t = $('trackingText'); if (t) t.textContent = 'Disconnected — hospital is not receiving location updates'; });
     socket.on('patient:updated', () => {
       const t = $('updateTicker');
@@ -2812,13 +2884,13 @@ function boot(win, doc) {
       const banner = $('arrivedBanner');
       if (banner) banner.hidden = !arrived;
       /* Once the case is closed, the transit controls are noise. */
-      ['editPatientBtn', 'delayedBtn', 'continueCaseBtn', 'corridorBtn'].forEach(id => {
+      ['editPatientBtn', 'delayedBtn', 'continueCaseBtn', 'corridorBtn', 'videoBtn'].forEach(id => {
         const el = $(id); if (el) el.hidden = arrived;
       });
       /* Editing a patient and reporting a delay both need a hospital that has
          accepted — the server refuses either before that, and there is no
          point letting a crew fill in a form only to be told so afterwards. */
-      ['editPatientBtn', 'delayedBtn', 'corridorBtn'].forEach(id => {
+      ['editPatientBtn', 'delayedBtn', 'corridorBtn', 'videoBtn'].forEach(id => {
         const el = $(id);
         if (!el) return;
         el.disabled = !accepted;

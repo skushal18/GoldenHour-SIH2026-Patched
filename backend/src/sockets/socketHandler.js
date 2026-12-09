@@ -151,6 +151,49 @@ function socketHandler(io) {
 
     /* ── desk ─────────────────────────────────────────────────────────── */
 
+    /* ── v10: video call signalling ─────────────────────────────────────
+       The accepting ER desk and the crew of an accepted case exchange the
+       WebRTC offer / answer / ICE candidates through the server; the media
+       itself goes peer to peer or through the TURN relay. Every message is
+       checked: the desk must be the accepting hospital, the crew must hold
+       the case's crew token. */
+    const CALL_TYPES = ['invite', 'accept', 'decline', 'offer', 'answer', 'ice', 'hangup', 'busy'];
+    let callBudget = { at: Date.now(), n: 0 };
+    socket.on('call:signal', (payload, ack) => {
+      const p = payload && typeof payload === 'object' ? payload : {};
+      if (Date.now() - callBudget.at > 60000) callBudget = { at: Date.now(), n: 0 };
+      if (++callBudget.n > 400) return respond(ack, false, 'RATE_LIMITED', 'Too many call messages.');
+      if (CALL_TYPES.indexOf(p.type) === -1) return respond(ack, false, 'BAD_TYPE', 'Unknown call message.');
+      const callId = String(p.call_id || '').slice(0, 40);
+      if (!/^[A-Za-z0-9_-]{6,40}$/.test(callId)) return respond(ack, false, 'BAD_CALL', 'call_id required');
+      let data = p.data == null ? null : p.data;
+      if (data != null && JSON.stringify(data).length > 24000) return respond(ack, false, 'TOO_BIG', 'Message too large.');
+      const relay = (record, from) => {
+        if (record.status !== 'ACCEPTED' && record.status !== 'ARRIVED') return respond(ack, false, 'NOT_ACTIVE', 'Calls are for a case a hospital has accepted.');
+        const winner = (record.targets || []).find(t => Number(t.hospital_id) === Number(record.accepted_hospital_id)) || {};
+        const msg = { case_code: record.case_code, call_id: callId, type: p.type, data, from, at: new Date().toISOString(),
+          hospital_name: winner.name || null, ambulance: record.ambulance ? record.ambulance.registration : (record.ambulance_id || null) };
+        if (from === 'desk') {
+          io.to('case_' + record.case_code).emit('call:signal', msg);
+          /* Other screens at the same hospital stop ringing once one answers. */
+          if (p.type === 'accept' || p.type === 'hangup' || p.type === 'decline') socket.to('hospital_' + record.accepted_hospital_id).emit('call:signal', Object.assign({}, msg, { type: 'taken', data: { by: p.type } }));
+        } else io.to('hospital_' + record.accepted_hospital_id).emit('call:signal', msg);
+        if (p.type === 'accept' || p.type === 'hangup') audit.record(record.case_code, p.type === 'accept' ? 'VIDEO_CALL_STARTED' : 'VIDEO_CALL_ENDED',
+          { by: from, seconds: p.type === 'hangup' && data && data.seconds != null ? Math.round(Number(data.seconds)) : undefined },
+          from === 'desk' ? { kind: 'desk', hospital_id: record.accepted_hospital_id } : { kind: 'crew' });
+        respond(ack, true, null, 'sent');
+      };
+      if (socket.data.hospital) {
+        getStore().getBroadcast(String(p.case_code || '')).then(record => {
+          if (!record || Number(record.accepted_hospital_id) !== Number(socket.data.hospital.hospital_id)) return respond(ack, false, 'NOT_YOURS', 'Only the hospital that accepted the case can call its crew.');
+          relay(record, 'desk');
+        }).catch(err => respond(ack, false, 'SERVER_ERROR', err.message));
+      } else {
+        crewCase(p).then(c => { if (c.error) return respond(ack, false, c.error[0], c.error[1]); relay(c.record, 'crew'); })
+          .catch(err => respond(ack, false, 'SERVER_ERROR', err.message));
+      }
+    });
+
     socket.on('capacity:updated', (payload, ack) => {
       if (!socket.data.hospital) return respond(ack, false, 'NO_IDENTITY', 'Not an identified desk');
       const updated = capacity.upsert(socket.data.hospital.hospital_id, payload || {});

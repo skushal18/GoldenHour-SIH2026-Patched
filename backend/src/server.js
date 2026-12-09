@@ -126,6 +126,7 @@ app.get('/api/v1/branding/:hospitalId/logo', (req, res) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.send(rec.bytes);
 });
+app.use('/api/v1/integrations', require('./routes/integrationRoutes'));
 app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1/admin', adminRoutes);
 app.use('/api/v1/desk', hospitalDeskRoutes);
@@ -216,6 +217,7 @@ async function initStoreWhenReachable() {
       await require('./services/documentService').attachPersistence(pool);
       await require('./services/incidentService').attachPersistence(pool);
       await require('./services/corridorService').attachPersistence(pool);
+      await require('./services/integrationService').attachPersistence(pool);
       const pushDevices = await require('./services/pushService').attachPersistence(pool);
       if (pushDevices) console.log('🔔 Phone alerts: ' + pushDevices + ' device(s)');
       await require('./services/sessionService').attachPersistence(pool);

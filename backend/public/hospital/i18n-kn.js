@@ -221,3 +221,36 @@ Object.assign(window.GH_KN, {
   "Green corridor — traffic-control contacts": "ಹಸಿರು ಕಾರಿಡಾರ್ — ಸಂಚಾರ ನಿಯಂತ್ರಣ ಸಂಪರ್ಕಗಳು",
   "A private live map of this ambulance — where it is, its route and the hospital — for traffic police to clear the junctions. No patient details. It stops once you arrive.": "ಸಂಚಾರ ಪೊಲೀಸರು ಜಂಕ್ಷನ್‌ಗಳನ್ನು ತೆರವುಗೊಳಿಸಲು ಈ ಆಂಬ್ಯುಲೆನ್ಸ್‌ನ ಖಾಸಗಿ ಲೈವ್ ನಕ್ಷೆ — ಅದು ಎಲ್ಲಿದೆ, ಅದರ ಮಾರ್ಗ ಮತ್ತು ಆಸ್ಪತ್ರೆ. ರೋಗಿಯ ವಿವರಗಳಿಲ್ಲ. ನೀವು ತಲುಪಿದಾಗ ನಿಲ್ಲುತ್ತದೆ."
 });
+
+/* v10 Phase 5: video calls, automatic bed counts */
+Object.assign(window.GH_KN, {
+  "Video call": "ವೀಡಿಯೊ ಕರೆ",
+  "Call crew": "ಸಿಬ್ಬಂದಿಗೆ ಕರೆ",
+  "Video call ER": "ತುರ್ತು ವಿಭಾಗಕ್ಕೆ ವೀಡಿಯೊ ಕರೆ",
+  "Answer": "ಉತ್ತರಿಸಿ",
+  "Decline": "ನಿರಾಕರಿಸಿ",
+  "Mute": "ಮ್ಯೂಟ್",
+  "Unmute": "ಅನ್‌ಮ್ಯೂಟ್",
+  "Flip camera": "ಕ್ಯಾಮೆರಾ ಬದಲಿಸಿ",
+  "Hang up": "ಕರೆ ಕೊನೆಗೊಳಿಸಿ",
+  "is video-calling you": "ವೀಡಿಯೊ ಕರೆ ಮಾಡುತ್ತಿದ್ದಾರೆ",
+  "Calling the crew…": "ಸಿಬ್ಬಂದಿಗೆ ಕರೆ ಮಾಡಲಾಗುತ್ತಿದೆ…",
+  "Calling the ER…": "ತುರ್ತು ವಿಭಾಗಕ್ಕೆ ಕರೆ ಮಾಡಲಾಗುತ್ತಿದೆ…",
+  "Connecting…": "ಸಂಪರ್ಕಿಸಲಾಗುತ್ತಿದೆ…",
+  "Call ended.": "ಕರೆ ಮುಗಿದಿದೆ.",
+  "No answer from the crew.": "ಸಿಬ್ಬಂದಿಯಿಂದ ಉತ್ತರವಿಲ್ಲ.",
+  "No answer from the ER.": "ತುರ್ತು ವಿಭಾಗದಿಂದ ಉತ್ತರವಿಲ್ಲ.",
+  "The crew declined.": "ಸಿಬ್ಬಂದಿ ನಿರಾಕರಿಸಿದರು.",
+  "The ER declined.": "ತುರ್ತು ವಿಭಾಗ ನಿರಾಕರಿಸಿತು.",
+  "The ER hung up.": "ತುರ್ತು ವಿಭಾಗ ಕರೆ ಕೊನೆಗೊಳಿಸಿತು.",
+  "The crew hung up.": "ಸಿಬ್ಬಂದಿ ಕರೆ ಕೊನೆಗೊಳಿಸಿದರು.",
+  "Missed call from the ER.": "ತುರ್ತು ವಿಭಾಗದಿಂದ ತಪ್ಪಿದ ಕರೆ.",
+  "Automatic bed counts (FHIR / HL7)": "ಸ್ವಯಂಚಾಲಿತ ಹಾಸಿಗೆ ಎಣಿಕೆ (FHIR / HL7)",
+  "Issue key": "ಕೀ ನೀಡಿ",
+  "System name": "ವ್ಯವಸ್ಥೆಯ ಹೆಸರು",
+  "Revoke": "ಹಿಂಪಡೆಯಿರಿ",
+  "nothing received yet": "ಇನ್ನೂ ಏನೂ ಬಂದಿಲ್ಲ",
+  "Refused": "ನಿರಾಕರಿಸಲಾಗಿದೆ"
+});
+window.GH_KN_PATTERNS.push([/^Live · (.+)$/, "ನೇರ · $1"]);
+window.GH_KN_PATTERNS.push([/^From your hospital system ((HL7|FHIR)) · (.+)$/, "ನಿಮ್ಮ ಆಸ್ಪತ್ರೆ ವ್ಯವಸ್ಥೆಯಿಂದ ($1) · $2"]);

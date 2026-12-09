@@ -381,6 +381,31 @@ router.get('/incidents/:id/board', async (req, res, next) => {
     res.json(Object.assign({ success: true }, incidents.board(inc, cases, near)));
   } catch (e) { next(e); }
 });
+/* v10: automatic bed counts — integration keys per hospital. */
+router.get('/integrations', (req, res) => {
+  const integration = require('../services/integrationService');
+  const list = integration.list().map(k => { const h = directory.get(k.hospital_id); return Object.assign(k, { hospital_name: h ? h.name : ('Hospital #' + k.hospital_id) }); });
+  res.json({ success: true, integrations: list, endpoints: { fhir: '/api/v1/integrations/fhir', hl7: '/api/v1/integrations/hl7' }, code_system: integration.SYSTEM });
+});
+router.post('/integrations', async (req, res, next) => {
+  try {
+    const b = req.body || {};
+    if (!directory.get(b.hospital_id)) return res.status(400).json({ success: false, reason: 'BAD_HOSPITAL', message: 'Pick a hospital from the directory.' });
+    const r = await require('../services/integrationService').issue(b.hospital_id, b.label);
+    if (!r.ok) return res.status(r.status).json({ success: false, reason: r.reason, message: r.message });
+    audit.record('ADMIN', 'INTEGRATION_KEY_ISSUED', { hospital_id: Number(b.hospital_id), id: r.integration.id, by: req.account.username }, { kind: 'admin' });
+    res.json({ success: true, key: r.key, integration: r.integration });
+  } catch (e) { next(e); }
+});
+router.delete('/integrations/:id', async (req, res, next) => {
+  try {
+    const r = await require('../services/integrationService').revoke(req.params.id);
+    if (!r.ok) return res.status(r.status).json({ success: false, reason: r.reason, message: r.message });
+    audit.record('ADMIN', 'INTEGRATION_KEY_REVOKED', { id: Number(req.params.id), by: req.account.username }, { kind: 'admin' });
+    res.json({ success: true });
+  } catch (e) { next(e); }
+});
+
 /* v10: green corridor — traffic-control contacts by area. */
 router.get('/corridor-contacts', (req, res) => res.json({ success: true, contacts: require('../services/corridorService').listContacts() }));
 router.post('/corridor-contacts', async (req, res, next) => {

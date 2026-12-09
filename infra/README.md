@@ -63,3 +63,9 @@ All alarms email `AlertEmail` through the `goldenhour-alerts` topic.
 **Backups.** The Free plan allows 1 day of automated backups (`DbBackupRetentionDays`; set 7 after upgrading to the Paid plan). On top of that, `goldenhour-daily-snapshot` takes a manual snapshot at most once a day while the database runs and keeps the newest 7 (`goldenhour-daily-*`). While the database sleeps its data cannot change, so the newest snapshot stays current. Deleting the stack snapshots the database first (`DeletionPolicy: Snapshot`), and deletion protection is on.
 
 **Restore drill.** `AWS_PROFILE=goldenhour bash infra/scripts/restore-test.sh` restores the newest snapshot into a temporary instance, checks it comes up, and deletes it (15–25 minutes, a few cents). Run it before a pilot and every few months.
+
+## Video-call relay (TURN)
+
+`TurnInstance` runs coturn (Docker image `coturn/coturn:4.19.2`) on a Graviton `t4g.nano` (`TurnInstanceType`) with an Elastic IP (`TurnAddress`, also in the stack outputs). It listens on UDP/TCP 3478 and relays on UDP 49160–49250. It authenticates with `TURN_SECRET` from the `goldenhour/app` secret (filled by the seeder): the API hands each caller a one-hour HMAC credential (`/api/v1/desk/ice`, `/api/v1/requests/:code/ice`). It never relays to private, loopback, link-local or multicast addresses. The idle sleeper stops it with the rest of the stack and the waker starts it again; `power.sh status` shows it.
+
+Running cost while awake: roughly the instance (t4g.nano), the public IPv4 address, an 8 GB gp3 volume and data transfer out for relayed calls; while asleep, only the address and the volume.
