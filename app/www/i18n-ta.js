@@ -827,3 +827,36 @@ Object.assign(window.GH_LANGS.ta.dict, {
   "Green corridor — traffic-control contacts": "பசுமை வழித்தடம் — போக்குவரத்துக் கட்டுப்பாட்டுத் தொடர்புகள்",
   "A private live map of this ambulance — where it is, its route and the hospital — for traffic police to clear the junctions. No patient details. It stops once you arrive.": "சந்திப்புகளைச் சுத்தம் செய்ய போக்குவரத்துக் காவல்துறைக்கு இந்த ஆம்புலன்ஸின் தனிப்பட்ட நேரலை வரைபடம் — அது எங்கே, அதன் வழி, மருத்துவமனை. நோயாளி விவரம் இல்லை. நீங்கள் சேர்ந்ததும் நின்றுவிடும்."
 });
+
+/* v10 Phase 5: video calls, automatic bed counts */
+Object.assign(window.GH_LANGS.ta.dict, {
+  "Video call": "வீடியோ அழைப்பு",
+  "Call crew": "குழுவை அழை",
+  "Video call ER": "ER க்கு வீடியோ அழைப்பு",
+  "Answer": "பதிலளி",
+  "Decline": "மறு",
+  "Mute": "ஒலியடக்கு",
+  "Unmute": "ஒலி இயக்கு",
+  "Flip camera": "கேமராவை மாற்று",
+  "Hang up": "அழைப்பை முடி",
+  "is video-calling you": "வீடியோ அழைப்பு செய்கிறார்",
+  "Calling the crew…": "குழுவை அழைக்கிறது…",
+  "Calling the ER…": "ER ஐ அழைக்கிறது…",
+  "Connecting…": "இணைக்கிறது…",
+  "Call ended.": "அழைப்பு முடிந்தது.",
+  "No answer from the crew.": "குழுவிடமிருந்து பதில் இல்லை.",
+  "No answer from the ER.": "ER இடமிருந்து பதில் இல்லை.",
+  "The crew declined.": "குழு மறுத்தது.",
+  "The ER declined.": "ER மறுத்தது.",
+  "The ER hung up.": "ER அழைப்பை முடித்தது.",
+  "The crew hung up.": "குழு அழைப்பை முடித்தது.",
+  "Missed call from the ER.": "ER இடமிருந்து தவறிய அழைப்பு.",
+  "Automatic bed counts (FHIR / HL7)": "தானியங்கிப் படுக்கை எண்ணிக்கை (FHIR / HL7)",
+  "Issue key": "சாவியை வழங்கு",
+  "System name": "அமைப்பின் பெயர்",
+  "Revoke": "திரும்பப் பெறு",
+  "nothing received yet": "இன்னும் எதுவும் வரவில்லை",
+  "Refused": "மறுக்கப்பட்டது"
+});
+window.GH_LANGS.ta.patterns.push([/^Live · (.+)$/, "நேரலை · $1"]);
+window.GH_LANGS.ta.patterns.push([/^From your hospital system ((HL7|FHIR)) · (.+)$/, "உங்கள் மருத்துவமனை அமைப்பிலிருந்து ($1) · $2"]);

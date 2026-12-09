@@ -275,6 +275,18 @@
             <ol class="dq-list" id="dqList"><li class="sub">Loading…</li></ol>
           </div>
         </div>
+        <h2 class="acc-h">Automatic bed counts (FHIR / HL7)</h2>
+        <p class="sub" style="margin:-4px 0 10px">A hospital's own information system can keep its capacity strip current. Issue the hospital a key, then point its system at <code>/api/v1/integrations/fhir</code> (FHIR R4 Location beds or a MeasureReport) or <code>/api/v1/integrations/hl7</code> (HL7 v2 ADT^A20 bed status). The key is shown once.</p>
+        <form id="intForm" class="panel panel-pad int-form">
+          <label class="c-field">Hospital<select id="intHospital"></select></label>
+          <label class="c-field">System name<input id="intLabel" maxlength="60" placeholder="e.g. HIS (eHospital)"></label>
+          <button type="submit" class="c-btn c-btn-primary">Issue key</button>
+          <p class="form-error" id="intError" role="alert" hidden></p>
+        </form>
+        <div class="panel panel-pad int-secret" id="intSecret" hidden role="status"></div>
+        <div class="panel table-box" style="margin-top:12px">
+          <table class="table"><thead><tr><th>Hospital</th><th>System</th><th>Issued</th><th>Last message</th><th></th></tr></thead><tbody id="intRows"></tbody></table>
+        </div>
       </section>
 
       <!-- v10: mass-casualty incidents -->

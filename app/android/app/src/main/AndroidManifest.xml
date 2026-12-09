@@ -54,6 +54,8 @@
     <!-- v9.8: voice input for notes and vitals (asked for the first time the
          crew taps a microphone button). -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- v10: video calls with the ER (speakerphone and echo cancellation). -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <queries>
         <intent>
             <action android:name="android.speech.RecognitionService" />

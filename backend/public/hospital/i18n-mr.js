@@ -827,3 +827,36 @@ Object.assign(window.GH_LANGS.mr.dict, {
   "Green corridor — traffic-control contacts": "ग्रीन कॉरिडॉर — वाहतूक नियंत्रण संपर्क",
   "A private live map of this ambulance — where it is, its route and the hospital — for traffic police to clear the junctions. No patient details. It stops once you arrive.": "वाहतूक पोलिसांना चौक मोकळे करण्यासाठी या रुग्णवाहिकेचा खासगी लाइव्ह नकाशा — ती कुठे आहे, तिचा मार्ग आणि रुग्णालय. रुग्णाची माहिती नाही. पोहोचल्यावर बंद होतो."
 });
+
+/* v10 Phase 5: video calls, automatic bed counts */
+Object.assign(window.GH_LANGS.mr.dict, {
+  "Video call": "व्हिडिओ कॉल",
+  "Call crew": "टीमला कॉल करा",
+  "Video call ER": "ER ला व्हिडिओ कॉल",
+  "Answer": "उत्तर द्या",
+  "Decline": "नाकारा",
+  "Mute": "म्यूट",
+  "Unmute": "अनम्यूट",
+  "Flip camera": "कॅमेरा बदला",
+  "Hang up": "कॉल संपवा",
+  "is video-calling you": "व्हिडिओ कॉल करत आहेत",
+  "Calling the crew…": "टीमला कॉल करत आहे…",
+  "Calling the ER…": "ER ला कॉल करत आहे…",
+  "Connecting…": "जोडत आहे…",
+  "Call ended.": "कॉल संपला.",
+  "No answer from the crew.": "टीमकडून उत्तर नाही.",
+  "No answer from the ER.": "ER कडून उत्तर नाही.",
+  "The crew declined.": "टीमने नाकारले.",
+  "The ER declined.": "ER ने नाकारले.",
+  "The ER hung up.": "ER ने कॉल संपवला.",
+  "The crew hung up.": "टीमने कॉल संपवला.",
+  "Missed call from the ER.": "ER चा मिस्ड कॉल.",
+  "Automatic bed counts (FHIR / HL7)": "खाटांची स्वयंचलित मोजणी (FHIR / HL7)",
+  "Issue key": "की द्या",
+  "System name": "प्रणालीचे नाव",
+  "Revoke": "रद्द करा",
+  "nothing received yet": "अजून काहीही आले नाही",
+  "Refused": "नाकारले"
+});
+window.GH_LANGS.mr.patterns.push([/^Live · (.+)$/, "लाइव्ह · $1"]);
+window.GH_LANGS.mr.patterns.push([/^From your hospital system ((HL7|FHIR)) · (.+)$/, "तुमच्या रुग्णालय प्रणालीतून ($1) · $2"]);

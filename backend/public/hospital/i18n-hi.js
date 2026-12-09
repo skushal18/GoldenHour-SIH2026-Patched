@@ -827,3 +827,36 @@ Object.assign(window.GH_LANGS.hi.dict, {
   "Green corridor — traffic-control contacts": "ग्रीन कॉरिडोर — ट्रैफ़िक नियंत्रण संपर्क",
   "A private live map of this ambulance — where it is, its route and the hospital — for traffic police to clear the junctions. No patient details. It stops once you arrive.": "ट्रैफ़िक पुलिस के लिए इस एम्बुलेंस का निजी लाइव मैप — यह कहाँ है, इसका रास्ता और अस्पताल — ताकि चौराहे खाली कराए जा सकें। मरीज़ की कोई जानकारी नहीं। पहुँचने पर बंद हो जाता है।"
 });
+
+/* v10 Phase 5: video calls, automatic bed counts */
+Object.assign(window.GH_LANGS.hi.dict, {
+  "Video call": "वीडियो कॉल",
+  "Call crew": "क्रू को कॉल करें",
+  "Video call ER": "ER को वीडियो कॉल",
+  "Answer": "उत्तर दें",
+  "Decline": "अस्वीकार करें",
+  "Mute": "म्यूट",
+  "Unmute": "अनम्यूट",
+  "Flip camera": "कैमरा बदलें",
+  "Hang up": "कॉल काटें",
+  "is video-calling you": "वीडियो कॉल कर रहे हैं",
+  "Calling the crew…": "क्रू को कॉल हो रही है…",
+  "Calling the ER…": "ER को कॉल हो रही है…",
+  "Connecting…": "कनेक्ट हो रहा है…",
+  "Call ended.": "कॉल समाप्त।",
+  "No answer from the crew.": "क्रू ने जवाब नहीं दिया।",
+  "No answer from the ER.": "ER ने जवाब नहीं दिया।",
+  "The crew declined.": "क्रू ने अस्वीकार किया।",
+  "The ER declined.": "ER ने अस्वीकार किया।",
+  "The ER hung up.": "ER ने कॉल काट दी।",
+  "The crew hung up.": "क्रू ने कॉल काट दी।",
+  "Missed call from the ER.": "ER की मिस्ड कॉल।",
+  "Automatic bed counts (FHIR / HL7)": "बेड की स्वचालित गिनती (FHIR / HL7)",
+  "Issue key": "कुंजी जारी करें",
+  "System name": "सिस्टम का नाम",
+  "Revoke": "रद्द करें",
+  "nothing received yet": "अभी कुछ नहीं मिला",
+  "Refused": "अस्वीकृत"
+});
+window.GH_LANGS.hi.patterns.push([/^Live · (.+)$/, "लाइव · $1"]);
+window.GH_LANGS.hi.patterns.push([/^From your hospital system ((HL7|FHIR)) · (.+)$/, "आपके अस्पताल सिस्टम से ($1) · $2"]);

@@ -21,7 +21,7 @@
    ========================================================================== */
 'use strict';
 
-const APP_KEYS = ['JWT_SECRET', 'SUPER_ADMIN_USERNAME', 'SUPER_ADMIN_PASSWORD'];
+const APP_KEYS = ['JWT_SECRET', 'SUPER_ADMIN_USERNAME', 'SUPER_ADMIN_PASSWORD', 'TURN_SECRET'];
 const REFRESH_MS = Number(process.env.DB_SECRET_REFRESH_MS) || 5 * 60_000;
 
 let client = null;

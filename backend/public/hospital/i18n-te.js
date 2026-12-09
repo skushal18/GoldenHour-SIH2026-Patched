@@ -827,3 +827,36 @@ Object.assign(window.GH_LANGS.te.dict, {
   "Green corridor — traffic-control contacts": "గ్రీన్ కారిడార్ — ట్రాఫిక్ నియంత్రణ సంప్రదింపులు",
   "A private live map of this ambulance — where it is, its route and the hospital — for traffic police to clear the junctions. No patient details. It stops once you arrive.": "జంక్షన్లు ఖాళీ చేయడానికి ట్రాఫిక్ పోలీసులకు ఈ అంబులెన్స్ ప్రైవేట్ లైవ్ మ్యాప్ — అది ఎక్కడ ఉంది, దాని మార్గం, ఆసుపత్రి. రోగి వివరాలు లేవు. మీరు చేరగానే ఆగిపోతుంది."
 });
+
+/* v10 Phase 5: video calls, automatic bed counts */
+Object.assign(window.GH_LANGS.te.dict, {
+  "Video call": "వీడియో కాల్",
+  "Call crew": "సిబ్బందికి కాల్",
+  "Video call ER": "ER కు వీడియో కాల్",
+  "Answer": "సమాధానం ఇవ్వండి",
+  "Decline": "తిరస్కరించండి",
+  "Mute": "మ్యూట్",
+  "Unmute": "అన్‌మ్యూట్",
+  "Flip camera": "కెమెరా మార్చండి",
+  "Hang up": "కాల్ ముగించండి",
+  "is video-calling you": "వీడియో కాల్ చేస్తున్నారు",
+  "Calling the crew…": "సిబ్బందికి కాల్ చేస్తోంది…",
+  "Calling the ER…": "ER కు కాల్ చేస్తోంది…",
+  "Connecting…": "కనెక్ట్ అవుతోంది…",
+  "Call ended.": "కాల్ ముగిసింది.",
+  "No answer from the crew.": "సిబ్బంది నుండి సమాధానం లేదు.",
+  "No answer from the ER.": "ER నుండి సమాధానం లేదు.",
+  "The crew declined.": "సిబ్బంది తిరస్కరించారు.",
+  "The ER declined.": "ER తిరస్కరించింది.",
+  "The ER hung up.": "ER కాల్ ముగించింది.",
+  "The crew hung up.": "సిబ్బంది కాల్ ముగించారు.",
+  "Missed call from the ER.": "ER నుండి మిస్డ్ కాల్.",
+  "Automatic bed counts (FHIR / HL7)": "స్వయంచాలక పడకల లెక్క (FHIR / HL7)",
+  "Issue key": "కీ జారీ చేయండి",
+  "System name": "వ్యవస్థ పేరు",
+  "Revoke": "ఉపసంహరించండి",
+  "nothing received yet": "ఇంకా ఏమీ రాలేదు",
+  "Refused": "తిరస్కరించబడింది"
+});
+window.GH_LANGS.te.patterns.push([/^Live · (.+)$/, "లైవ్ · $1"]);
+window.GH_LANGS.te.patterns.push([/^From your hospital system ((HL7|FHIR)) · (.+)$/, "మీ ఆసుపత్రి వ్యవస్థ నుండి ($1) · $2"]);

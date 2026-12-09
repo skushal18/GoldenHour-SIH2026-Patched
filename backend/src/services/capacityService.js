@@ -39,7 +39,7 @@ function validate(patch) {
   return { ok: true };
 }
 
-function upsert(hospitalId, patch) {
+function upsert(hospitalId, patch, meta) {
   const v = validate(patch);
   if (!v.ok) return Object.assign({ error: true }, v);
   const id = Number(hospitalId);
@@ -49,6 +49,9 @@ function upsert(hospitalId, patch) {
   for (const k of COUNTS) next[k] = k in p ? Number(p[k]) : (prev[k] == null ? 0 : prev[k]);
   for (const k of FLAGS) next[k] = k in p ? !!p[k] : (prev[k] == null ? DEFAULT_FLAG[k] : prev[k]);
   next.updated_at = nowIso();
+  /* v10: where the numbers came from — the desk, or the hospital's own system (FHIR / HL7). */
+  next.source = meta && meta.source ? meta.source : 'desk';
+  if (meta && meta.label) next.source_label = meta.label;
   caps.set(id, next);
   persist(id, next);
   emit('capacity:changed', { hospital_id: id, capacity: next, at: next.updated_at });

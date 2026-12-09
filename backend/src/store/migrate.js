@@ -133,6 +133,18 @@ const TABLES = {
     updated_by VARCHAR(64) NULL,
     updated_at DATETIME NOT NULL
   )`,
+  /* v10: hospital-system integrations (integrationService): FHIR / HL7 keys. */
+  integration_keys: `CREATE TABLE IF NOT EXISTS integration_keys (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    hospital_id INT NOT NULL,
+    label VARCHAR(60) NOT NULL,
+    key_hash CHAR(64) NOT NULL UNIQUE,
+    created_at DATETIME NOT NULL,
+    last_used_at DATETIME NULL,
+    last_result JSON NULL,
+    revoked_at DATETIME NULL,
+    KEY idx_integration_hospital (hospital_id)
+  )`,
   /* v10: green corridor — traffic-control contacts (corridorService). */
   corridor_contacts: `CREATE TABLE IF NOT EXISTS corridor_contacts (
     id INT AUTO_INCREMENT PRIMARY KEY,

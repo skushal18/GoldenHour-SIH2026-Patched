@@ -1353,6 +1353,10 @@
 	function sendCaseMessage(fetcher, apiRoot, caseCode, crewToken, text) {
 		return crewPost(fetcher, apiRoot + "/requests/" + encodeURIComponent(caseCode) + "/message", crewToken, { text });
 	}
+	/** v10: short-lived video-call relay credentials for this case's crew. */
+	function fetchIce(fetcher, apiRoot, caseCode, crewToken) {
+		return call(fetcher, apiRoot + "/requests/" + encodeURIComponent(caseCode) + "/ice", { headers: { "X-Crew-Token": crewToken || "" } });
+	}
 	/** v10: a green-corridor link and the traffic-control contacts for the area. */
 	function requestCorridor(fetcher, apiRoot, caseCode, crewToken) {
 		return crewPost(fetcher, apiRoot + "/requests/" + encodeURIComponent(caseCode) + "/corridor", crewToken, {});
@@ -2706,6 +2710,314 @@
 				for (const sub of SUBSCRIPTIONS) await ble.stopNotifications(device.deviceId, sub.service, sub.characteristic).catch(() => {});
 				await ble.disconnect(device.deviceId).catch(() => {});
 			}
+		};
+	}
+	// src/modules/rtc-call.js
+	function createCall(opts) {
+		var o = opts || {};
+		var call = {
+			id: null,
+			state: "idle",
+			pc: null,
+			local: null,
+			pending: [],
+			startedAt: 0,
+			timer: null,
+			muted: false,
+			facing: o.role === "crew" ? "environment" : "user",
+			relay: null
+		};
+		function say(state, info) {
+			call.state = state;
+			try {
+				if (o.onState) o.onState(state, info || {});
+			} catch (_) {}
+		}
+		function newId() {
+			return (Date.now().toString(36) + Math.random().toString(36).slice(2, 10)).slice(0, 24);
+		}
+		function constraints() {
+			return {
+				audio: {
+					echoCancellation: true,
+					noiseSuppression: true
+				},
+				video: {
+					facingMode: call.facing,
+					width: { ideal: 960 },
+					height: { ideal: 540 },
+					frameRate: {
+						ideal: 24,
+						max: 30
+					}
+				}
+			};
+		}
+		function getMedia() {
+			if (call.local) return Promise.resolve(call.local);
+			return o.media(constraints()).catch(function() {
+				return o.media({
+					audio: true,
+					video: false
+				});
+			}).catch(function() {
+				return null;
+			}).then(function(s) {
+				call.local = s;
+				if (s && o.onLocal) o.onLocal(s);
+				return s;
+			});
+		}
+		function makePeer() {
+			return o.ice().catch(function() {
+				return {
+					iceServers: [],
+					relay: false
+				};
+			}).then(function(cfg) {
+				call.relay = !!cfg.relay;
+				var pc = new o.Peer({
+					iceServers: cfg.iceServers || [],
+					iceCandidatePoolSize: 2
+				});
+				call.pc = pc;
+				pc.onicecandidate = function(e) {
+					if (e.candidate) o.send("ice", { candidate: e.candidate.toJSON ? e.candidate.toJSON() : e.candidate }, call.id);
+				};
+				pc.ontrack = function(e) {
+					if (o.onRemote) o.onRemote(e.streams && e.streams[0] ? e.streams[0] : null);
+				};
+				pc.onconnectionstatechange = function() {
+					var s = pc.connectionState;
+					if (s === "connected" && call.state !== "connected") {
+						call.startedAt = Date.now();
+						clearTimeout(call.timer);
+						say("connected", { relay: call.relay });
+					}
+					if (s === "failed") end("failed", true);
+				};
+				if (call.local) call.local.getTracks().forEach(function(t) {
+					pc.addTrack(t, call.local);
+				});
+				else {
+					pc.addTransceiver("audio", { direction: "recvonly" });
+					pc.addTransceiver("video", { direction: "recvonly" });
+				}
+				return pc;
+			});
+		}
+		function flushIce() {
+			var list = call.pending;
+			call.pending = [];
+			list.forEach(function(c) {
+				call.pc.addIceCandidate(c).catch(function() {});
+			});
+		}
+		function cleanup() {
+			clearTimeout(call.timer);
+			if (call.pc) try {
+				call.pc.close();
+			} catch (_) {}
+			if (call.local) call.local.getTracks().forEach(function(t) {
+				try {
+					t.stop();
+				} catch (_) {}
+			});
+			call.pc = null;
+			call.local = null;
+			call.pending = [];
+		}
+		function seconds() {
+			return call.startedAt ? Math.round((Date.now() - call.startedAt) / 1e3) : 0;
+		}
+		function end(reason, tell) {
+			if (call.state === "idle" || call.state === "ended") return;
+			var secs = seconds();
+			if (tell && call.id) o.send("hangup", {
+				reason,
+				seconds: secs
+			}, call.id);
+			cleanup();
+			say("ended", {
+				reason,
+				seconds: secs
+			});
+			call.id = null;
+			call.startedAt = 0;
+		}
+		return {
+			get state() {
+				return call.state;
+			},
+			get id() {
+				return call.id;
+			},
+			get muted() {
+				return call.muted;
+			},
+			/** Ring the other side. */
+			start: function() {
+				if (call.state !== "idle" && call.state !== "ended") return Promise.resolve(false);
+				call.id = newId();
+				say("calling");
+				return getMedia().then(function() {
+					if (call.state !== "calling") return false;
+					o.send("invite", { video: !!(call.local && call.local.getVideoTracks().length) }, call.id);
+					call.timer = setTimeout(function() {
+						if (call.state === "calling") end("no-answer", true);
+					}, 45e3);
+					return true;
+				});
+			},
+			/** Answer a ringing call. */
+			accept: function() {
+				if (call.state !== "ringing") return Promise.resolve(false);
+				say("connecting");
+				return getMedia().then(makePeer).then(function() {
+					o.send("accept", {}, call.id);
+					return true;
+				}).catch(function() {
+					end("failed", true);
+					return false;
+				});
+			},
+			decline: function() {
+				if (call.state === "ringing") {
+					o.send("decline", {}, call.id);
+					cleanup();
+					say("ended", { reason: "declined-here" });
+					call.id = null;
+				}
+			},
+			hangup: function() {
+				end("hangup", true);
+			},
+			toggleMute: function() {
+				call.muted = !call.muted;
+				if (call.local) call.local.getAudioTracks().forEach(function(t) {
+					t.enabled = !call.muted;
+				});
+				return call.muted;
+			},
+			/** Front / back camera (phones). */
+			switchCamera: function() {
+				if (!call.local || !call.local.getVideoTracks().length) return Promise.resolve(false);
+				call.facing = call.facing === "environment" ? "user" : "environment";
+				return o.media({
+					audio: false,
+					video: constraints().video
+				}).then(function(s) {
+					var track = s.getVideoTracks()[0];
+					var old = call.local.getVideoTracks()[0];
+					var sender = call.pc && call.pc.getSenders().find(function(x) {
+						return x.track && x.track.kind === "video";
+					});
+					return (sender ? sender.replaceTrack(track) : Promise.resolve()).then(function() {
+						if (old) {
+							call.local.removeTrack(old);
+							try {
+								old.stop();
+							} catch (_) {}
+						}
+						call.local.addTrack(track);
+						if (o.onLocal) o.onLocal(call.local);
+						return true;
+					});
+				}).catch(function() {
+					return false;
+				});
+			},
+			/** Every call:signal for this case comes here. */
+			handle: function(msg) {
+				if (!msg || msg.from === o.role) return;
+				var t = msg.type, d = msg.data || {};
+				if (t === "invite") {
+					if (call.state !== "idle" && call.state !== "ended") {
+						o.send("busy", {}, msg.call_id);
+						return;
+					}
+					call.id = msg.call_id;
+					say("ringing", {
+						from: msg.from,
+						hospital: msg.hospital_name,
+						ambulance: msg.ambulance,
+						video: d.video
+					});
+					call.timer = setTimeout(function() {
+						if (call.state === "ringing") {
+							cleanup();
+							say("ended", { reason: "missed" });
+							call.id = null;
+						}
+					}, 45e3);
+					return;
+				}
+				if (msg.call_id !== call.id) return;
+				if (t === "taken") {
+					if (call.state === "ringing") {
+						cleanup();
+						say("ended", { reason: "answered-elsewhere" });
+						call.id = null;
+					}
+					return;
+				}
+				if (t === "accept" && call.state === "calling") {
+					clearTimeout(call.timer);
+					say("connecting");
+					makePeer().then(function(pc) {
+						return pc.createOffer();
+					}).then(function(offer) {
+						return call.pc.setLocalDescription(offer).then(function() {
+							o.send("offer", {
+								sdp: offer.sdp,
+								type: offer.type
+							}, call.id);
+						});
+					}).catch(function() {
+						end("failed", true);
+					});
+					return;
+				}
+				if (t === "offer" && call.pc) {
+					call.pc.setRemoteDescription({
+						type: "offer",
+						sdp: d.sdp
+					}).then(function() {
+						flushIce();
+						return call.pc.createAnswer();
+					}).then(function(answer) {
+						return call.pc.setLocalDescription(answer).then(function() {
+							o.send("answer", {
+								sdp: answer.sdp,
+								type: answer.type
+							}, call.id);
+						});
+					}).catch(function() {
+						end("failed", true);
+					});
+					return;
+				}
+				if (t === "answer" && call.pc) {
+					call.pc.setRemoteDescription({
+						type: "answer",
+						sdp: d.sdp
+					}).then(flushIce).catch(function() {
+						end("failed", true);
+					});
+					return;
+				}
+				if (t === "ice" && d.candidate) {
+					if (call.pc && call.pc.remoteDescription) call.pc.addIceCandidate(d.candidate).catch(function() {});
+					else call.pending.push(d.candidate);
+					return;
+				}
+				if (t === "decline" || t === "busy") {
+					end(t === "busy" ? "busy" : "declined", false);
+					return;
+				}
+				if (t === "hangup") end("remote-hangup", false);
+			},
+			seconds
 		};
 	}
 	// ../shared/age-bands.js
@@ -6269,6 +6581,169 @@
 			}
 		}
 		on($("corridorBtn"), "click", openCorridor);
+		const vcall = {
+			ctl: null,
+			code: null,
+			clock: null
+		};
+		function appCall(code) {
+			vcall.code = code;
+			vcall.ctl = createCall({
+				role: "crew",
+				caseCode: code,
+				send: (type, data, callId) => {
+					if (socket) socket.emit("call:signal", {
+						case_code: code,
+						crew_token: crewTokenFor(code),
+						call_id: callId,
+						type,
+						data
+					});
+				},
+				ice: () => fetchIce(fetcher, env.apiRoot, code, crewTokenFor(code)),
+				media: (c) => win.navigator.mediaDevices && win.navigator.mediaDevices.getUserMedia ? win.navigator.mediaDevices.getUserMedia(c) : Promise.reject(/* @__PURE__ */ new Error("no media")),
+				Peer: win.RTCPeerConnection,
+				onLocal: (s) => {
+					const v = $("callLocal");
+					if (v) {
+						v.srcObject = s;
+						v.hidden = !(s && s.getVideoTracks().length);
+					}
+				},
+				onRemote: (s) => {
+					const v = $("callRemote");
+					if (v && s) {
+						v.srcObject = s;
+						if (v.play) v.play().catch(() => {});
+					}
+				},
+				onState: (st, info) => paintAppCall(st, info)
+			});
+			return vcall.ctl;
+		}
+		function paintAppCall(st, info) {
+			const scr = $("callScreen");
+			if (!scr) return;
+			const entry = vcall.code ? caseBook.get(vcall.code) : null;
+			const who = entry && entry.accepted_by || info && info.hospital || "The ER";
+			const set = (id, v) => {
+				const el = $(id);
+				if (el) el.textContent = v;
+			};
+			const show = (id, on) => {
+				const el = $(id);
+				if (el) el.hidden = !on;
+			};
+			scr.hidden = false;
+			scr.dataset.state = st;
+			set("callTitle", who);
+			show("callAccept", st === "ringing");
+			show("callDecline", st === "ringing");
+			show("callMute", st === "connecting" || st === "connected");
+			show("callFlip", st === "connected");
+			show("callEnd", st === "calling" || st === "connecting" || st === "connected");
+			clearInterval(vcall.clock);
+			if (st === "ringing") {
+				set("callStatus", "is video-calling you");
+				if (win.navigator && win.navigator.vibrate) try {
+					win.navigator.vibrate([
+						400,
+						200,
+						400,
+						200,
+						400
+					]);
+				} catch (_) {}
+				notifyIfAway(who + " is video-calling", "Open GoldenHour to answer.");
+			}
+			if (st === "calling") set("callStatus", "Calling the ER…");
+			if (st === "connecting") set("callStatus", "Connecting…");
+			if (st === "connected") {
+				const tick = () => {
+					const s = vcall.ctl ? vcall.ctl.seconds() : 0;
+					set("callStatus", "Live · " + Math.floor(s / 60) + ":" + ("0" + s % 60).slice(-2));
+				};
+				tick();
+				vcall.clock = setInterval(tick, 1e3);
+			}
+			if (st === "ended") {
+				set("callStatus", {
+					"no-answer": "No answer from the ER.",
+					declined: "The ER declined.",
+					busy: "The ER is on another call.",
+					failed: "The call could not connect — check the signal.",
+					"remote-hangup": "The ER hung up.",
+					missed: "Missed call from the ER.",
+					"answered-elsewhere": "Call ended."
+				}[info && info.reason] || "Call ended.");
+				setTimeout(() => {
+					if (vcall.ctl && vcall.ctl.state === "ended") {
+						scr.hidden = true;
+						vcall.ctl = null;
+						vcall.code = null;
+						["callRemote", "callLocal"].forEach((id) => {
+							const v = $(id);
+							if (v) v.srcObject = null;
+						});
+					}
+				}, 2200);
+			}
+		}
+		function onAppCallSignal(msg) {
+			if (!msg || msg.case_code !== state.activeCaseCode) return;
+			if (msg.type === "invite") {
+				if (vcall.ctl && vcall.ctl.state !== "ended" && vcall.ctl.state !== "idle") {
+					if (socket) socket.emit("call:signal", {
+						case_code: msg.case_code,
+						crew_token: crewTokenFor(msg.case_code),
+						call_id: msg.call_id,
+						type: "busy",
+						data: {}
+					});
+					return;
+				}
+				appCall(msg.case_code).handle(msg);
+				return;
+			}
+			if (vcall.ctl && msg.case_code === vcall.code) vcall.ctl.handle(msg);
+		}
+		on($("videoBtn"), "click", () => {
+			const code = state.activeCaseCode;
+			if (state.demo) {
+				toast("Demo mode — no ER to call");
+				return;
+			}
+			if (!code || !socket || !socket.connected) {
+				toast("Not connected — try again in a moment");
+				return;
+			}
+			if (!win.RTCPeerConnection) {
+				toast("This phone cannot make video calls");
+				return;
+			}
+			if (vcall.ctl && vcall.ctl.state !== "ended") return;
+			appCall(code).start();
+		});
+		on($("callAccept"), "click", () => {
+			if (vcall.ctl) vcall.ctl.accept();
+		});
+		on($("callDecline"), "click", () => {
+			if (vcall.ctl) vcall.ctl.decline();
+		});
+		on($("callEnd"), "click", () => {
+			if (vcall.ctl) vcall.ctl.hangup();
+		});
+		on($("callMute"), "click", (e) => {
+			if (!vcall.ctl) return;
+			const m = vcall.ctl.toggleMute();
+			const b = e.currentTarget;
+			b.classList.toggle("is-on", m);
+			const sp = b.querySelector("span");
+			if (sp) sp.textContent = m ? "Unmute" : "Mute";
+		});
+		on($("callFlip"), "click", () => {
+			if (vcall.ctl) vcall.ctl.switchCamera();
+		});
 		on($("corShareBtn"), "click", async () => {
 			if (!corridor.url) return;
 			try {
@@ -6764,6 +7239,7 @@
 				if (body && body.case_code === state.activeCaseCode) takeExtras(body.extras, true);
 			});
 			socket.on("case:position", (body) => paintTracking(body));
+			socket.on("call:signal", (msg) => onAppCallSignal(msg));
 			socket.on("disconnect", () => {
 				const t = $("trackingText");
 				if (t) t.textContent = "Disconnected — hospital is not receiving location updates";
@@ -7243,7 +7719,8 @@
 					"editPatientBtn",
 					"delayedBtn",
 					"continueCaseBtn",
-					"corridorBtn"
+					"corridorBtn",
+					"videoBtn"
 				].forEach((id) => {
 					const el = $(id);
 					if (el) el.hidden = arrived;
@@ -7251,7 +7728,8 @@
 				[
 					"editPatientBtn",
 					"delayedBtn",
-					"corridorBtn"
+					"corridorBtn",
+					"videoBtn"
 				].forEach((id) => {
 					const el = $(id);
 					if (!el) return;

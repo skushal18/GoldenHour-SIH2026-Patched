@@ -220,3 +220,22 @@ When traffic is the problem, ask the traffic police to clear the road:
 - **Administrator:** **Fleet status → Green corridor — traffic-control contacts**: add each city's traffic-police control room with a phone that receives texts and, optionally, the area it covers (centre and radius; no area = everywhere).
 
 The link shows the ambulance until it arrives (then "arrived", for 15 minutes) and expires after 6 hours. Nothing is sent without the crew pressing Send.
+
+## Video calls between the ER and the crew
+
+Once a hospital has accepted, either side can start a video call:
+
+- **ER desk:** on the case, **Video call → Call crew**. A small call window opens at the bottom right with the crew's camera (they point the phone's rear camera at the patient), **Mute** and **Hang up**. When the crew calls, the window rings with **Answer** / **Decline**; once one screen at the hospital answers, the others stop ringing.
+- **Crew:** on the trip screen, **Video call ER**. When the ER calls, the phone rings full-screen (and notifies if GoldenHour is in the background): **Answer**, then **Mute**, **Flip camera** and **Hang up**.
+
+Calls go phone to desk directly where the networks allow it, and otherwise through **GoldenHour's own relay on AWS** (a TURN server in the same Region — no third-party calling service). Relay passwords last an hour and work only for that purpose. Nothing is recorded; the case timeline notes when a call started and how long it lasted. The browser asks for the camera and microphone the first time; on Android, GoldenHour asks for **Camera** and **Microphone**.
+
+## Automatic bed counts (FHIR / HL7)
+
+A hospital's own information system can keep its capacity strip current:
+
+1. Admin console → **Network capacity → Automatic bed counts**: pick the hospital, name the system, **Issue key**. Copy the key — it is shown once (revoke and issue a new one if it is lost).
+2. Point the hospital system at GoldenHour with `Authorization: Bearer <key>`:
+   - **FHIR R4** — `POST /api/v1/integrations/fhir` (`application/fhir+json`): a `Bundle` of bed `Location`s (emergency / resuscitation beds — type `ER` or `ETU`, or "emergency" / "resus" in the name; `operationalStatus` `U` = free), or a `MeasureReport` with groups coded `resus-beds-available`, `ventilators-available`, `ct-available`, `ot-available`, `cathlab-available`, `blood-available`, `diversion` (system `https://goldenhour.health/fhir/capacity`), or SANER `numVent` / `numVentUse`. The answer is an `OperationOutcome`.
+   - **HL7 v2** — `POST /api/v1/integrations/hl7` (text): `ADT^A20` bed-status updates (`NPU` bed location and status). GoldenHour keeps each bed's last status and counts free beds in emergency units (point of care ER, ED, EMERGENCY, RESUS, CASUALTY). The answer is an HL7 `ACK` (`AA`, or `AE` with the reason).
+3. The desk's capacity strip then says **From your hospital system (HL7 / FHIR)**. A nurse can still change it; the next message from the system replaces it. The admin list shows each system's last message and whether it was accepted.

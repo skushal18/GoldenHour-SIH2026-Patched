@@ -1981,6 +1981,21 @@ html.lang-hi body, html.lang-mr body { font-family: "Google Sans", "Noto Sans De
 html.lang-ta body { font-family: "Google Sans", "Noto Sans Tamil", "Nirmala UI", "Latha", system-ui, sans-serif; }
 html.lang-te body { font-family: "Google Sans", "Noto Sans Telugu", "Nirmala UI", "Gautami", system-ui, sans-serif; }
 
+/* ── v10: video call with the ER ───────────────────────────────────── */
+.call-screen{ position: fixed; inset: 0; z-index: 2000; background: #050b1c; color: #fff; display: grid; grid-template-rows: auto 1fr auto; }
+.call-remote{ position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #050b1c; }
+.call-local{ position: absolute; right: 14px; top: calc(env(safe-area-inset-top, 0px) + 74px); width: 30%; max-width: 160px; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 14px; border: 2px solid rgba(255,255,255,.75); z-index: 2; }
+.call-top{ position: relative; z-index: 2; display: grid; gap: 2px; padding: calc(env(safe-area-inset-top, 0px) + 18px) 18px 14px; background: linear-gradient(180deg, rgba(0,0,0,.55), transparent); }
+.call-top b{ font-size: 20px; } .call-top span{ font-size: 14px; opacity: .9; }
+.call-controls{ grid-row: 3; position: relative; z-index: 2; display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; padding: 18px 16px calc(env(safe-area-inset-bottom, 0px) + 22px); background: linear-gradient(0deg, rgba(0,0,0,.6), transparent); }
+.call-btn{ display: grid; justify-items: center; gap: 4px; min-width: 76px; min-height: 64px; padding: 10px 12px; border: 0; border-radius: 18px; background: rgba(255,255,255,.16); color: #fff; font: inherit; font-size: 12.5px; font-weight: var(--w-semi); }
+.call-btn .i{ width: 24px; height: 24px; }
+.call-btn.is-on{ background: rgba(255,255,255,.4); }
+.call-accept{ background: #1D8A4A; } .call-end{ background: #C62828; }
+.call-screen[data-state="ringing"] .call-accept{ animation: call-pulse 1.2s ease-in-out infinite; }
+@keyframes call-pulse{ 50%{ box-shadow: 0 0 0 10px rgba(29,138,74,.35); } }
+@media (prefers-reduced-motion: reduce){ .call-screen[data-state="ringing"] .call-accept{ animation: none; } }
+
 /* ── v10: green corridor ─────────────────────────────────────────── */
 .trip-act-corridor .i{ color: #0f7a3a; }
 .badge-good{ background: var(--good-wash); color: var(--good-ink); }

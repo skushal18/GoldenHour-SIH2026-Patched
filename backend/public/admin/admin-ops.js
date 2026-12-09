@@ -236,6 +236,41 @@
   $('#accFrom').addEventListener('change', loadAccountability); $('#accTo').addEventListener('change', loadAccountability);
   $('#accPrint').addEventListener('click', function () { document.body.classList.add('print-acc'); window.print(); setTimeout(function () { document.body.classList.remove('print-acc'); }, 500); });
 
+  /* ── automatic bed counts: integration keys ────────────────────────── */
+  function loadIntegrations() {
+    GH.api('/admin/capacity-map').then(function (b) {
+      var sel = $('#intHospital'), cur = sel.value;
+      sel.innerHTML = (b.hospitals || []).map(function (h) { return '<option value="' + esc(h.hospital_id) + '">' + esc(h.name) + '</option>'; }).join('') || '<option value="">No hospital with a login yet</option>';
+      if (cur) sel.value = cur;
+    }).catch(function () {});
+    GH.api('/admin/integrations').then(function (b) {
+      $('#intRows').innerHTML = (b.integrations || []).map(function (k) {
+        var r = k.last_result;
+        var last = !r ? '<span class="sub">nothing received yet</span>'
+          : (r.ok ? '<span class="status status-active">OK</span> ' : '<span class="status status-locked">Refused</span> ') + '<span class="sub">' + esc(String(r.source || '').toUpperCase()) + ' · ' + esc(GH.secondsAgo(r.at)) +
+            (r.ok ? ' · ' + esc(Object.keys(r.applied || {}).map(function (f) { return f.replace(/_available$/, '').replace(/_/g, ' ') + ' ' + r.applied[f]; }).join(', ')) : ' · ' + esc(r.error || '')) + '</span>';
+        return '<tr><td><b>' + esc(k.hospital_name) + '</b></td><td>' + esc(k.label) + '</td><td>' + esc(GH.dateTime(k.created_at)) + '</td><td>' + last + '</td>' +
+          '<td><button type="button" class="c-btn c-btn-quiet" data-int-del="' + k.id + '">Revoke</button></td></tr>';
+      }).join('') || '<tr><td colspan="5" class="table-empty">No hospital system connected yet.</td></tr>';
+    }).catch(function (e) { $('#intRows').innerHTML = '<tr><td colspan="5" class="table-empty">' + esc(e.message) + '</td></tr>'; });
+  }
+  $('#intForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var err = $('#intError'); err.hidden = true;
+    GH.api('/admin/integrations', { method: 'POST', body: { hospital_id: Number($('#intHospital').value), label: $('#intLabel').value } }).then(function (b) {
+      var base = location.origin + '/api/v1/integrations';
+      $('#intSecret').innerHTML = '<b>Key for ' + esc(($('#intHospital').selectedOptions[0] || {}).textContent || 'the hospital') + ' — copy it now, it is not shown again.</b>' +
+        '<code class="int-key">' + esc(b.key) + '</code>' +
+        '<p class="sub">FHIR: <code>POST ' + esc(base) + '/fhir</code> with <code>Authorization: Bearer ' + esc(b.key.slice(0, 8)) + '…</code> and a Location bundle or MeasureReport.<br>HL7 v2: <code>POST ' + esc(base) + '/hl7</code> with the same header and an ADT^A20 message (text/plain); the answer is an HL7 ACK.</p>';
+      $('#intSecret').hidden = false; $('#intLabel').value = '';
+      loadIntegrations();
+    }).catch(function (e2) { err.textContent = e2.message; err.hidden = false; });
+  });
+  $('#intRows').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-int-del]'); if (!b || !window.confirm('Revoke this key? The hospital system stops updating capacity until it gets a new one.')) return;
+    GH.api('/admin/integrations/' + b.dataset.intDel, { method: 'DELETE' }).then(loadIntegrations).catch(function (e2) { GH.toast(e2.message); });
+  });
+
   window.GHOps = {
     show: function (tab) {
       stopAll();
@@ -243,6 +278,7 @@
       if (tab === 'fleet') { loadFleet(); loadCorridor(); every('fleet', loadFleet, 15000); }
       if (tab === 'forecast') loadForecast();
       if (tab === 'accountability') loadAccountability();
+      if (tab === 'network') loadIntegrations();
     },
   };
 })();
