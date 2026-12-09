@@ -230,6 +230,7 @@
       '<button type="button" class="g-btn coord-btn' + (x.bay ? ' has-value' : '') + '" data-act="bay" data-cc="' + code + '"><span>Bay</span><b>' + esc(x.bay || 'Assign') + '</b></button>' +
       '<button type="button" class="g-btn coord-btn" data-act="team" data-cc="' + code + '"><span>Team</span><b>' + (teams.length ? esc(teams.map(function (t) { return (TEAM_LABELS[t.team] || t.label).replace(/ team$/, ''); }).join(', ')) : 'Activate') + '</b></button>' +
       '<button type="button" class="g-btn coord-btn' + (unread ? ' has-unread' : '') + '" data-act="chat" data-cc="' + code + '"><span>Crew messages</span><b>' + ((x.messages || []).length ? (x.messages || []).length + (unread ? ' · ' + unread + ' new' : '') : 'Message') + '</b></button>' +
+      '<button type="button" class="g-btn coord-btn corridor-btn' + (card.corridor ? ' has-value' : '') + '" data-act="corridor" data-cc="' + code + '"><span>Green corridor</span><b>' + (card.corridor ? 'Asked ' + esc(hhmm(card.corridor.requested_at)) : 'Get link') + '</b></button>' +
       '</div>';
     var needs = card.needs || {};
     var items = ['resus', 'ct', 'blood', 'cath', 'ventilator', 'theatre', 'specialist'].filter(function (k) {
@@ -820,6 +821,23 @@
      what was accepted. Starts again at midnight. (The tiles used to load
      once and count 90 days.) */
   function sameDay(iso, now) { if (!iso) return false; var a = new Date(iso), b = now || new Date(); return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate(); }
+  /* ── v10: green corridor link for traffic police ───────────────────── */
+  function corridorSheet(code) {
+    GH.openSheet('Green corridor', '<p class="fine">Making a private live map of this ambulance for traffic police…</p>');
+    GH.api('/desk/corridor/' + encodeURIComponent(code), { method: 'POST', body: {} }).then(function (b) {
+      var url = location.origin + b.path, text = b.message + url;
+      var contacts = (b.contacts || []).map(function (c) { return '<li><b>' + esc(c.name) + '</b> <span class="fine">' + esc(c.phone) + (c.area ? ' · ' + esc(c.area) : '') + '</span></li>'; }).join('');
+      GH.openSheet('Green corridor', '<p>Send this link to the traffic-police control room: it shows where the ambulance is, its route and your hospital — no patient details — and stops once it arrives. It works for ' + (b.link_hours || 6) + ' hours.</p>' +
+        '<div class="cor-link"><input class="input" readonly value="' + esc(url) + '" aria-label="Green-corridor link"><button type="button" class="g-btn" id="corCopy">Copy message</button><a class="g-btn" href="' + esc(url) + '" target="_blank" rel="noopener">Open</a></div>' +
+        (contacts ? '<h3 class="side-sec">Traffic-control contacts for this area</h3><ul class="cor-list">' + contacts + '</ul>' : '<p class="fine">No traffic-control contact is set for this area (the administrator adds them under Fleet status).</p>'));
+      var copy = document.getElementById('corCopy');
+      if (copy) copy.addEventListener('click', function () {
+        (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(function () { GH.toast('Message and link copied'); }, function () { GH.toast(url); });
+      });
+      refreshQueue();
+    }).catch(function (e) { GH.openSheet('Green corridor', '<p class="fine">' + esc(e.message) + '</p>'); });
+  }
+
   /* ── v10: mass-casualty banner and this hospital's surge outlook ─────── */
   function loadIncidents() {
     GH.api('/desk/incidents').then(function (b) {
@@ -946,6 +964,7 @@
     if (act === 'bay') return baySheet(code);
     if (act === 'team') return teamSheet(code);
     if (act === 'chat') return chatSheet(code);
+    if (act === 'corridor') return corridorSheet(code);
     if (act === 'prep') return togglePrep(code, btn.dataset.item, btn);
     if (act === 'handedover') return handedOver(code, btn);
     if (act === 'outcome') return outcomeSheet(code);
@@ -1516,6 +1535,7 @@
       if (c) { c.extras = Object.assign({}, c.extras || {}, { deterioration: d }); if (d.to) c.priority = d.to; paint(); }
       GH.toast(d.case_code + ': patient getting worse — now ' + d.to, 10000); tones([988, 740, 988, 740], 0.16);
     });
+    s.on('case:corridor', function (d) { refreshQueue(); if (d && d.corridor && d.corridor.by === 'crew') GH.toast(d.case_code + ': the crew asked traffic police for a green corridor', 6000); });
     s.on('incident:update', function (d) {
       loadIncidents();
       if (d && d.event === 'declared' && d.incident) GH.toast('Mass-casualty incident declared: ' + d.incident.name, 9000);

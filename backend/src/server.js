@@ -96,9 +96,10 @@ const APP_DIR = path.join(__dirname, '..', '..', 'app', 'www');
    anything before sign-in. */
 app.use('/hospital', express.static(path.join(PUBLIC_DIR, 'hospital')));
 app.use('/admin', express.static(path.join(PUBLIC_DIR, 'admin')));
-const ADMIN_SHARED = new Set(['/common.js', '/logo.js', '/config.js', '/desk.css', '/theme.css', '/security.js', '/i18n.js', '/i18n-kn.js']);
+const ADMIN_SHARED = new Set(['/common.js', '/logo.js', '/config.js', '/desk.css', '/theme.css', '/security.js', '/i18n.js', '/i18n-kn.js', '/i18n-hi.js', '/i18n-ta.js', '/i18n-te.js', '/i18n-mr.js']);
 app.use('/admin', (req, res, next) => (ADMIN_SHARED.has(req.path) ? express.static(path.join(PUBLIC_DIR, 'hospital'))(req, res, next) : next()));
 app.use('/ambulance', express.static(APP_DIR));
+app.use('/corridor', express.static(path.join(PUBLIC_DIR, 'corridor')));
 app.use('/', express.static(path.join(PUBLIC_DIR, 'landing')));
 /* Vendored client libraries: socket.io (shared with the ambulance app) and Leaflet. */
 app.use('/vendor', express.static(path.join(APP_DIR, 'vendor')));
@@ -214,6 +215,7 @@ async function initStoreWhenReachable() {
       await require('./services/profileService').attachPersistence(pool);
       await require('./services/documentService').attachPersistence(pool);
       await require('./services/incidentService').attachPersistence(pool);
+      await require('./services/corridorService').attachPersistence(pool);
       const pushDevices = await require('./services/pushService').attachPersistence(pool);
       if (pushDevices) console.log('🔔 Phone alerts: ' + pushDevices + ' device(s)');
       await require('./services/sessionService').attachPersistence(pool);

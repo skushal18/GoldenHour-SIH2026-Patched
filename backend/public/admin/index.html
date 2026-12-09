@@ -322,6 +322,22 @@
         <div class="panel table-box" style="margin-top:16px">
           <table class="table"><thead><tr><th>Ambulance</th><th>State</th><th>Now</th><th>Crew</th><th>Phone</th><th>Today</th></tr></thead><tbody id="fleetRows"><tr><td colspan="6" class="table-empty">Loading…</td></tr></tbody></table>
         </div>
+
+        <h2 class="acc-h">Green corridor — traffic-control contacts</h2>
+        <p class="sub" style="margin:-4px 0 10px">When a crew or an ER asks for a green corridor, the app opens a text to the contacts covering where the ambulance is (a contact with no area covers everywhere), with a private live map link.</p>
+        <form id="corForm" class="panel panel-pad cor-form">
+          <label class="c-field">Name<input id="corName" maxlength="80" placeholder="e.g. Bengaluru Traffic Control Room" required></label>
+          <label class="c-field">Phone (receives texts)<input id="corPhone" maxlength="20" placeholder="+91…" required></label>
+          <label class="c-field">Area name<input id="corArea" maxlength="80" placeholder="e.g. South Bengaluru"></label>
+          <label class="c-field">Centre lat<input id="corLat" inputmode="decimal" placeholder="optional"></label>
+          <label class="c-field">Centre lng<input id="corLng" inputmode="decimal" placeholder="optional"></label>
+          <label class="c-field">Radius km<input id="corRadius" type="number" min="1" max="500" value="25"></label>
+          <button type="submit" class="c-btn c-btn-primary">Add contact</button>
+          <p class="form-error" id="corError" role="alert" hidden></p>
+        </form>
+        <div class="panel table-box" style="margin-top:12px">
+          <table class="table"><thead><tr><th>Contact</th><th>Phone</th><th>Covers</th><th></th></tr></thead><tbody id="corRows"></tbody></table>
+        </div>
       </section>
 
       <!-- v10: surge forecast -->

@@ -505,12 +505,12 @@
 		});
 	};
 	// node_modules/@capacitor/geolocation/dist/esm/web.js
-	var web_exports$2 = /* @__PURE__ */ __exportAll({
+	var web_exports$3 = /* @__PURE__ */ __exportAll({
 		Geolocation: () => Geolocation$1,
 		GeolocationWeb: () => GeolocationWeb
 	});
 	var GeolocationWeb, Geolocation$1;
-	var init_web$2 = __esmMin((() => {
+	var init_web$3 = __esmMin((() => {
 		GeolocationWeb = class extends WebPlugin {
 			constructor() {
 				super();
@@ -606,7 +606,7 @@
 	}));
 	// src/modules/geolocation-plugin.js
 	init_dist();
-	var Geolocation = registerPlugin("Geolocation", { web: () => __vitePreload(() => Promise.resolve().then(() => (init_web$2(), web_exports$2)).then((m) => new m.GeolocationWeb()), void 0, {}.url) });
+	var Geolocation = registerPlugin("Geolocation", { web: () => __vitePreload(() => Promise.resolve().then(() => (init_web$3(), web_exports$3)).then((m) => new m.GeolocationWeb()), void 0, {}.url) });
 	// src/modules/position-watch.js
 	function toPosition(loc) {
 		if (!loc) return null;
@@ -716,9 +716,9 @@
 		Weekday[Weekday["Saturday"] = 7] = "Saturday";
 	})(Weekday || (Weekday = {}));
 	// node_modules/@capacitor/local-notifications/dist/esm/web.js
-	var web_exports$1 = /* @__PURE__ */ __exportAll({ LocalNotificationsWeb: () => LocalNotificationsWeb });
+	var web_exports$2 = /* @__PURE__ */ __exportAll({ LocalNotificationsWeb: () => LocalNotificationsWeb });
 	var LocalNotificationsWeb;
-	var init_web$1 = __esmMin((() => {
+	var init_web$2 = __esmMin((() => {
 		init_dist();
 		LocalNotificationsWeb = class extends WebPlugin {
 			constructor() {
@@ -897,7 +897,7 @@
 	}));
 	// node_modules/@capacitor/local-notifications/dist/esm/index.js
 	init_dist();
-	var LocalNotifications = registerPlugin("LocalNotifications", { web: () => __vitePreload(() => Promise.resolve().then(() => (init_web$1(), web_exports$1)).then((m) => new m.LocalNotificationsWeb()), void 0, {}.url) });
+	var LocalNotifications = registerPlugin("LocalNotifications", { web: () => __vitePreload(() => Promise.resolve().then(() => (init_web$2(), web_exports$2)).then((m) => new m.LocalNotificationsWeb()), void 0, {}.url) });
 	// src/modules/native-bridge.js
 	init_dist();
 	var BackgroundGeolocation = registerPlugin("BackgroundGeolocation");
@@ -1353,6 +1353,10 @@
 	function sendCaseMessage(fetcher, apiRoot, caseCode, crewToken, text) {
 		return crewPost(fetcher, apiRoot + "/requests/" + encodeURIComponent(caseCode) + "/message", crewToken, { text });
 	}
+	/** v10: a green-corridor link and the traffic-control contacts for the area. */
+	function requestCorridor(fetcher, apiRoot, caseCode, crewToken) {
+		return crewPost(fetcher, apiRoot + "/requests/" + encodeURIComponent(caseCode) + "/corridor", crewToken, {});
+	}
 	/** v10: open mass-casualty incidents near the ambulance, nearest first. */
 	function fetchIncidents(fetcher, apiRoot, token, here) {
 		const q = here && here.lat != null ? "?lat=" + encodeURIComponent(here.lat) + "&lng=" + encodeURIComponent(here.lng) : "";
@@ -1625,12 +1629,12 @@
 		return x.getFullYear() === y.getFullYear() && x.getMonth() === y.getMonth() && x.getDate() === y.getDate();
 	}
 	// node_modules/@capacitor-community/speech-recognition/dist/esm/web.js
-	var web_exports = /* @__PURE__ */ __exportAll({
+	var web_exports$1 = /* @__PURE__ */ __exportAll({
 		SpeechRecognition: () => SpeechRecognition$1,
 		SpeechRecognitionWeb: () => SpeechRecognitionWeb
 	});
 	var SpeechRecognitionWeb, SpeechRecognition$1;
-	var init_web = __esmMin((() => {
+	var init_web$1 = __esmMin((() => {
 		init_dist();
 		SpeechRecognitionWeb = class extends WebPlugin {
 			available() {
@@ -1665,7 +1669,1045 @@
 	}));
 	// node_modules/@capacitor-community/speech-recognition/dist/esm/index.js
 	init_dist();
-	var SpeechRecognition = registerPlugin("SpeechRecognition", { web: () => __vitePreload(() => Promise.resolve().then(() => (init_web(), web_exports)).then((m) => new m.SpeechRecognitionWeb()), void 0, {}.url) });
+	var SpeechRecognition = registerPlugin("SpeechRecognition", { web: () => __vitePreload(() => Promise.resolve().then(() => (init_web$1(), web_exports$1)).then((m) => new m.SpeechRecognitionWeb()), void 0, {}.url) });
+	// node_modules/@capacitor-community/bluetooth-le/dist/esm/definitions.js
+	/**
+	* Android scan mode
+	*/
+	var ScanMode;
+	(function(ScanMode) {
+		/**
+		* Perform Bluetooth LE scan in low power mode. This mode is enforced if the scanning application is not in foreground.
+		* https://developer.android.com/reference/android/bluetooth/le/ScanSettings#SCAN_MODE_LOW_POWER
+		*/
+		ScanMode[ScanMode["SCAN_MODE_LOW_POWER"] = 0] = "SCAN_MODE_LOW_POWER";
+		/**
+		* Perform Bluetooth LE scan in balanced power mode. (default) Scan results are returned at a rate that provides a good trade-off between scan frequency and power consumption.
+		* https://developer.android.com/reference/android/bluetooth/le/ScanSettings#SCAN_MODE_BALANCED
+		*/
+		ScanMode[ScanMode["SCAN_MODE_BALANCED"] = 1] = "SCAN_MODE_BALANCED";
+		/**
+		* Scan using highest duty cycle. It's recommended to only use this mode when the application is running in the foreground.
+		* https://developer.android.com/reference/android/bluetooth/le/ScanSettings#SCAN_MODE_LOW_LATENCY
+		*/
+		ScanMode[ScanMode["SCAN_MODE_LOW_LATENCY"] = 2] = "SCAN_MODE_LOW_LATENCY";
+	})(ScanMode || (ScanMode = {}));
+	/**
+	* Android scan PHY. Mirrors `android.bluetooth.BluetoothDevice.PHY_LE_1M`, `PHY_LE_2M` and
+	* `PHY_LE_CODED`, plus `android.bluetooth.le.ScanSettings.PHY_LE_ALL_SUPPORTED`.
+	* https://developer.android.com/reference/android/bluetooth/BluetoothDevice
+	*/
+	var ScanPhy;
+	(function(ScanPhy) {
+		/**
+		* Bluetooth LE 1M PHY.
+		*/
+		ScanPhy[ScanPhy["PHY_LE_1M"] = 1] = "PHY_LE_1M";
+		/**
+		* Bluetooth LE 2M PHY.
+		*/
+		ScanPhy[ScanPhy["PHY_LE_2M"] = 2] = "PHY_LE_2M";
+		/**
+		* Bluetooth LE Coded PHY.
+		*/
+		ScanPhy[ScanPhy["PHY_LE_CODED"] = 3] = "PHY_LE_CODED";
+		/**
+		* All supported PHYs.
+		*/
+		ScanPhy[ScanPhy["PHY_LE_ALL_SUPPORTED"] = 255] = "PHY_LE_ALL_SUPPORTED";
+	})(ScanPhy || (ScanPhy = {}));
+	/**
+	* Android connection priority used in `requestConnectionPriority`
+	*/
+	var ConnectionPriority;
+	(function(ConnectionPriority) {
+		/**
+		* Use the connection parameters recommended by the Bluetooth SIG. This is the default value if no connection parameter update is requested.
+		* https://developer.android.com/reference/android/bluetooth/BluetoothGatt#CONNECTION_PRIORITY_BALANCED
+		*/
+		ConnectionPriority[ConnectionPriority["CONNECTION_PRIORITY_BALANCED"] = 0] = "CONNECTION_PRIORITY_BALANCED";
+		/**
+		* Request a high priority, low latency connection. An application should only request high priority connection parameters to transfer large amounts of data over LE quickly. Once the transfer is complete, the application should request CONNECTION_PRIORITY_BALANCED connection parameters to reduce energy use.
+		* https://developer.android.com/reference/android/bluetooth/BluetoothGatt#CONNECTION_PRIORITY_HIGH
+		*/
+		ConnectionPriority[ConnectionPriority["CONNECTION_PRIORITY_HIGH"] = 1] = "CONNECTION_PRIORITY_HIGH";
+		/**
+		* Request low power, reduced data rate connection parameters.
+		* https://developer.android.com/reference/android/bluetooth/BluetoothGatt#CONNECTION_PRIORITY_LOW_POWER
+		*/
+		ConnectionPriority[ConnectionPriority["CONNECTION_PRIORITY_LOW_POWER"] = 2] = "CONNECTION_PRIORITY_LOW_POWER";
+	})(ConnectionPriority || (ConnectionPriority = {}));
+	// node_modules/@capacitor-community/bluetooth-le/dist/esm/conversion.js
+	/**
+	* Convert an array of numbers into a DataView.
+	*/
+	function numbersToDataView(value) {
+		return new DataView(Uint8Array.from(value).buffer);
+	}
+	/**
+	* Convert a DataView into an array of numbers.
+	*/
+	function dataViewToNumbers(value) {
+		return Array.from(new Uint8Array(value.buffer, value.byteOffset, value.byteLength));
+	}
+	/**
+	* Convert a 16 bit UUID into a 128 bit UUID string
+	* @param value number, e.g. 0x180d
+	* @return string, e.g. '0000180d-0000-1000-8000-00805f9b34fb'
+	*/
+	function numberToUUID(value) {
+		return `0000${value.toString(16).padStart(4, "0")}-0000-1000-8000-00805f9b34fb`;
+	}
+	/**
+	* Convert a string of hex into a DataView of raw bytes.
+	* Note: characters other than [0-9a-fA-F] are ignored
+	* @param hex string of values, e.g. "00 01 02" or "000102"
+	* @return DataView of raw bytes
+	*/
+	function hexStringToDataView(hex) {
+		const bin = [];
+		let i, c, isEmpty = 1, buffer = 0;
+		for (i = 0; i < hex.length; i++) {
+			c = hex.charCodeAt(i);
+			if (c > 47 && c < 58 || c > 64 && c < 71 || c > 96 && c < 103) {
+				buffer = buffer << 4 ^ (c > 64 ? c + 9 : c) & 15;
+				if (isEmpty ^= 1) bin.push(buffer & 255);
+			}
+		}
+		return numbersToDataView(bin);
+	}
+	function dataViewToHexString(value) {
+		return dataViewToNumbers(value).map((n) => {
+			let s = n.toString(16);
+			if (s.length == 1) s = "0" + s;
+			return s;
+		}).join("");
+	}
+	function webUUIDToString(uuid) {
+		if (typeof uuid === "string") return uuid;
+		else if (typeof uuid === "number") return numberToUUID(uuid);
+		else throw new Error("Invalid UUID");
+	}
+	function mapToObject(map) {
+		const obj = {};
+		if (!map) return;
+		map.forEach((value, key) => {
+			obj[key.toString()] = value;
+		});
+		return obj;
+	}
+	/**
+	* Convert Data or Uint8Array to Uint8Array.
+	* @param value DataView, Uint8Array, or undefined
+	* @return Uint8Array or undefined
+	*/
+	function toUint8Array(value) {
+		if (value === void 0) return;
+		if (typeof value === "string") {
+			const dataView = hexStringToDataView(value);
+			return new Uint8Array(dataView.buffer, dataView.byteOffset, dataView.byteLength);
+		}
+		if (value instanceof DataView) return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+		return value;
+	}
+	/**
+	* Convert Data, Uint8Array, or string to hex string.
+	* @param value DataView, Uint8Array, or undefined
+	* @return hex string or undefined
+	*/
+	function toHexString(value) {
+		if (value === void 0) return;
+		if (value instanceof DataView) return dataViewToHexString(value);
+		return dataViewToHexString(new DataView(value.buffer, value.byteOffset, value.byteLength));
+	}
+	/**
+	* Convert a DataView to a DataView backed by an ArrayBuffer.
+	* If the DataView is backed by a SharedArrayBuffer, this creates a copy.
+	* Otherwise, returns the original DataView.
+	* @param value DataView to convert
+	* @return DataView backed by ArrayBuffer
+	*/
+	function toArrayBufferDataView(value) {
+		if (typeof SharedArrayBuffer !== "undefined" && value.buffer instanceof SharedArrayBuffer) {
+			const buffer = new Uint8Array(value.buffer, value.byteOffset, value.byteLength).slice().buffer;
+			return new DataView(buffer);
+		}
+		return value;
+	}
+	// node_modules/@capacitor-community/bluetooth-le/dist/esm/timeout.js
+	async function runWithTimeout(promise, time, exception) {
+		let timer;
+		return Promise.race([promise, new Promise((_, reject) => {
+			timer = setTimeout(() => reject(exception), time);
+		})]).finally(() => clearTimeout(timer));
+	}
+	// node_modules/@capacitor-community/bluetooth-le/dist/esm/web.js
+	var web_exports = /* @__PURE__ */ __exportAll({ BluetoothLeWeb: () => BluetoothLeWeb });
+	var BluetoothLeWeb;
+	var init_web = __esmMin((() => {
+		init_dist();
+		BluetoothLeWeb = class extends WebPlugin {
+			constructor() {
+				super(...arguments);
+				this.deviceMap = /* @__PURE__ */ new Map();
+				this.discoveredDevices = /* @__PURE__ */ new Map();
+				this.scan = null;
+				this.DEFAULT_CONNECTION_TIMEOUT = 1e4;
+				this.onAdvertisementReceivedCallback = this.onAdvertisementReceived.bind(this);
+				this.onDisconnectedCallback = this.onDisconnected.bind(this);
+				this.onCharacteristicValueChangedCallback = this.onCharacteristicValueChanged.bind(this);
+			}
+			async initialize() {
+				if (typeof navigator === "undefined" || !navigator.bluetooth) throw this.unavailable("Web Bluetooth API not available in this browser.");
+				if (!await navigator.bluetooth.getAvailability()) throw this.unavailable("No Bluetooth radio available.");
+			}
+			async isEnabled() {
+				return { value: true };
+			}
+			async requestEnable() {
+				throw this.unavailable("requestEnable is not available on web.");
+			}
+			async enable() {
+				throw this.unavailable("enable is not available on web.");
+			}
+			async disable() {
+				throw this.unavailable("disable is not available on web.");
+			}
+			async startEnabledNotifications() {}
+			async stopEnabledNotifications() {}
+			async isLocationEnabled() {
+				throw this.unavailable("isLocationEnabled is not available on web.");
+			}
+			async openLocationSettings() {
+				throw this.unavailable("openLocationSettings is not available on web.");
+			}
+			async openBluetoothSettings() {
+				throw this.unavailable("openBluetoothSettings is not available on web.");
+			}
+			async openAppSettings() {
+				throw this.unavailable("openAppSettings is not available on web.");
+			}
+			async setDisplayStrings() {}
+			async requestDevice(options) {
+				const filters = this.getFilters(options);
+				const device = await navigator.bluetooth.requestDevice({
+					filters: filters.length ? filters : void 0,
+					optionalServices: options === null || options === void 0 ? void 0 : options.optionalServices,
+					acceptAllDevices: filters.length === 0
+				});
+				this.deviceMap.set(device.id, device);
+				return this.getBleDevice(device);
+			}
+			async requestLEScan(options) {
+				this.requestBleDeviceOptions = options;
+				const filters = this.getFilters(options);
+				await this.stopLEScan();
+				this.discoveredDevices = /* @__PURE__ */ new Map();
+				navigator.bluetooth.removeEventListener("advertisementreceived", this.onAdvertisementReceivedCallback);
+				navigator.bluetooth.addEventListener("advertisementreceived", this.onAdvertisementReceivedCallback);
+				this.scan = await navigator.bluetooth.requestLEScan({
+					filters: filters.length ? filters : void 0,
+					acceptAllAdvertisements: filters.length === 0,
+					keepRepeatedDevices: options === null || options === void 0 ? void 0 : options.allowDuplicates
+				});
+			}
+			onAdvertisementReceived(event) {
+				var _a, _b, _c;
+				const deviceId = event.device.id;
+				this.deviceMap.set(deviceId, event.device);
+				const isNew = !this.discoveredDevices.has(deviceId);
+				if (((_a = this.requestBleDeviceOptions) === null || _a === void 0 ? void 0 : _a.serviceData) && !this.matchesServiceDataFilter(event)) return;
+				if (isNew || ((_b = this.requestBleDeviceOptions) === null || _b === void 0 ? void 0 : _b.allowDuplicates)) {
+					this.discoveredDevices.set(deviceId, true);
+					const device = this.getBleDevice(event.device);
+					const result = {
+						device,
+						localName: device.name,
+						rssi: event.rssi,
+						txPower: event.txPower,
+						manufacturerData: mapToObject(event.manufacturerData),
+						serviceData: mapToObject(event.serviceData),
+						uuids: (_c = event.uuids) === null || _c === void 0 ? void 0 : _c.map(webUUIDToString)
+					};
+					this.notifyListeners("onScanResult", result);
+				}
+			}
+			async stopLEScan() {
+				var _a;
+				if ((_a = this.scan) === null || _a === void 0 ? void 0 : _a.active) this.scan.stop();
+				this.scan = null;
+			}
+			async getDevices(options) {
+				return { devices: (await navigator.bluetooth.getDevices()).filter((device) => options.deviceIds.includes(device.id)).map((device) => {
+					this.deviceMap.set(device.id, device);
+					return this.getBleDevice(device);
+				}) };
+			}
+			async getConnectedDevices(_options) {
+				return { devices: (await navigator.bluetooth.getDevices()).filter((device) => {
+					var _a;
+					return (_a = device.gatt) === null || _a === void 0 ? void 0 : _a.connected;
+				}).map((device) => {
+					this.deviceMap.set(device.id, device);
+					return this.getBleDevice(device);
+				}) };
+			}
+			async getBondedDevices() {
+				return {};
+			}
+			async connect(options) {
+				var _a, _b;
+				const device = this.getDeviceFromMap(options.deviceId);
+				device.removeEventListener("gattserverdisconnected", this.onDisconnectedCallback);
+				device.addEventListener("gattserverdisconnected", this.onDisconnectedCallback);
+				const timeoutError = Symbol();
+				if (device.gatt === void 0) throw new Error("No gatt server available.");
+				try {
+					const timeout = (_a = options.timeout) !== null && _a !== void 0 ? _a : this.DEFAULT_CONNECTION_TIMEOUT;
+					await runWithTimeout(device.gatt.connect(), timeout, timeoutError);
+				} catch (error) {
+					await ((_b = device.gatt) === null || _b === void 0 ? void 0 : _b.disconnect());
+					if (error === timeoutError) throw new Error("Connection timeout");
+					else throw error;
+				}
+			}
+			onDisconnected(event) {
+				const key = `disconnected|${event.target.id}`;
+				this.notifyListeners(key, null);
+			}
+			async createBond(_options) {
+				throw this.unavailable("createBond is not available on web.");
+			}
+			async isBonded(_options) {
+				throw this.unavailable("isBonded is not available on web.");
+			}
+			async disconnect(options) {
+				var _a;
+				(_a = this.getDeviceFromMap(options.deviceId).gatt) === null || _a === void 0 || _a.disconnect();
+			}
+			async getServices(options) {
+				var _a, _b;
+				const services = (_b = await ((_a = this.getDeviceFromMap(options.deviceId).gatt) === null || _a === void 0 ? void 0 : _a.getPrimaryServices())) !== null && _b !== void 0 ? _b : [];
+				const bleServices = [];
+				for (const service of services) {
+					const characteristics = await service.getCharacteristics();
+					const bleCharacteristics = [];
+					for (const characteristic of characteristics) bleCharacteristics.push({
+						uuid: characteristic.uuid,
+						properties: this.getProperties(characteristic),
+						descriptors: await this.getDescriptors(characteristic)
+					});
+					bleServices.push({
+						uuid: service.uuid,
+						characteristics: bleCharacteristics
+					});
+				}
+				return { services: bleServices };
+			}
+			async getDescriptors(characteristic) {
+				try {
+					return (await characteristic.getDescriptors()).map((descriptor) => ({ uuid: descriptor.uuid }));
+				} catch (_a) {
+					return [];
+				}
+			}
+			getProperties(characteristic) {
+				return {
+					broadcast: characteristic.properties.broadcast,
+					read: characteristic.properties.read,
+					writeWithoutResponse: characteristic.properties.writeWithoutResponse,
+					write: characteristic.properties.write,
+					notify: characteristic.properties.notify,
+					indicate: characteristic.properties.indicate,
+					authenticatedSignedWrites: characteristic.properties.authenticatedSignedWrites,
+					reliableWrite: characteristic.properties.reliableWrite,
+					writableAuxiliaries: characteristic.properties.writableAuxiliaries
+				};
+			}
+			async getCharacteristic(options) {
+				var _a;
+				const service = await ((_a = this.getDeviceFromMap(options.deviceId).gatt) === null || _a === void 0 ? void 0 : _a.getPrimaryService(options === null || options === void 0 ? void 0 : options.service));
+				return service === null || service === void 0 ? void 0 : service.getCharacteristic(options === null || options === void 0 ? void 0 : options.characteristic);
+			}
+			async getDescriptor(options) {
+				const characteristic = await this.getCharacteristic(options);
+				return characteristic === null || characteristic === void 0 ? void 0 : characteristic.getDescriptor(options === null || options === void 0 ? void 0 : options.descriptor);
+			}
+			async discoverServices(_options) {
+				throw this.unavailable("discoverServices is not available on web.");
+			}
+			async getMtu(_options) {
+				throw this.unavailable("getMtu is not available on web.");
+			}
+			async requestConnectionPriority(_options) {
+				throw this.unavailable("requestConnectionPriority is not available on web.");
+			}
+			async readRssi(_options) {
+				throw this.unavailable("readRssi is not available on web.");
+			}
+			async read(options) {
+				const characteristic = await this.getCharacteristic(options);
+				return { value: await (characteristic === null || characteristic === void 0 ? void 0 : characteristic.readValue()) };
+			}
+			async write(options) {
+				const characteristic = await this.getCharacteristic(options);
+				let dataView;
+				if (typeof options.value === "string") dataView = hexStringToDataView(options.value);
+				else dataView = options.value;
+				await (characteristic === null || characteristic === void 0 ? void 0 : characteristic.writeValueWithResponse(toArrayBufferDataView(dataView)));
+			}
+			async writeWithoutResponse(options) {
+				const characteristic = await this.getCharacteristic(options);
+				let dataView;
+				if (typeof options.value === "string") dataView = hexStringToDataView(options.value);
+				else dataView = options.value;
+				await (characteristic === null || characteristic === void 0 ? void 0 : characteristic.writeValueWithoutResponse(toArrayBufferDataView(dataView)));
+			}
+			async readDescriptor(options) {
+				const descriptor = await this.getDescriptor(options);
+				return { value: await (descriptor === null || descriptor === void 0 ? void 0 : descriptor.readValue()) };
+			}
+			async writeDescriptor(options) {
+				const descriptor = await this.getDescriptor(options);
+				let dataView;
+				if (typeof options.value === "string") dataView = hexStringToDataView(options.value);
+				else dataView = options.value;
+				await (descriptor === null || descriptor === void 0 ? void 0 : descriptor.writeValue(toArrayBufferDataView(dataView)));
+			}
+			async startNotifications(options) {
+				const characteristic = await this.getCharacteristic(options);
+				characteristic === null || characteristic === void 0 || characteristic.removeEventListener("characteristicvaluechanged", this.onCharacteristicValueChangedCallback);
+				characteristic === null || characteristic === void 0 || characteristic.addEventListener("characteristicvaluechanged", this.onCharacteristicValueChangedCallback);
+				await (characteristic === null || characteristic === void 0 ? void 0 : characteristic.startNotifications());
+			}
+			onCharacteristicValueChanged(event) {
+				var _a, _b;
+				const characteristic = event.target;
+				const key = `notification|${(_a = characteristic.service) === null || _a === void 0 ? void 0 : _a.device.id}|${(_b = characteristic.service) === null || _b === void 0 ? void 0 : _b.uuid}|${characteristic.uuid}`;
+				this.notifyListeners(key, { value: characteristic.value });
+			}
+			async stopNotifications(options) {
+				const characteristic = await this.getCharacteristic(options);
+				await (characteristic === null || characteristic === void 0 ? void 0 : characteristic.stopNotifications());
+			}
+			getFilters(options) {
+				var _a, _b;
+				const filters = [];
+				for (const service of (_a = options === null || options === void 0 ? void 0 : options.services) !== null && _a !== void 0 ? _a : []) filters.push({
+					services: [service],
+					name: options === null || options === void 0 ? void 0 : options.name,
+					namePrefix: options === null || options === void 0 ? void 0 : options.namePrefix
+				});
+				if (((options === null || options === void 0 ? void 0 : options.name) || (options === null || options === void 0 ? void 0 : options.namePrefix)) && filters.length === 0) filters.push({
+					name: options.name,
+					namePrefix: options.namePrefix
+				});
+				for (const manufacturerData of (_b = options === null || options === void 0 ? void 0 : options.manufacturerData) !== null && _b !== void 0 ? _b : []) filters.push({ manufacturerData: [manufacturerData] });
+				return filters;
+			}
+			matchesServiceDataFilter(event) {
+				var _a;
+				const filters = (_a = this.requestBleDeviceOptions) === null || _a === void 0 ? void 0 : _a.serviceData;
+				if (!filters || filters.length === 0) return true;
+				if (!event.serviceData) return false;
+				for (const filter of filters) {
+					const serviceData = event.serviceData.get(filter.serviceUuid);
+					if (!serviceData) continue;
+					if (!filter.dataPrefix) return true;
+					const data = new Uint8Array(serviceData.buffer);
+					const prefixView = filter.dataPrefix;
+					if (data.length < prefixView.byteLength) continue;
+					if (filter.mask) {
+						const maskView = filter.mask;
+						let matches = true;
+						for (let i = 0; i < prefixView.byteLength; i++) if ((data[i] & maskView.getUint8(i)) !== (prefixView.getUint8(i) & maskView.getUint8(i))) {
+							matches = false;
+							break;
+						}
+						if (matches) return true;
+					} else {
+						let matches = true;
+						for (let i = 0; i < prefixView.byteLength; i++) if (data[i] !== prefixView.getUint8(i)) {
+							matches = false;
+							break;
+						}
+						if (matches) return true;
+					}
+				}
+				return false;
+			}
+			getDeviceFromMap(deviceId) {
+				const device = this.deviceMap.get(deviceId);
+				if (device === void 0) throw new Error("Device not found. Call \"requestDevice\", \"requestLEScan\" or \"getDevices\" first.");
+				return device;
+			}
+			getBleDevice(device) {
+				var _a;
+				return {
+					deviceId: device.id,
+					name: (_a = device.name) !== null && _a !== void 0 ? _a : void 0
+				};
+			}
+		};
+	}));
+	// node_modules/@capacitor-community/bluetooth-le/dist/esm/plugin.js
+	init_dist();
+	var BluetoothLe = registerPlugin("BluetoothLe", { web: () => __vitePreload(() => Promise.resolve().then(() => (init_web(), web_exports)).then((m) => new m.BluetoothLeWeb()), void 0, {}.url) });
+	// node_modules/@capacitor-community/bluetooth-le/dist/esm/queue.js
+	var makeQueue = () => {
+		let currentTask = Promise.resolve();
+		return (fn) => new Promise((resolve, reject) => {
+			currentTask = currentTask.then(() => fn()).then(resolve).catch(reject);
+		});
+	};
+	function getQueue(enabled) {
+		if (enabled) return makeQueue();
+		return (fn) => fn();
+	}
+	// node_modules/@capacitor-community/bluetooth-le/dist/esm/validators.js
+	function parseUUID(uuid) {
+		if (typeof uuid !== "string") throw new Error(`Invalid UUID type ${typeof uuid}. Expected string.`);
+		uuid = uuid.toLowerCase();
+		if (!(uuid.search(/^[0-9a-f]{8}\b-[0-9a-f]{4}\b-[0-9a-f]{4}\b-[0-9a-f]{4}\b-[0-9a-f]{12}$/) >= 0)) throw new Error(`Invalid UUID format ${uuid}. Expected 128 bit string (e.g. "0000180d-0000-1000-8000-00805f9b34fb").`);
+		return uuid;
+	}
+	// node_modules/@capacitor-community/bluetooth-le/dist/esm/bleClient.js
+	init_dist();
+	var BleClientClass = class {
+		constructor() {
+			this.scanListener = null;
+			this.eventListeners = /* @__PURE__ */ new Map();
+			this.queue = getQueue(true);
+		}
+		enableQueue() {
+			this.queue = getQueue(true);
+		}
+		disableQueue() {
+			this.queue = getQueue(false);
+		}
+		async initialize(options) {
+			await this.queue(async () => {
+				await BluetoothLe.initialize(options);
+			});
+		}
+		async isEnabled() {
+			return await this.queue(async () => {
+				return (await BluetoothLe.isEnabled()).value;
+			});
+		}
+		async requestEnable() {
+			await this.queue(async () => {
+				await BluetoothLe.requestEnable();
+			});
+		}
+		async enable() {
+			await this.queue(async () => {
+				await BluetoothLe.enable();
+			});
+		}
+		async disable() {
+			await this.queue(async () => {
+				await BluetoothLe.disable();
+			});
+		}
+		async startEnabledNotifications(callback) {
+			await this.queue(async () => {
+				var _a;
+				const key = `onEnabledChanged`;
+				await ((_a = this.eventListeners.get(key)) === null || _a === void 0 ? void 0 : _a.remove());
+				const listener = await BluetoothLe.addListener(key, (result) => {
+					callback(result.value);
+				});
+				this.eventListeners.set(key, listener);
+				await BluetoothLe.startEnabledNotifications();
+			});
+		}
+		async stopEnabledNotifications() {
+			await this.queue(async () => {
+				var _a;
+				const key = `onEnabledChanged`;
+				await ((_a = this.eventListeners.get(key)) === null || _a === void 0 ? void 0 : _a.remove());
+				this.eventListeners.delete(key);
+				await BluetoothLe.stopEnabledNotifications();
+			});
+		}
+		async isLocationEnabled() {
+			return await this.queue(async () => {
+				return (await BluetoothLe.isLocationEnabled()).value;
+			});
+		}
+		async openLocationSettings() {
+			await this.queue(async () => {
+				await BluetoothLe.openLocationSettings();
+			});
+		}
+		async openBluetoothSettings() {
+			await this.queue(async () => {
+				await BluetoothLe.openBluetoothSettings();
+			});
+		}
+		async openAppSettings() {
+			await this.queue(async () => {
+				await BluetoothLe.openAppSettings();
+			});
+		}
+		async setDisplayStrings(displayStrings) {
+			await this.queue(async () => {
+				await BluetoothLe.setDisplayStrings(displayStrings);
+			});
+		}
+		async requestDevice(options) {
+			options = options ? this.validateRequestBleDeviceOptions(options) : void 0;
+			return await this.queue(async () => {
+				return await BluetoothLe.requestDevice(options);
+			});
+		}
+		async requestLEScan(options, callback) {
+			options = this.validateRequestBleDeviceOptions(options);
+			await this.queue(async () => {
+				var _a;
+				await ((_a = this.scanListener) === null || _a === void 0 ? void 0 : _a.remove());
+				this.scanListener = await BluetoothLe.addListener("onScanResult", (resultInternal) => {
+					callback(Object.assign(Object.assign({}, resultInternal), {
+						manufacturerData: this.convertObject(resultInternal.manufacturerData),
+						serviceData: this.convertObject(resultInternal.serviceData),
+						rawAdvertisement: resultInternal.rawAdvertisement ? this.convertValue(resultInternal.rawAdvertisement) : void 0
+					}));
+				});
+				await BluetoothLe.requestLEScan(options);
+			});
+		}
+		async stopLEScan() {
+			await this.queue(async () => {
+				var _a;
+				await ((_a = this.scanListener) === null || _a === void 0 ? void 0 : _a.remove());
+				this.scanListener = null;
+				await BluetoothLe.stopLEScan();
+			});
+		}
+		async getDevices(deviceIds) {
+			if (!Array.isArray(deviceIds)) throw new Error("deviceIds must be an array");
+			return this.queue(async () => {
+				return (await BluetoothLe.getDevices({ deviceIds })).devices;
+			});
+		}
+		async getConnectedDevices(services) {
+			if (!Array.isArray(services)) throw new Error("services must be an array");
+			services = services.map(parseUUID);
+			return this.queue(async () => {
+				return (await BluetoothLe.getConnectedDevices({ services })).devices;
+			});
+		}
+		async getBondedDevices() {
+			return this.queue(async () => {
+				return (await BluetoothLe.getBondedDevices()).devices;
+			});
+		}
+		async connect(deviceId, onDisconnect, options) {
+			await this.queue(async () => {
+				var _a;
+				if (onDisconnect) {
+					const key = `disconnected|${deviceId}`;
+					await ((_a = this.eventListeners.get(key)) === null || _a === void 0 ? void 0 : _a.remove());
+					const listener = await BluetoothLe.addListener(key, () => {
+						onDisconnect(deviceId);
+					});
+					this.eventListeners.set(key, listener);
+				}
+				await BluetoothLe.connect(Object.assign({ deviceId }, options));
+			});
+		}
+		async createBond(deviceId, options) {
+			await this.queue(async () => {
+				await BluetoothLe.createBond(Object.assign({ deviceId }, options));
+			});
+		}
+		async isBonded(deviceId) {
+			return await this.queue(async () => {
+				return (await BluetoothLe.isBonded({ deviceId })).value;
+			});
+		}
+		async disconnect(deviceId) {
+			await this.queue(async () => {
+				await BluetoothLe.disconnect({ deviceId });
+			});
+		}
+		async getServices(deviceId) {
+			return await this.queue(async () => {
+				return (await BluetoothLe.getServices({ deviceId })).services;
+			});
+		}
+		async discoverServices(deviceId) {
+			await this.queue(async () => {
+				await BluetoothLe.discoverServices({ deviceId });
+			});
+		}
+		async getMtu(deviceId) {
+			return await this.queue(async () => {
+				return (await BluetoothLe.getMtu({ deviceId })).value;
+			});
+		}
+		async requestConnectionPriority(deviceId, connectionPriority) {
+			await this.queue(async () => {
+				await BluetoothLe.requestConnectionPriority({
+					deviceId,
+					connectionPriority
+				});
+			});
+		}
+		async readRssi(deviceId) {
+			return await this.queue(async () => {
+				const result = await BluetoothLe.readRssi({ deviceId });
+				return parseFloat(result.value);
+			});
+		}
+		async read(deviceId, service, characteristic, options) {
+			service = parseUUID(service);
+			characteristic = parseUUID(characteristic);
+			return await this.queue(async () => {
+				const result = await BluetoothLe.read(Object.assign({
+					deviceId,
+					service,
+					characteristic
+				}, options));
+				return this.convertValue(result.value);
+			});
+		}
+		async write(deviceId, service, characteristic, value, options) {
+			service = parseUUID(service);
+			characteristic = parseUUID(characteristic);
+			return this.queue(async () => {
+				if (!(value === null || value === void 0 ? void 0 : value.buffer)) throw new Error("Invalid data.");
+				let writeValue = value;
+				if (Capacitor.getPlatform() !== "web") writeValue = dataViewToHexString(value);
+				await BluetoothLe.write(Object.assign({
+					deviceId,
+					service,
+					characteristic,
+					value: writeValue
+				}, options));
+			});
+		}
+		async writeWithoutResponse(deviceId, service, characteristic, value, options) {
+			service = parseUUID(service);
+			characteristic = parseUUID(characteristic);
+			await this.queue(async () => {
+				if (!(value === null || value === void 0 ? void 0 : value.buffer)) throw new Error("Invalid data.");
+				let writeValue = value;
+				if (Capacitor.getPlatform() !== "web") writeValue = dataViewToHexString(value);
+				await BluetoothLe.writeWithoutResponse(Object.assign({
+					deviceId,
+					service,
+					characteristic,
+					value: writeValue
+				}, options));
+			});
+		}
+		async readDescriptor(deviceId, service, characteristic, descriptor, options) {
+			service = parseUUID(service);
+			characteristic = parseUUID(characteristic);
+			descriptor = parseUUID(descriptor);
+			return await this.queue(async () => {
+				const result = await BluetoothLe.readDescriptor(Object.assign({
+					deviceId,
+					service,
+					characteristic,
+					descriptor
+				}, options));
+				return this.convertValue(result.value);
+			});
+		}
+		async writeDescriptor(deviceId, service, characteristic, descriptor, value, options) {
+			service = parseUUID(service);
+			characteristic = parseUUID(characteristic);
+			descriptor = parseUUID(descriptor);
+			return this.queue(async () => {
+				if (!(value === null || value === void 0 ? void 0 : value.buffer)) throw new Error("Invalid data.");
+				let writeValue = value;
+				if (Capacitor.getPlatform() !== "web") writeValue = dataViewToHexString(value);
+				await BluetoothLe.writeDescriptor(Object.assign({
+					deviceId,
+					service,
+					characteristic,
+					descriptor,
+					value: writeValue
+				}, options));
+			});
+		}
+		async startNotifications(deviceId, service, characteristic, callback, options) {
+			service = parseUUID(service);
+			characteristic = parseUUID(characteristic);
+			await this.queue(async () => {
+				var _a;
+				const key = `notification|${deviceId}|${service}|${characteristic}`;
+				await ((_a = this.eventListeners.get(key)) === null || _a === void 0 ? void 0 : _a.remove());
+				const listener = await BluetoothLe.addListener(key, (event) => {
+					callback(this.convertValue(event === null || event === void 0 ? void 0 : event.value));
+				});
+				this.eventListeners.set(key, listener);
+				await BluetoothLe.startNotifications(Object.assign({
+					deviceId,
+					service,
+					characteristic
+				}, options));
+			});
+		}
+		async stopNotifications(deviceId, service, characteristic) {
+			service = parseUUID(service);
+			characteristic = parseUUID(characteristic);
+			await this.queue(async () => {
+				var _a;
+				const key = `notification|${deviceId}|${service}|${characteristic}`;
+				await ((_a = this.eventListeners.get(key)) === null || _a === void 0 ? void 0 : _a.remove());
+				this.eventListeners.delete(key);
+				await BluetoothLe.stopNotifications({
+					deviceId,
+					service,
+					characteristic
+				});
+			});
+		}
+		validateRequestBleDeviceOptions(options) {
+			options = Object.assign({}, options);
+			if (options.services) options.services = options.services.map(parseUUID);
+			if (options.optionalServices) options.optionalServices = options.optionalServices.map(parseUUID);
+			if (options.serviceData && Capacitor.getPlatform() !== "web") options.serviceData = options.serviceData.map((filter) => Object.assign(Object.assign({}, filter), {
+				serviceUuid: parseUUID(filter.serviceUuid),
+				dataPrefix: toHexString(filter.dataPrefix),
+				mask: toHexString(filter.mask)
+			}));
+			if (options.manufacturerData) {
+				if (Capacitor.getPlatform() !== "web") options.manufacturerData = options.manufacturerData.map((filter) => Object.assign(Object.assign({}, filter), {
+					dataPrefix: toHexString(filter.dataPrefix),
+					mask: toHexString(filter.mask)
+				}));
+				else options.manufacturerData = options.manufacturerData.map((filter) => Object.assign(Object.assign({}, filter), {
+					dataPrefix: toUint8Array(filter.dataPrefix),
+					mask: toUint8Array(filter.mask)
+				}));
+			}
+			return options;
+		}
+		convertValue(value) {
+			if (typeof value === "string") return hexStringToDataView(value);
+			else if (value === void 0) return /* @__PURE__ */ new DataView(/* @__PURE__ */ new ArrayBuffer(0));
+			return value;
+		}
+		convertObject(obj) {
+			if (obj === void 0) return;
+			const result = {};
+			for (const key of Object.keys(obj)) result[key] = this.convertValue(obj[key]);
+			return result;
+		}
+	};
+	var BleClient = new BleClientClass();
+	// src/modules/ble-vitals.js
+	var uuid = (short) => "0000" + short.toString(16).padStart(4, "0") + "-0000-1000-8000-00805f9b34fb";
+	var SERVICES = {
+		heartRate: uuid(6157),
+		plx: uuid(6178),
+		bloodPressure: uuid(6160),
+		thermometer: uuid(6153)
+	};
+	var CHARS = {
+		hrMeasurement: uuid(10807),
+		plxContinuous: uuid(10847),
+		plxSpot: uuid(10846),
+		bpMeasurement: uuid(10805),
+		temperature: uuid(10780)
+	};
+	/** IEEE-11073 16-bit SFLOAT (4-bit exponent, 12-bit mantissa). null for the special values (NaN, NRes, ±INF). */
+	function sfloat(raw) {
+		const v = raw & 65535;
+		let mantissa = v & 4095;
+		let exponent = v >> 12;
+		if (mantissa === 2047 || mantissa === 2048 || mantissa === 2046 || mantissa === 2050 || mantissa === 2049) return null;
+		if (mantissa >= 2048) mantissa = -(4096 - mantissa);
+		if (exponent >= 8) exponent = -(16 - exponent);
+		return round(mantissa * Math.pow(10, exponent));
+	}
+	/** IEEE-11073 32-bit FLOAT (8-bit exponent, 24-bit mantissa). */
+	function float32(raw) {
+		let mantissa = raw & 0xffffff;
+		let exponent = raw >> 24 & 255;
+		if (mantissa === 8388607 || mantissa === 8388608 || mantissa === 8388606 || mantissa === 8388610 || mantissa === 8388609) return null;
+		if (mantissa >= 8388608) mantissa = -(16777216 - mantissa);
+		if (exponent >= 128) exponent = -(256 - exponent);
+		return round(mantissa * Math.pow(10, exponent));
+	}
+	function round(x) {
+		return Math.round(x * 100) / 100;
+	}
+	/** Heart Rate Measurement (0x2A37): { heart_rate }. */
+	function parseHeartRate(dv) {
+		if (!dv || dv.byteLength < 2) return null;
+		const hr = dv.getUint8(0) & 1 ? dv.byteLength >= 3 ? dv.getUint16(1, true) : null : dv.getUint8(1);
+		return hr ? { heart_rate: hr } : null;
+	}
+	/** PLX Continuous (0x2A5F) or Spot-check (0x2A5E): { spo2, heart_rate }. Both start with flags, SpO2, PR as SFLOATs. */
+	function parsePlx(dv) {
+		if (!dv || dv.byteLength < 5) return null;
+		const spo2 = sfloat(dv.getUint16(1, true));
+		const pr = sfloat(dv.getUint16(3, true));
+		const out = {};
+		if (spo2 != null && spo2 > 0 && spo2 <= 100) out.spo2 = Math.round(spo2);
+		if (pr != null && pr > 0 && pr < 300) out.heart_rate = Math.round(pr);
+		return Object.keys(out).length ? out : null;
+	}
+	/** Blood Pressure Measurement (0x2A35): { systolic_bp, diastolic_bp, heart_rate? } in mmHg (kPa converted). */
+	function parseBloodPressure(dv) {
+		if (!dv || dv.byteLength < 7) return null;
+		const flags = dv.getUint8(0);
+		const kpa = !!(flags & 1);
+		let sys = sfloat(dv.getUint16(1, true)), dia = sfloat(dv.getUint16(3, true));
+		if (sys == null || dia == null) return null;
+		if (kpa) {
+			sys = sys * 7.50062;
+			dia = dia * 7.50062;
+		}
+		let off = 7;
+		if (flags & 2) off += 7;
+		const out = {
+			systolic_bp: Math.round(sys),
+			diastolic_bp: Math.round(dia)
+		};
+		if (flags & 4 && dv.byteLength >= off + 2) {
+			const pr = sfloat(dv.getUint16(off, true));
+			if (pr != null && pr > 0 && pr < 300) out.heart_rate = Math.round(pr);
+		}
+		return out;
+	}
+	/** Temperature Measurement (0x2A1C): { temperature_c }. */
+	function parseTemperature(dv) {
+		if (!dv || dv.byteLength < 5) return null;
+		const flags = dv.getUint8(0);
+		let t = float32(dv.getUint32(1, true));
+		if (t == null) return null;
+		if (flags & 1) t = (t - 32) * 5 / 9;
+		return { temperature_c: Math.round(t * 10) / 10 };
+	}
+	/** Readings that make clinical sense; anything else is dropped (a loose probe reads 0 or 255). */
+	function plausible(r) {
+		const out = {};
+		if (r.heart_rate != null && r.heart_rate >= 20 && r.heart_rate <= 250) out.heart_rate = r.heart_rate;
+		if (r.spo2 != null && r.spo2 >= 50 && r.spo2 <= 100) out.spo2 = r.spo2;
+		if (r.systolic_bp != null && r.systolic_bp >= 40 && r.systolic_bp <= 300) out.systolic_bp = r.systolic_bp;
+		if (r.diastolic_bp != null && r.diastolic_bp >= 20 && r.diastolic_bp <= 200 && (out.systolic_bp == null || r.diastolic_bp < out.systolic_bp)) out.diastolic_bp = r.diastolic_bp;
+		if (r.temperature_c != null && r.temperature_c >= 25 && r.temperature_c <= 45) out.temperature_c = r.temperature_c;
+		return out;
+	}
+	var SUBSCRIPTIONS = [
+		{
+			service: SERVICES.heartRate,
+			characteristic: CHARS.hrMeasurement,
+			parse: parseHeartRate,
+			label: "heart rate"
+		},
+		{
+			service: SERVICES.plx,
+			characteristic: CHARS.plxContinuous,
+			parse: parsePlx,
+			label: "SpO₂"
+		},
+		{
+			service: SERVICES.plx,
+			characteristic: CHARS.plxSpot,
+			parse: parsePlx,
+			label: "SpO₂"
+		},
+		{
+			service: SERVICES.bloodPressure,
+			characteristic: CHARS.bpMeasurement,
+			parse: parseBloodPressure,
+			label: "blood pressure"
+		},
+		{
+			service: SERVICES.thermometer,
+			characteristic: CHARS.temperature,
+			parse: parseTemperature,
+			label: "temperature"
+		}
+	];
+	/**
+	* Pick a monitor and stream its readings.
+	*   ble        the BleClient from @capacitor-community/bluetooth-le
+	*   onReading  (reading, source) for each plausible reading
+	*   onState    ({ state: 'connecting'|'connected'|'disconnected', name, reads: [labels] })
+	* Resolves with { name, deviceId, reads, disconnect() }, or rejects with a
+	* message the crew can act on.
+	*/
+	async function connectMonitor(ble, onReading, onState) {
+		const say = (s) => {
+			try {
+				if (onState) onState(s);
+			} catch (_) {}
+		};
+		try {
+			await ble.initialize();
+		} catch (e) {
+			throw new Error(/permission/i.test(String(e && e.message)) ? "Allow Nearby devices (Bluetooth) for GoldenHour in Android settings." : "Bluetooth is not available on this phone.");
+		}
+		try {
+			if (ble.isEnabled && !await ble.isEnabled()) throw new Error("off");
+		} catch (_) {
+			throw new Error("Turn Bluetooth on, then try again.");
+		}
+		let device;
+		try {
+			device = await ble.requestDevice({ optionalServices: Object.values(SERVICES) });
+		} catch (e) {
+			throw new Error(/cancel/i.test(String(e && e.message)) ? "No monitor chosen." : "Could not search for monitors.");
+		}
+		const name = device.name || "Monitor";
+		say({
+			state: "connecting",
+			name
+		});
+		let dropped = false;
+		await ble.connect(device.deviceId, () => {
+			dropped = true;
+			say({
+				state: "disconnected",
+				name
+			});
+		});
+		const services = await ble.getServices(device.deviceId).catch(() => []);
+		const has = (s, c) => services.some((x) => String(x.uuid).toLowerCase() === s && (x.characteristics || []).some((ch) => String(ch.uuid).toLowerCase() === c));
+		const reads = [];
+		for (const sub of SUBSCRIPTIONS) {
+			if (!has(sub.service, sub.characteristic)) continue;
+			try {
+				await ble.startNotifications(device.deviceId, sub.service, sub.characteristic, (dv) => {
+					const r = sub.parse(dv);
+					if (!r) return;
+					const ok = plausible(r);
+					if (Object.keys(ok).length) onReading(ok, name);
+				});
+				if (reads.indexOf(sub.label) === -1) reads.push(sub.label);
+			} catch (_) {}
+		}
+		if (!reads.length) {
+			await ble.disconnect(device.deviceId).catch(() => {});
+			throw new Error(name + " does not use a standard Bluetooth health profile, so GoldenHour cannot read it. Type the vitals in.");
+		}
+		say({
+			state: "connected",
+			name,
+			reads
+		});
+		return {
+			name,
+			deviceId: device.deviceId,
+			reads,
+			get dropped() {
+				return dropped;
+			},
+			async disconnect() {
+				for (const sub of SUBSCRIPTIONS) await ble.stopNotifications(device.deviceId, sub.service, sub.characteristic).catch(() => {});
+				await ble.disconnect(device.deviceId).catch(() => {});
+			}
+		};
+	}
 	// ../shared/age-bands.js
 	var AGE_BANDS = [
 		{
@@ -5066,6 +6108,191 @@
 				b.classList.remove("is-listening");
 			}
 		});
+		const ble = {
+			link: null,
+			last: {},
+			sentAt: 0,
+			sent: {},
+			timer: null
+		};
+		const BLE_FIELDS = {
+			systolic_bp: "systolicBp",
+			diastolic_bp: "diastolicBp",
+			heart_rate: "heartRate",
+			spo2: "spo2"
+		};
+		const BLE_SEND_MS = 6e4;
+		function paintBle(text) {
+			const on = !!ble.link;
+			const line = $("bleLine");
+			if (line) {
+				line.hidden = !text;
+				line.textContent = text || "";
+				line.classList.toggle("is-live", on);
+			}
+			const btn = $("bleBtn");
+			if (btn) {
+				btn.classList.toggle("is-on", on);
+				const sp = btn.querySelector("span");
+				if (sp) sp.textContent = on ? "Disconnect" : "Monitor";
+			}
+			paintBleTrip();
+		}
+		function readingText(r) {
+			const bits = [];
+			if (r.heart_rate != null) bits.push("HR " + r.heart_rate);
+			if (r.spo2 != null) bits.push("SpO₂ " + r.spo2 + "%");
+			if (r.systolic_bp != null) bits.push("BP " + r.systolic_bp + "/" + (r.diastolic_bp != null ? r.diastolic_bp : "—"));
+			if (r.temperature_c != null) bits.push(r.temperature_c + " °C");
+			return bits.join(" · ");
+		}
+		function paintBleTrip() {
+			const el = $("bleTripLine");
+			if (!el) return;
+			const active = state.activeCaseCode ? caseBook.get(state.activeCaseCode) : null;
+			const live = !!ble.link && active && active.status === "ACCEPTED";
+			el.hidden = !live;
+			if (live) el.textContent = "Live from " + ble.link.name + ": " + (readingText(ble.last) || "waiting for a reading") + (ble.sentAt ? " · ER updated " + new Date(ble.sentAt).toLocaleTimeString([], {
+				hour: "2-digit",
+				minute: "2-digit"
+			}) : "");
+		}
+		function bleChanged(a, b) {
+			const d = (k, n) => a[k] != null && (b[k] == null || Math.abs(a[k] - b[k]) >= n);
+			return d("heart_rate", 5) || d("spo2", 2) || d("systolic_bp", 10) || d("diastolic_bp", 8);
+		}
+		function maybeSendLiveVitals() {
+			const code = state.activeCaseCode;
+			const active = code ? caseBook.get(code) : null;
+			if (!ble.link || !active || active.status !== "ACCEPTED" || state.demo) return;
+			if (!socket || !socket.connected) return;
+			if (Date.now() - ble.sentAt < BLE_SEND_MS || !bleChanged(ble.last, ble.sent)) return;
+			const vitals = {};
+			Object.keys(BLE_FIELDS).forEach((k) => {
+				if (ble.last[k] != null) vitals[k] = ble.last[k];
+			});
+			if (!Object.keys(vitals).length) return;
+			ble.sentAt = Date.now();
+			socket.emit("patient:update", {
+				case_code: code,
+				crew_token: crewTokenFor(code),
+				patient: { vitals }
+			}, (body) => {
+				if (body && body.success) {
+					ble.sent = Object.assign({}, ble.last);
+					applyLocalPatch({ vitals });
+				}
+				paintBleTrip();
+			});
+		}
+		function onBleReading(r) {
+			Object.assign(ble.last, r);
+			Object.keys(BLE_FIELDS).forEach((k) => {
+				if (r[k] == null) return;
+				const el = $(BLE_FIELDS[k]);
+				if (!el) return;
+				el.value = String(r[k]);
+				el.dispatchEvent(new win.Event("input", { bubbles: true }));
+			});
+			paintBle("Live from " + (ble.link ? ble.link.name : "monitor") + ": " + readingText(ble.last));
+			maybeSendLiveVitals();
+		}
+		async function toggleMonitor() {
+			if (ble.link) {
+				const l = ble.link;
+				ble.link = null;
+				clearInterval(ble.timer);
+				ble.timer = null;
+				try {
+					await l.disconnect();
+				} catch (_) {}
+				ble.last = {};
+				paintBle("");
+				toast("Monitor disconnected");
+				return;
+			}
+			paintBle("Looking for a monitor…");
+			try {
+				ble.link = await connectMonitor(BleClient, onBleReading, (s) => {
+					if (s.state === "connecting") paintBle("Connecting to " + s.name + "…");
+					if (s.state === "disconnected" && ble.link) {
+						ble.link = null;
+						clearInterval(ble.timer);
+						ble.timer = null;
+						paintBle("Monitor disconnected — tap Monitor to reconnect.");
+						toast("Monitor disconnected");
+					}
+				});
+				ble.sent = {};
+				ble.sentAt = 0;
+				ble.timer = setInterval(maybeSendLiveVitals, 15e3);
+				paintBle("Connected to " + ble.link.name + " — reading " + ble.link.reads.join(", ") + ".");
+				toast("Monitor connected");
+			} catch (e) {
+				ble.link = null;
+				paintBle(e && e.message || "Could not connect to the monitor.");
+			}
+		}
+		on($("bleBtn"), "click", toggleMonitor);
+		const corridor = {
+			url: null,
+			text: null
+		};
+		function publicBase() {
+			return String(env.apiRoot || "").replace(/\/api\/v1\/?$/, "") || win.location && win.location.origin || "";
+		}
+		async function openCorridor() {
+			const code = state.activeCaseCode;
+			if (state.demo) {
+				toast("Demo mode — no corridor link");
+				return;
+			}
+			if (!code) return;
+			const st = $("corStatus"), list = $("corContacts"), sms = $("corSmsBtn");
+			if (st) st.textContent = "Making the link…";
+			if (list) list.innerHTML = "";
+			if (sms) sms.hidden = true;
+			openOverlay("corridorOverlay");
+			try {
+				const b = await requestCorridor(fetcher, env.apiRoot, code, crewTokenFor(code));
+				corridor.url = publicBase() + b.path;
+				corridor.text = b.message + corridor.url;
+				const phones = (b.contacts || []).map((c) => String(c.phone).replace(/[^\d+]/g, "")).filter(Boolean);
+				if (list) list.innerHTML = (b.contacts || []).map((c) => "<li><b>" + escapeHtml(c.name) + "</b><span>" + escapeHtml(c.phone) + (c.area ? " · " + escapeHtml(c.area) : "") + "</span></li>").join("");
+				if (sms) {
+					sms.hidden = !phones.length;
+					sms.setAttribute("href", "sms:" + phones.join(",") + "?body=" + encodeURIComponent(corridor.text));
+				}
+				if (st) st.textContent = phones.length ? "Tap “Text traffic control”, then Send. The link works for " + (b.link_hours || 6) + " hours." : "No traffic-control contact is set for this area — share the link with the control room yourself. (Your administrator can add contacts.)";
+			} catch (e) {
+				if (st) st.textContent = e && e.network ? "No signal — try again." : e && e.message || "The link could not be made.";
+			}
+		}
+		on($("corridorBtn"), "click", openCorridor);
+		on($("corShareBtn"), "click", async () => {
+			if (!corridor.url) return;
+			try {
+				if (win.navigator && win.navigator.share) {
+					await win.navigator.share({
+						title: "Green corridor",
+						text: corridor.text
+					});
+					return;
+				}
+			} catch (_) {
+				return;
+			}
+			win.location.href = "sms:?body=" + encodeURIComponent(corridor.text);
+		});
+		on($("corCopyBtn"), "click", async () => {
+			if (!corridor.url) return;
+			try {
+				await win.navigator.clipboard.writeText(corridor.text);
+				toast("Link copied");
+			} catch (_) {
+				toast(corridor.url);
+			}
+		});
 		on($("tripRecenter"), "click", () => {
 			nav.userAt = 0;
 			const here = hereFor(nav.data);
@@ -6015,12 +7242,17 @@
 				[
 					"editPatientBtn",
 					"delayedBtn",
-					"continueCaseBtn"
+					"continueCaseBtn",
+					"corridorBtn"
 				].forEach((id) => {
 					const el = $(id);
 					if (el) el.hidden = arrived;
 				});
-				["editPatientBtn", "delayedBtn"].forEach((id) => {
+				[
+					"editPatientBtn",
+					"delayedBtn",
+					"corridorBtn"
+				].forEach((id) => {
 					const el = $(id);
 					if (!el) return;
 					el.disabled = !accepted;
@@ -6031,6 +7263,9 @@
 			renderRecentInto("homeRecentList", 4);
 			paintTrip();
 			paintFallbackReopen();
+			if (typeof paintBleTrip === "function") try {
+				paintBleTrip();
+			} catch (_) {}
 		}
 		function lostCase() {
 			const c = caseBook.all()[0];

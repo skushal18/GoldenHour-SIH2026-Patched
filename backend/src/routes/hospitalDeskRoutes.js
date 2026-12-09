@@ -196,6 +196,16 @@ router.get('/incidents', async (req, res, next) => {
     }) });
   } catch (e) { next(e); }
 });
+/* v10: the ER asks for a green corridor for an ambulance coming to it. */
+router.post('/corridor/:caseCode', async (req, res, next) => {
+  try {
+    const corridor = require('../services/corridorService');
+    const r = await corridor.request(req.params.caseCode, { kind: 'desk', hospital_id: Number(req.hospital.hospital_id) }, corridor.defaultDeps());
+    if (!r.ok) return res.status(r.status || 409).json({ success: false, reason: r.reason, message: r.message });
+    audit.record(req.params.caseCode, 'CORRIDOR_REQUESTED', { by: 'desk', contacts: r.contacts.length }, deskActor(req));
+    res.json({ success: true, path: r.path, contacts: r.contacts, message: r.message, link_hours: corridor.LINK_HOURS });
+  } catch (e) { next(e); }
+});
 router.get('/forecast', async (req, res, next) => {
   try {
     const f = await require('../services/forecastService').forHospital(req.hospital.hospital_id, req.hospital.name);

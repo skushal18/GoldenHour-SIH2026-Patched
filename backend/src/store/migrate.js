@@ -133,6 +133,17 @@ const TABLES = {
     updated_by VARCHAR(64) NULL,
     updated_at DATETIME NOT NULL
   )`,
+  /* v10: green corridor — traffic-control contacts (corridorService). */
+  corridor_contacts: `CREATE TABLE IF NOT EXISTS corridor_contacts (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(80) NOT NULL,
+    phone VARCHAR(20) NOT NULL,
+    area VARCHAR(80) NULL,
+    lat DOUBLE NULL,
+    lng DOUBLE NULL,
+    radius_km DOUBLE NULL,
+    created_at DATETIME NOT NULL
+  )`,
   /* v10: mass-casualty incidents (incidentService), one JSON document each. */
   incidents: `CREATE TABLE IF NOT EXISTS incidents (
     incident_id VARCHAR(20) NOT NULL PRIMARY KEY,

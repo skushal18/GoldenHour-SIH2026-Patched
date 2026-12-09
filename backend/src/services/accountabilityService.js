@@ -143,6 +143,7 @@ const SAY = {
   FALLBACK_SUGGESTED: () => 'Nearest government hospital suggested to the crew',
   HANDOVER_SIGNED: d => 'Handover signed by the ' + (d.side === 'er' ? 'ER' : 'crew') + (d.name ? ' (' + d.name + ')' : ''),
   HANDOVER_PDF: () => 'Signed handover PDF kept with the case',
+  CORRIDOR_REQUESTED: d => 'Green corridor requested by the ' + (d.by === 'desk' ? 'ER' : 'crew') + (d.contacts != null ? ' (' + d.contacts + ' traffic contact' + (d.contacts === 1 ? '' : 's') + ')' : ''),
   OUTCOME_RECORDED: d => 'ER recorded the outcome' + (d.outcome ? ': ' + d.outcome : ''),
   OUTCOME_CHANGED: d => 'ER changed the outcome' + (d.outcome ? ': ' + d.outcome : ''),
 };

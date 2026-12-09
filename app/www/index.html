@@ -54,6 +54,8 @@
   <symbol id="i-send" viewBox="0 0 24 24"><path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/><path d="m21.854 2.147-10.94 10.939"/></symbol>
   <symbol id="i-settings" viewBox="0 0 24 24"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/></symbol>
   <symbol id="i-shield-check" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="i-traffic" viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="3"/><circle cx="12" cy="7" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="17" r="1.6"/></symbol>
+  <symbol id="i-bluetooth" viewBox="0 0 24 24"><path d="m7 7 10 10-5 5V2l5 5L7 17"/></symbol>
   <symbol id="i-siren" viewBox="0 0 24 24"><path d="M7 18v-6a5 5 0 1 1 10 0v6"/><path d="M5 21a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-1a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2z"/><path d="M21 12h1"/><path d="M18.5 4.5 18 5"/><path d="M2 12h1"/><path d="M12 2v1"/><path d="m4.929 4.929.707.707"/><path d="M12 12v6"/></symbol>
   <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"/><path d="M20 2v4"/><path d="M22 4h-4"/><circle cx="4" cy="20" r="2"/></symbol>
   <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></symbol>
@@ -144,6 +146,7 @@
         <a class="trip-act" id="callBtn" hidden href="#"><svg class="i" aria-hidden="true"><use href="#i-phone"/></svg><span>Call</span></a>
         <button type="button" class="trip-act" id="editPatientBtn"><svg class="i" aria-hidden="true"><use href="#i-pencil-line"/></svg><span>Edit patient</span></button>
         <button type="button" class="trip-act" id="delayedBtn"><svg class="i" aria-hidden="true"><use href="#i-clock"/></svg><span>Delay</span></button>
+        <button type="button" class="trip-act trip-act-corridor" id="corridorBtn"><svg class="i" aria-hidden="true"><use href="#i-traffic"/></svg><span>Green corridor</span></button>
         <button type="button" class="trip-act" id="divertBtn"><svg class="i" aria-hidden="true"><use href="#i-siren"/></svg><span>Divert</span></button>
         <button type="button" class="trip-act" id="fallbackAltBtn" hidden><svg class="i" aria-hidden="true"><use href="#i-hospital"/></svg><span>Other hospitals</span></button>
         <button type="button" class="trip-act" id="chatBtn"><svg class="i" aria-hidden="true"><use href="#i-message"/></svg><span>Messages</span><b class="act-badge" id="chatBadge" hidden>0</b></button>
@@ -244,6 +247,7 @@
         <div class="active-fact fact-vital"><span>SpO<sub>2</sub></span><b id="activeSpo2">—</b></div>
       </div>
       <p class="active-case-notes" id="activeNotes">No additional notes</p>
+      <p class="ble-line ble-trip" id="bleTripLine" role="status" hidden></p>
       <div class="banner banner-good" id="arrivedBanner" hidden role="status">
         <svg class="i banner-icon" aria-hidden="true"><use href="#i-circle-check"/></svg>
         <span class="banner-text">Arrival recorded. This case is closed.</span>
@@ -393,8 +397,9 @@
     </section>
 
     <section class="card">
-      <div class="card-head"><h2>Vitals</h2><button type="button" class="mic-btn mic-wide" data-mic="vitals" aria-label="Speak the vitals"><svg class="i" aria-hidden="true"><use href="#i-mic"/></svg><span>Speak vitals</span></button></div>
+      <div class="card-head"><h2>Vitals</h2><span class="vitals-tools"><button type="button" class="mic-btn mic-wide ble-btn" id="bleBtn" aria-label="Connect a Bluetooth patient monitor"><svg class="i" aria-hidden="true"><use href="#i-bluetooth"/></svg><span>Monitor</span></button><button type="button" class="mic-btn mic-wide" data-mic="vitals" aria-label="Speak the vitals"><svg class="i" aria-hidden="true"><use href="#i-mic"/></svg><span>Speak vitals</span></button></span></div>
       <p class="card-sub">Leave anything you did not measure blank. Blank is honest; zero is a reading.</p>
+      <p class="ble-line" id="bleLine" role="status" hidden></p>
 
       <!-- One Blood Pressure control holding two separate readings. The values
            stay separate all the way to the ER board — this is layout only. -->
@@ -804,9 +809,13 @@
     <section class="card" id="appearanceCard">
       <div class="card-head"><h2><span class="head-icon" aria-hidden="true"><svg class="i"><use href="#i-sparkles"/></svg></span>Appearance</h2></div>
       <span class="field-label" id="langLabel">Language</span>
-      <div class="seg lang-seg" role="radiogroup" aria-labelledby="langLabel">
+      <div class="seg seg-wrap lang-seg lang-grid" role="radiogroup" aria-labelledby="langLabel">
         <button type="button" class="seg-btn" data-lang-choice="en" role="radio" aria-checked="true">English</button>
         <button type="button" class="seg-btn" data-lang-choice="kn" role="radio" aria-checked="false" lang="kn">ಕನ್ನಡ</button>
+        <button type="button" class="seg-btn" data-lang-choice="hi" role="radio" aria-checked="false" lang="hi">हिन्दी</button>
+        <button type="button" class="seg-btn" data-lang-choice="ta" role="radio" aria-checked="false" lang="ta">தமிழ்</button>
+        <button type="button" class="seg-btn" data-lang-choice="te" role="radio" aria-checked="false" lang="te">తెలుగు</button>
+        <button type="button" class="seg-btn" data-lang-choice="mr" role="radio" aria-checked="false" lang="mr">मराठी</button>
       </div>
       <span class="field-label" id="themeLabel">Theme</span>
       <div class="seg seg-icons" id="themeSeg" role="radiogroup" aria-labelledby="themeLabel">
@@ -924,6 +933,21 @@
     <h2 id="hoTitle">Handover — ATMIST</h2>
     <p class="sheet-sub">Read it out at the door. The ER has the same card.</p>
     <dl class="atmist" id="atmistList"></dl>
+  </div>
+</div>
+
+<div class="overlay" id="corridorOverlay" hidden role="dialog" aria-modal="true" aria-labelledby="corTitle">
+  <div class="sheet">
+    <span class="sheet-grab" aria-hidden="true"></span>
+    <button type="button" class="sheet-x" data-close="corridorOverlay" aria-label="Close"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
+    <span class="sheet-badge badge-good" aria-hidden="true"><svg class="i"><use href="#i-traffic"/></svg></span>
+    <h2 id="corTitle">Green corridor</h2>
+    <p class="sheet-sub">A private live map of this ambulance — where it is, its route and the hospital — for traffic police to clear the junctions. No patient details. It stops once you arrive.</p>
+    <ul class="cor-contacts" id="corContacts"></ul>
+    <p class="sheet-note" id="corStatus" role="status"></p>
+    <a class="btn-primary cor-sms" id="corSmsBtn" href="#" hidden><svg class="i" aria-hidden="true"><use href="#i-message"/></svg><span>Text traffic control</span></a>
+    <button type="button" class="btn-secondary" id="corShareBtn"><svg class="i" aria-hidden="true"><use href="#i-send"/></svg><span>Share the link…</span></button>
+    <button type="button" class="btn-ghost" id="corCopyBtn">Copy link</button>
   </div>
 </div>
 

@@ -141,6 +141,26 @@
     if (pts.length && !fleet.fitted) { if (pts.length === 1) fleet.map.setView(pts[0], 13); else fleet.map.fitBounds(L.latLngBounds(pts).pad(0.2), { maxZoom: 14 }); fleet.fitted = true; }
   }
   $('#fleetRefresh').addEventListener('click', loadFleet);
+  function loadCorridor() {
+    GH.api('/admin/corridor-contacts').then(function (b) {
+      $('#corRows').innerHTML = (b.contacts || []).map(function (c) {
+        return '<tr><td><b>' + esc(c.name) + '</b>' + (c.area ? '<div class="sub">' + esc(c.area) + '</div>' : '') + '</td><td>' + esc(c.phone) + '</td><td>' +
+          (c.lat == null ? 'Everywhere' : c.radius_km + ' km around ' + c.lat.toFixed(3) + ', ' + c.lng.toFixed(3)) + '</td><td><button type="button" class="c-btn c-btn-quiet" data-cor-del="' + c.id + '">Remove</button></td></tr>';
+      }).join('') || '<tr><td colspan="4" class="table-empty">No contact yet. Add the traffic-police control room for each city.</td></tr>';
+    }).catch(function (e) { $('#corRows').innerHTML = '<tr><td colspan="4" class="table-empty">' + esc(e.message) + '</td></tr>'; });
+  }
+  $('#corForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var err = $('#corError'); err.hidden = true;
+    GH.api('/admin/corridor-contacts', { method: 'POST', body: { name: $('#corName').value, phone: $('#corPhone').value, area: $('#corArea').value,
+      lat: $('#corLat').value === '' ? null : Number($('#corLat').value), lng: $('#corLng').value === '' ? null : Number($('#corLng').value), radius_km: Number($('#corRadius').value) || null } })
+      .then(function () { $('#corForm').reset(); GH.toast('Contact added'); loadCorridor(); })
+      .catch(function (e2) { err.textContent = e2.message; err.hidden = false; });
+  });
+  $('#corRows').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-cor-del]'); if (!b || !window.confirm('Remove this contact?')) return;
+    GH.api('/admin/corridor-contacts/' + b.dataset.corDel, { method: 'DELETE' }).then(loadCorridor).catch(function (e2) { GH.toast(e2.message); });
+  });
 
   /* ── surge forecast ────────────────────────────────────────────────── */
   function loadForecast() {
@@ -220,7 +240,7 @@
     show: function (tab) {
       stopAll();
       if (tab === 'incidents') { loadIncidents(); every('incidents', loadIncidents, 20000); if (inc.open) every('board', loadBoard, 15000); }
-      if (tab === 'fleet') { loadFleet(); every('fleet', loadFleet, 15000); }
+      if (tab === 'fleet') { loadFleet(); loadCorridor(); every('fleet', loadFleet, 15000); }
       if (tab === 'forecast') loadForecast();
       if (tab === 'accountability') loadAccountability();
     },

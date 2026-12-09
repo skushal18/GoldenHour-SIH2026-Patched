@@ -186,6 +186,7 @@ function toDashboardCard(record, hospitalId) {
     priority_now: record.priority_now || null,
     extras: mine && (Number(hospitalId) === Number(record.accepted_hospital_id)) ? extras.view(record) : null,
     incident: record.incident || null,
+    corridor: require('./corridorService').publicCorridor(record),
   };
 }
 
@@ -215,6 +216,7 @@ function toAmbulanceStatus(record) {
   if (record.screen && record.screen.label) body.screen = { label: record.screen.label, result: record.screen.result };
   if (record.capability_match) body.capability_match = record.capability_match;
   if (record.incident) body.incident = record.incident;
+  if (record.corridor) body.corridor = require('./corridorService').publicCorridor(record);
   if (Array.isArray(record.call_ahead) && record.call_ahead.length &&
       (record.status !== 'ACCEPTED' && record.status !== 'ARRIVED')) {
     body.call_ahead = record.call_ahead;

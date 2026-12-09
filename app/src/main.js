@@ -21,13 +21,15 @@ import {
   readAuth, writeAuth, describeDevice, signIn as ambSignIn, heartbeat as ambHeartbeat, saveCrew as ambSaveCrew,
   signOut as ambSignOut, fetchRoute, isSignedOut, nextStep, formatDistance, metres,
   fetchFallback, sendDivert, mapsUrl, fetchNearbyCapacity, sendCaseMessage, setCrewCheck,
-  signHandover, handoverPdfLink, fetchIncidents,
+  signHandover, handoverPdfLink, fetchIncidents, requestCorridor,
 } from './modules/ambulance.js';
 import {
   fastEdScore, strokeVerdict, cardiacVerdict, traumaVerdict, buildScreen, parseSpokenVitals, atmistRows,
   tickerItem, tickerTone, familySms, smsHref, sameLocalDay,
 } from './modules/coord.js';
 import { SpeechRecognition } from '@capacitor-community/speech-recognition';
+import { BleClient } from '@capacitor-community/bluetooth-le';
+import { connectMonitor } from './modules/ble-vitals.js';
 
 import {
   MAX_IMAGES, VITAL_KEYS, DEMO_CASE_TYPES, CATEGORY_LABELS,
@@ -1957,6 +1959,133 @@ function boot(win, doc) {
     finally { b.classList.remove('is-listening'); }
   });
 
+  /* -- v10: Bluetooth patient monitor -----------------------------------
+     A monitor that speaks the standard Bluetooth health profiles fills the
+     vitals as it measures. Once a hospital has accepted, changed readings
+     go to the ER as a patient update, at most once a minute, so the ER
+     watches the same numbers the crew does (and a patient getting worse
+     raises the usual alert there). */
+  const ble = { link: null, last: {}, sentAt: 0, sent: {}, timer: null };
+  const BLE_FIELDS = { systolic_bp: 'systolicBp', diastolic_bp: 'diastolicBp', heart_rate: 'heartRate', spo2: 'spo2' };
+  const BLE_SEND_MS = 60000;
+  function paintBle(text) {
+    const on = !!ble.link;
+    const line = $('bleLine');
+    if (line) { line.hidden = !text; line.textContent = text || ''; line.classList.toggle('is-live', on); }
+    const btn = $('bleBtn');
+    if (btn) { btn.classList.toggle('is-on', on); const sp = btn.querySelector('span'); if (sp) sp.textContent = on ? 'Disconnect' : 'Monitor'; }
+    paintBleTrip();
+  }
+  function readingText(r) {
+    const bits = [];
+    if (r.heart_rate != null) bits.push('HR ' + r.heart_rate);
+    if (r.spo2 != null) bits.push('SpO₂ ' + r.spo2 + '%');
+    if (r.systolic_bp != null) bits.push('BP ' + r.systolic_bp + '/' + (r.diastolic_bp != null ? r.diastolic_bp : '—'));
+    if (r.temperature_c != null) bits.push(r.temperature_c + ' °C');
+    return bits.join(' · ');
+  }
+  function paintBleTrip() {
+    const el = $('bleTripLine'); if (!el) return;
+    const active = state.activeCaseCode ? caseBook.get(state.activeCaseCode) : null;
+    const live = !!ble.link && active && active.status === 'ACCEPTED';
+    el.hidden = !live;
+    if (live) el.textContent = 'Live from ' + ble.link.name + ': ' + (readingText(ble.last) || 'waiting for a reading') + (ble.sentAt ? ' · ER updated ' + new Date(ble.sentAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '');
+  }
+  function bleChanged(a, b) {
+    const d = (k, n) => a[k] != null && (b[k] == null || Math.abs(a[k] - b[k]) >= n);
+    return d('heart_rate', 5) || d('spo2', 2) || d('systolic_bp', 10) || d('diastolic_bp', 8);
+  }
+  function maybeSendLiveVitals() {
+    const code = state.activeCaseCode;
+    const active = code ? caseBook.get(code) : null;
+    if (!ble.link || !active || active.status !== 'ACCEPTED' || state.demo) return;
+    if (!socket || !socket.connected) return;
+    if (Date.now() - ble.sentAt < BLE_SEND_MS || !bleChanged(ble.last, ble.sent)) return;
+    const vitals = {};
+    Object.keys(BLE_FIELDS).forEach(k => { if (ble.last[k] != null) vitals[k] = ble.last[k]; });
+    if (!Object.keys(vitals).length) return;
+    ble.sentAt = Date.now();
+    socket.emit('patient:update', { case_code: code, crew_token: crewTokenFor(code), patient: { vitals } }, body => {
+      if (body && body.success) { ble.sent = Object.assign({}, ble.last); applyLocalPatch({ vitals }); }
+      paintBleTrip();
+    });
+  }
+  function onBleReading(r) {
+    Object.assign(ble.last, r);
+    /* The form, while it is open, fills from the monitor. */
+    Object.keys(BLE_FIELDS).forEach(k => {
+      if (r[k] == null) return;
+      const el = $(BLE_FIELDS[k]); if (!el) return;
+      el.value = String(r[k]); el.dispatchEvent(new win.Event('input', { bubbles: true }));
+    });
+    paintBle('Live from ' + (ble.link ? ble.link.name : 'monitor') + ': ' + readingText(ble.last));
+    maybeSendLiveVitals();
+  }
+  async function toggleMonitor() {
+    if (ble.link) {
+      const l = ble.link; ble.link = null; clearInterval(ble.timer); ble.timer = null;
+      try { await l.disconnect(); } catch (_) {}
+      ble.last = {}; paintBle(''); toast('Monitor disconnected');
+      return;
+    }
+    paintBle('Looking for a monitor…');
+    try {
+      ble.link = await connectMonitor(BleClient, onBleReading, s => {
+        if (s.state === 'connecting') paintBle('Connecting to ' + s.name + '…');
+        if (s.state === 'disconnected' && ble.link) { ble.link = null; clearInterval(ble.timer); ble.timer = null; paintBle('Monitor disconnected — tap Monitor to reconnect.'); toast('Monitor disconnected'); }
+      });
+      ble.sent = {}; ble.sentAt = 0;
+      ble.timer = setInterval(maybeSendLiveVitals, 15000);
+      paintBle('Connected to ' + ble.link.name + ' — reading ' + ble.link.reads.join(', ') + '.');
+      toast('Monitor connected');
+    } catch (e) {
+      ble.link = null;
+      paintBle((e && e.message) || 'Could not connect to the monitor.');
+    }
+  }
+  on($('bleBtn'), 'click', toggleMonitor);
+
+  /* -- v10: green corridor -------------------------------------------------
+     One tap makes a private live map for traffic police and opens a ready
+     text message to the traffic-control contacts for this area. The crew
+     presses Send; nothing is sent behind their back. */
+  const corridor = { url: null, text: null };
+  function publicBase() { return String(env.apiRoot || '').replace(/\/api\/v1\/?$/, '') || (win.location && win.location.origin) || ''; }
+  async function openCorridor() {
+    const code = state.activeCaseCode;
+    if (state.demo) { toast('Demo mode — no corridor link'); return; }
+    if (!code) return;
+    const st = $('corStatus'), list = $('corContacts'), sms = $('corSmsBtn');
+    if (st) st.textContent = 'Making the link…';
+    if (list) list.innerHTML = '';
+    if (sms) sms.hidden = true;
+    openOverlay('corridorOverlay');
+    try {
+      const b = await requestCorridor(fetcher, env.apiRoot, code, crewTokenFor(code));
+      corridor.url = publicBase() + b.path;
+      corridor.text = b.message + corridor.url;
+      const phones = (b.contacts || []).map(c => String(c.phone).replace(/[^\d+]/g, '')).filter(Boolean);
+      if (list) list.innerHTML = (b.contacts || []).map(c => '<li><b>' + escapeHtml(c.name) + '</b><span>' + escapeHtml(c.phone) + (c.area ? ' · ' + escapeHtml(c.area) : '') + '</span></li>').join('');
+      if (sms) { sms.hidden = !phones.length; sms.setAttribute('href', 'sms:' + phones.join(',') + '?body=' + encodeURIComponent(corridor.text)); }
+      if (st) st.textContent = phones.length ? 'Tap “Text traffic control”, then Send. The link works for ' + (b.link_hours || 6) + ' hours.'
+        : 'No traffic-control contact is set for this area — share the link with the control room yourself. (Your administrator can add contacts.)';
+    } catch (e) {
+      if (st) st.textContent = e && e.network ? 'No signal — try again.' : ((e && e.message) || 'The link could not be made.');
+    }
+  }
+  on($('corridorBtn'), 'click', openCorridor);
+  on($('corShareBtn'), 'click', async () => {
+    if (!corridor.url) return;
+    try {
+      if (win.navigator && win.navigator.share) { await win.navigator.share({ title: 'Green corridor', text: corridor.text }); return; }
+    } catch (_) { return; }
+    win.location.href = 'sms:?body=' + encodeURIComponent(corridor.text);
+  });
+  on($('corCopyBtn'), 'click', async () => {
+    if (!corridor.url) return;
+    try { await win.navigator.clipboard.writeText(corridor.text); toast('Link copied'); } catch (_) { toast(corridor.url); }
+  });
+
   on($('tripRecenter'), 'click', () => {
     nav.userAt = 0;
     const here = hereFor(nav.data);
@@ -2683,13 +2812,13 @@ function boot(win, doc) {
       const banner = $('arrivedBanner');
       if (banner) banner.hidden = !arrived;
       /* Once the case is closed, the transit controls are noise. */
-      ['editPatientBtn', 'delayedBtn', 'continueCaseBtn'].forEach(id => {
+      ['editPatientBtn', 'delayedBtn', 'continueCaseBtn', 'corridorBtn'].forEach(id => {
         const el = $(id); if (el) el.hidden = arrived;
       });
       /* Editing a patient and reporting a delay both need a hospital that has
          accepted — the server refuses either before that, and there is no
          point letting a crew fill in a form only to be told so afterwards. */
-      ['editPatientBtn', 'delayedBtn'].forEach(id => {
+      ['editPatientBtn', 'delayedBtn', 'corridorBtn'].forEach(id => {
         const el = $(id);
         if (!el) return;
         el.disabled = !accepted;
@@ -2700,6 +2829,7 @@ function boot(win, doc) {
     renderRecentInto('homeRecentList', 4);
     paintTrip();
     paintFallbackReopen();
+    if (typeof paintBleTrip === "function") { try { paintBleTrip(); } catch (_) {} }
   }
   /* v9.8: the government-hospital suggestion stays one tap away after the
      crew closes it (for two hours, until they head somewhere). */
