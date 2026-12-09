@@ -1,6 +1,8 @@
-# GoldenHour — backend contract (v3)
+# GoldenHour — backend contract (v10)
 
-Two endpoints. That's the whole surface the ambulance app touches.
+Sections 1–3 are the original contract: the case list, sending a case and
+watching it. Section 4 adds what v10 sends beside it, and section 5 lists the
+crew endpoints used once a case exists.
 
 Base URL is `<server>/api/v1`. The server is resolved from
 `app/www/config.js` (`SERVER_BASE`), or from the page origin when the app is
@@ -122,11 +124,15 @@ implausible value can still reach you — treat these as sanity limits.
 ### Expected response
 
 ```json
-{ "id": 45, "hospitals_notified": 3, "status": "PENDING" }
+{ "id": "GH-2026-0045", "crew_token": "…", "hospitals_notified": 3, "status": "PENDING",
+  "priority": "RED", "expires_at": "2026-12-09T10:03:00Z", "call_ahead": [], "incident": null }
 ```
 
 `id` is required — the app polls it. `hospitals_notified` drives the
-"Sent to N nearby hospitals" line.
+"Sent to N nearby hospitals" line. `crew_token` must be kept: every later
+call about this case sends it as `X-Crew-Token` (section 5). `call_ahead` lists
+the nearest directory hospitals with phone numbers when nobody on GoldenHour is
+in range; `incident` echoes the mass-casualty tag (section 4).
 
 ### What the backend must do
 
@@ -173,3 +179,52 @@ tap-to-call button; when `lat`/`lng` are present it shows a Navigate button
 that opens the phone's maps app.
 
 A failed poll is not fatal — the app simply tries again on the next tick.
+
+---
+
+## 4. v10 keys sent beside the original body
+
+These are optional; an older app that leaves them out still works.
+
+| key | meaning |
+|---|---|
+| header `X-Client-Request-Id` (or `client_request_id`) | idempotency key. A retried send (offline outbox, double tap) returns the first case and its crew token instead of making a second case, for `REQUEST_IDEMPOTENCY_TTL_MS` |
+| `screen` | the stroke (FAST-ED, onset), heart (STEMI, ROSC) or trauma (criteria, burns %) screen, built by `buildScreen()` in `app/src/modules/coord.js`. A positive screen narrows matching to hospitals tagged for that care |
+| `handover` | ATMIST: `{ minutes_ago, mechanism, injuries, treatment: [] }` |
+| `image_tags` | one tag per entry of `images` — `ecg`, `wound`, `scene`, `medication`, `other`; ECGs are sorted first |
+| `incident_id` | an open mass-casualty incident near the ambulance (from `GET /ambulance/incidents`) |
+| `mci_triage` | `IMMEDIATE`, `DELAYED` or `MINOR`. `IMMEDIATE` raises the case to RED; triage never lowers the priority computed from the vitals. Ignored without a valid `incident_id` |
+
+The crew still never sends `priority` and never names a hospital.
+
+---
+
+## 5. Crew endpoints during a case
+
+All under `/requests/{id}` and all need `X-Crew-Token`. A wrong token and a
+missing case get the same answer.
+
+| call | what it does |
+|---|---|
+| `POST …/position` | GPS fix (HTTP fallback for the `ambulance:position` socket event) |
+| `GET …/route` | road route, steps and ETA to the accepting hospital |
+| `POST …/cancel` · `POST …/arrived` | end the case |
+| `GET …/divert-reasons` · `POST …/divert` | hand the case to another hospital on the way |
+| `POST …/message` | message the ER (quick replies or text) |
+| `POST …/checklist` | the crew checklist ticks |
+| `POST …/sign` | the crew's handover signature (PNG data URL and name), after arrival, once |
+| `POST …/handover-pdf/link` → `GET …/handover-pdf?ticket=` | a five-minute ticket so the phone's viewer can open the signed PDF |
+| `POST …/corridor` | green-corridor link and the traffic-control contacts for where the ambulance is (after acceptance) |
+| `GET …/ice` | ICE servers for a video call (STUN + TURN credentials valid 1 hour) |
+| `GET …/fallback` | nearest directory hospitals with phone numbers when nobody accepted |
+
+Signed-in ambulance (Bearer token from `POST /auth/ambulance/pair`):
+`GET /ambulance/me`, `POST /ambulance/heartbeat` (device report and last
+position, used by Fleet status), `PUT /ambulance/crew`,
+`GET /ambulance/incidents` (open incidents near the phone),
+`GET /ambulance/nearby-capacity` (the live beds ticker), `POST /ambulance/sign-out`.
+
+Socket.IO: after `case:follow` with the crew token the phone sends
+`ambulance:position`, `ambulance:delayed`, `ambulance:arrived`,
+`patient:update`, and exchanges `call:signal` with the accepting desk.
+

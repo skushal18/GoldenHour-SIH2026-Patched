@@ -22,6 +22,12 @@ Account `109933871250`, region **ap-southeast-2 (Sydney)** only. Everything is o
                                                    DATA         ▼
                                                   RDS for MySQL 8.4  goldenhour-db  db.t4g.micro, 20 GB gp3,
                                                   encrypted, private subnets (no internet route), not public
+
+   VIDEO RELAY  phone ◀──── WebRTC media (only when a direct path fails) ────▶ ER desk browser
+                                    │ UDP/TCP 3478 · UDP 49160–49250
+                                    ▼
+                EC2 goldenhour-turn  t4g.micro · EIP 52.64.218.123 · coturn 4.19.2 in Docker
+                (shares TURN_SECRET with the app via Secrets Manager; never relays to private addresses)
 ```
 
 ## Resources
@@ -35,7 +41,7 @@ Account `109933871250`, region **ap-southeast-2 (Sydney)** only. Everything is o
 | | S3 site bucket | `goldenhour-web-109933871250` (private, OAC only, TLS only) |
 | Application | Beanstalk application / environment | `goldenhour` / `goldenhour-prod` |
 | | Environment URL (origin) | `goldenhour-109933871250.ap-southeast-2.elasticbeanstalk.com` → EIP `32.236.253.166` (EB-managed) |
-| | Instance | `i-0ed3b145e455266b1` (t4g.micro, replaced by Beanstalk as needed) |
+| | Instance | `i-0dbaad13e731b907d` (t4g.micro, replaced by Beanstalk as needed — and on every wake from sleep) |
 | | Platform | Node.js 24 on 64-bit Amazon Linux 2023 6.12.5, managed minor updates Sun 20:30 UTC |
 | | Security group | `sg-0284eb2e3c59d7d95` `goldenhour-app` — TCP 80 from `pl-b8a742d1` (CloudFront origin-facing) only; EB's default SG disabled |
 | | IAM | `goldenhour-eb-service` (service role), `goldenhour-eb-instance` (instance role + profile: web tier, SSM, read the two secrets) |
@@ -43,13 +49,19 @@ Account `109933871250`, region **ap-southeast-2 (Sydney)** only. Everything is o
 | Data | RDS instance | `goldenhour-db` — MySQL 8.4, `goldenhour-db.ctsiws0ykcw6.ap-southeast-2.rds.amazonaws.com:3306`, database `goldenhour` |
 | | Subnets | `subnet-0bba6ea31cc784de8` (172.31.48.0/24, 2a), `subnet-0a11f797a7b564ab1` (172.31.49.0/24, 2b), route table `rtb-0ef431677349397cc` (local only) |
 | | Security group | `sg-03d8f1252503db775` `goldenhour-db` — TCP 3306 from `goldenhour-app` only |
+| Video relay | EC2 instance | `i-05a7b24e588029aea` `goldenhour-turn` — t4g.micro (`TurnInstanceType`), Amazon Linux 2023 arm64, 8 GB gp3, subnet `subnet-0b54a93d67430e5c3` (2a) |
+| | Elastic IP | `52.64.218.123` (`TurnAddress` output; the app gets it as `TURN_HOST`, port `TURN_PORT=3478`) |
+| | Security group | `sg-0443917b6c471ae9a` — UDP+TCP 3478 and UDP 49160–49250 from anywhere (TURN needs it; every allocation needs an HMAC credential) |
+| | IAM | `goldenhour-turn` role + instance profile: SSM, read `goldenhour/app` (for `TURN_SECRET`) |
+| | Service | systemd `goldenhour-turn` → Docker container `coturn` (`coturn/coturn:4.19.2`, host network, `--use-auth-secret`, realm `goldenhour`, denied peers: 0/8, 10/8, 100.64/10, 127/8, 169.254/16, 172.16/12, 192.168/16, 224/3) |
 | Secrets | RDS master secret (RDS-managed, rotates) | `rds!db-7647de29-71bc-434c-b64c-9c589e28a673` |
-| | App secret | `goldenhour/app` — `JWT_SECRET` (48 random bytes), `SUPER_ADMIN_USERNAME`, `SUPER_ADMIN_PASSWORD`; filled once by Lambda `goldenhour-secret-seeder` |
+| | App secret | `goldenhour/app` — `JWT_SECRET` (48 random bytes), `SUPER_ADMIN_USERNAME`, `SUPER_ADMIN_PASSWORD`, `TURN_SECRET` (relay credentials); filled by Lambda `goldenhour-secret-seeder`, which adds a missing key without changing the others |
+| | Android signing | `goldenhour/android-signing` — the release keystore for the signed APK (used by the APK workflow, not by the server) |
 | Monitoring | Health probe | Lambda `goldenhour-health-probe`, every 5 min (rule `goldenhour-health-probe`), GET `/health`, fails unless healthy on MySQL |
 | | Alarms → SNS `goldenhour-alerts` (email) | `goldenhour-health-failing` (2 failed probes), `goldenhour-db-cpu-high` (>80 % 15 min), `goldenhour-db-storage-low` (<2 GiB) |
 | | Budget | `goldenhour-monthly` US$20 — email at 80 % and 100 % actual, 100 % forecast |
-| Sleep / wake | Sleeper | Lambda `goldenhour-idle-sleeper`, every 15 min (rule `goldenhour-idle-sleeper`) — after `IdleStopMinutes` (120) without a request: instance → 0, RDS stopped, probe paused |
-| | Waker | Lambda `goldenhour-waker` behind CloudFront `/wake` (function URL, OAC `goldenhour-waker`) — starts RDS and the instance |
+| Sleep / wake | Sleeper | Lambda `goldenhour-idle-sleeper`, every 15 min (rule `goldenhour-idle-sleeper`) — after `IdleStopMinutes` (120) without a request: instance → 0, RDS stopped, video relay stopped, probe paused |
+| | Waker | Lambda `goldenhour-waker` behind CloudFront `/wake` (function URL, OAC `goldenhour-waker`) — starts RDS, the instance and the video relay |
 | Deploy | Artifacts bucket | `goldenhour-artifacts-109933871250` (`backend/*.zip`, `cfn/goldenhour.yaml`) |
 
 No secret value is in the code, git, the template, stack outputs, environment variables or logs: the Beanstalk environment holds only the two secret **ARNs** and `backend/src/start.js` reads them at boot with the instance role (`backend/src/config/awsSecrets.js`). A rotated RDS password reaches the connection pool within 5 minutes without a restart.
@@ -69,8 +81,8 @@ No secret value is in the code, git, the template, stack outputs, environment va
 
 ## Sleeps when idle, wakes on demand
 
-- After **2 hours** with no real request (any API call or new realtime connection — `/health` does not count) the sleeper scales the Beanstalk instance to **0**, stops **RDS** and pauses the health probe.
-- While asleep the static pages still load; the API answers **504** within ~4 s. The ER desk, the admin console and the ambulance app then call **`/wake`** (at most once a minute) and show "GoldenHour is starting up…". The waker starts RDS and the instance; the app answers again after **~8–10 minutes** and the pages reconnect by themselves.
+- After **2 hours** with no real request (any API call or new realtime connection — `/health` does not count) the sleeper scales the Beanstalk instance to **0**, stops **RDS** and the **video relay**, and pauses the health probe.
+- While asleep the static pages still load; the API answers **504** within ~4 s. The ER desk, the admin console and the ambulance app then call **`/wake`** (at most once a minute) and show "GoldenHour is starting up…". The waker starts RDS, the instance and the relay (the relay is ready in about a minute); the app answers again after **~8–10 minutes** and the pages reconnect by themselves.
 - A case sent from the ambulance app while asleep waits in the app's outbox and is sent when the server is back.
 - The instance usually boots before the database; the app waits for it (`DB_WAIT_SECONDS=1800`, retrying every 10 s) instead of exiting. Measured on production from deep sleep, including a database that was still shutting down: about 9½ minutes.
 - An open ER desk polls every 10 s, so it keeps the stack awake — close desk screens you are not using.
@@ -87,19 +99,24 @@ No secret value is in the code, git, the template, stack outputs, environment va
 | Public IPv4 (EB Elastic IP) | 3.65 |
 | RDS db.t4g.micro MySQL ($0.025/h) | 18.25 |
 | RDS 20 GB gp3 ($0.138/GB) | 2.76 |
-| Secrets Manager (2 secrets) | 0.80 |
+| Video relay t4g.micro ($0.0106/h) | 7.74 |
+| Relay 8 GB gp3 root volume | 0.77 |
+| Public IPv4 (relay Elastic IP, charged while stopped too) | 3.65 |
+| Secrets Manager (3 secrets) | 1.20 |
 | CloudWatch logs + 3 alarms, Lambda, S3, CloudFront (free allowance), Budgets | ~1.10 |
-| **Running all month** | **≈ 35** |
-| **Asleep** (EIP, RDS storage, secrets) | **≈ 4** |
+| **Running all month** | **≈ 47** |
+| **Asleep** (two IPv4 addresses, volumes, RDS storage, secrets) | **≈ 9** |
 
-With the 2-hour idle sleep you pay roughly US$4 plus about US$0.05 per hour it is awake (≈ US$12/month at 8 hours a day). MySQL 8.4 (not 8.0) on purpose: 8.0 left standard support on 31 July 2026 and would add RDS Extended Support charges (≈ US$150/month for this instance); the template also sets `EngineLifecycleSupport: open-source-rds-extended-support-disabled`.
+With the 2-hour idle sleep you pay roughly US$9 plus about US$0.05 per hour it is awake (≈ US$20/month at 8 hours a day). Relay data transfer out is billed per GB beyond the free allowance; a relayed video call uses roughly 0.5–1 GB per hour, and most calls go direct. MySQL 8.4 (not 8.0) on purpose: 8.0 left standard support on 31 July 2026 and would add RDS Extended Support charges (≈ US$150/month for this instance); the template also sets `EngineLifecycleSupport: open-source-rds-extended-support-disabled`.
 
-**Free plan limit:** automated backups are capped at **1 day** on the AWS Free plan (RDS refused 7). After upgrading the account to the Paid plan (the credit still applies), update the stack with `DbBackupRetentionDays=7`.
+**Free plan limits:** only free-tier instance types can be launched (`t4g.micro` / `t4g.small` here — `t4g.nano` was refused for the relay), and automated backups are capped at **1 day** (RDS refused 7). After upgrading the account to the Paid plan (the credit still applies), update the stack with `DbBackupRetentionDays=7`.
 
 ## Operating
 
 - **Logs**: CloudWatch → Log groups → `/aws/elasticbeanstalk/goldenhour-prod/var/log/web.stdout.log` (app), `.../nginx/access.log`.
 - **Shell**: EC2 → instance → Connect → Session Manager. App in `/var/app/current`; `sudo systemctl restart web`.
+- **Video relay**: Session Manager on `goldenhour-turn` (or SSM Run Command): `systemctl is-active goldenhour-turn`, `sudo docker logs --tail 50 coturn`, `sudo systemctl restart goldenhour-turn`. The relay reads `TURN_SECRET` at start, so restart it after changing the secret (and redeploy the app). To prove an allocation works, run `turnutils_uclient` inside the container (`sudo docker exec coturn turnutils_uclient …`) with a credential made from `TURN_SECRET`; a laptop on a network that blocks UDP cannot test it, and browsers there fall back to TURN over TCP 3478.
+- **Hospital systems (FHIR / HL7)**: admin console → Network capacity → *Automatic bed counts* lists each key's last message and result. A key lost by the hospital is revoked and re-issued there.
 - **Hospitals**: the `hospitals` table is the network. `HOSPITAL_SEED_ON_BOOT=true` loads `data/hospitals/network_hospitals.csv` into an empty table at boot; by hand: `cd /var/app/current && npm --prefix backend run seed:hospitals` (idempotent). Add more from the admin console → Directory → *Add hospitals from the national list*.
 - **End-to-end check** (on the instance, via Session Manager or SSM Run Command): `cd /var/app/current && eval "$(/opt/elasticbeanstalk/bin/get-config environment | node -e 'const e=JSON.parse(require("fs").readFileSync(0,"utf8"));for(const[k,v] of Object.entries(e))console.log("export "+k+"="+JSON.stringify(String(v)))')" && node backend/scripts/e2e-aws.js https://d1k7k7ahunvfhc.cloudfront.net` — it never prints a secret, and leaves the administrator as it found it.
 

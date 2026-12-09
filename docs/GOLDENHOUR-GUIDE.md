@@ -13,7 +13,7 @@
 | Server status | https://d1k7k7ahunvfhc.cloudfront.net/health | Administrator |
 | Wake the server | https://d1k7k7ahunvfhc.cloudfront.net/wake | Anyone (see "Sleeping" below) |
 
-The admin console and the ER desk share one sign-in page: the account decides which opens. An administrator lands on the console; a hospital login lands on its own ER desk.
+The admin console (`/admin/`) and the ER desk (`/hospital/`) are separate sites with their own sign-in: an administrator signs in only on the console, a hospital login only on its ER desk. Traffic police open green-corridor links (`/corridor/?t=…`) without signing in.
 
 ## Sign in as administrator (first time)
 
@@ -91,7 +91,7 @@ Every ambulance has its own login. A case can only be sent from a signed-in ambu
 
 ## Sleeping (saves money)
 
-After **2 hours with no use**, GoldenHour puts its server to sleep and stops the database. Pages still open; the first sign-in, desk or ambulance request wakes it, and it is back in **about 8–10 minutes** (the page says it is starting up and reconnects by itself). A case sent from the ambulance app while it sleeps waits in the app and is sent once the server is up. An open ER desk keeps it awake. To wake it ahead of a demo, open https://d1k7k7ahunvfhc.cloudfront.net/wake and wait 10 minutes.
+After **2 hours with no use**, GoldenHour puts its server to sleep and stops the database and the video-call relay. Pages still open; the first sign-in, desk or ambulance request wakes it, and it is back in **about 8–10 minutes** (the page says it is starting up and reconnects by itself). A case sent from the ambulance app while it sleeps waits in the app and is sent once the server is up. An open ER desk keeps it awake. To wake it ahead of a demo, open https://d1k7k7ahunvfhc.cloudfront.net/wake and wait 10 minutes.
 
 ## Android APK: debug and signed release
 
@@ -138,7 +138,7 @@ The top bar shows the **date and time**. **Today** lists every patient accepted 
 - **ATMIST handover**: when it happened, mechanism, injuries and treatment given, sent with the case. The **Handover** button on the trip screen shows the full card to read out at the bay.
 - **Photo tags**: tag each photo (ECG, wound, scene, medication, other). ECGs go first.
 - **Voice input**: the microphone buttons fill notes and vitals by speaking (*"BP 120 over 80, pulse 96, SpO2 94"*).
-- **Display** (Settings): **Sunlight** (high contrast for daylight), **Night** (dark) and **Large buttons**. **Language**: English or ಕನ್ನಡ.
+- **Display** (Settings): **Sunlight** (high contrast for daylight), **Night** (dark) and **Large buttons**. **Language**: six languages (see *Languages* below).
 - **On the trip**: the ER's bay, teams and get-ready ticks; **Messages** with the ER; the **crew checklist** (patient secured, monitor on, oxygen, IV access, family told…); **Tell family** opens an SMS to the relative's number with where the patient is going.
 - **Arriving**: within 300 m of the hospital a full-screen card shows the bay and the handover.
 - **Offline map**: the APK keeps the map tiles it has shown, so the map still draws with no signal (up to about 2,500 tiles). The web version needs a connection.
@@ -149,10 +149,6 @@ The top bar shows the **date and time**. **Today** lists every patient accepted 
 - **Benchmarks**: per hospital, acceptance rate, time to accept, warning before arrival and **offload time against the 30-minute standard**, for any date range. **Weekly report** opens a printable report (Print → Save as PDF) to send to the district health officer.
 - **Capability tags** (Hospital accounts → Options → Matching): thrombolysis, thrombectomy, cath lab, trauma centre, neurosurgery, burns, paediatric, obstetric. The field screens use these to pick hospitals.
 - **Today** on the Live tab: arrivals across the network since midnight, with time and hospital.
-
-## Language (ಕನ್ನಡ)
-
-Every screen — app, ER desk, admin and the start page — can switch to Kannada: in the app under **Settings → Language** (or on the sign-in screen), on the desk and console in the account menu or on the sign-in page. The choice is remembered on that device. Case codes, names and numbers stay as they are. The Kannada wording should be reviewed by a native speaker before wide rollout.
 
 ## Phone alerts (ER desk)
 
@@ -205,7 +201,7 @@ When many patients come from one place at once (a bus crash, a fire, a building 
 
 ## Languages
 
-GoldenHour speaks **English, ಕನ್ನಡ (Kannada), हिन्दी (Hindi), தமிழ் (Tamil), తెలుగు (Telugu) and मराठी (Marathi)** — the ambulance app, the ER desk and the admin console alike. In the app: **Settings → Appearance → Language**. On the desk and admin console: the **Language** button (account menu, or under the sign-in form) opens the list. The choice is remembered on that device. Case codes, names, numbers and medical abbreviations (BP, ECG, STEMI, GCS…) stay as they are. Translations are in `i18n-<code>.js` next to each page — reviewed wording is welcome.
+GoldenHour speaks **English, ಕನ್ನಡ (Kannada), हिन्दी (Hindi), தமிழ் (Tamil), తెలుగు (Telugu) and मराठी (Marathi)** — the ambulance app, the ER desk and the admin console alike. In the app: **Settings → Appearance → Language**. On the desk and admin console: the **Language** button (account menu, or under the sign-in form) opens the list. The choice is remembered on that device. Case codes, names, numbers and medical abbreviations (BP, ECG, STEMI, GCS…) stay as they are. Translations are in `i18n-<code>.js` next to each page; the wording in every language other than English should be reviewed by a native speaker before wide rollout — corrections are welcome.
 
 ## Bluetooth patient monitor (ambulance app)
 

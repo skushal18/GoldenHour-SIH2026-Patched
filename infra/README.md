@@ -2,11 +2,11 @@
 
 | File | What |
 |---|---|
-| `goldenhour.yaml` | The whole stack (CloudFormation): network, RDS, secrets, Beanstalk, S3 + CloudFront, monitoring, budget, optional GitHub OIDC deploy role |
+| `goldenhour.yaml` | The whole stack (CloudFormation): network, RDS, secrets, Beanstalk, S3 + CloudFront, the video-call relay (TURN on EC2), monitoring, budget, optional GitHub OIDC deploy role |
 | `eb/` | Copied into the Beanstalk bundle: `Procfile` (`node backend/src/start.js`) and `.platform/nginx/` (WebSocket upgrade, 13 MB bodies) |
 | `scripts/build.sh` | Builds `dist/backend.zip` (Beanstalk bundle) and `dist/web/` (front-ends for S3) |
 | `scripts/deploy.sh` | Deploys the checkout with the AWS CLI (same steps as `.github/workflows/deploy-aws.yml`) |
-| `scripts/power.sh` | `stop` / `start` / `status` — sleep or wake by hand |
+| `scripts/power.sh` | `stop` / `start` / `status` — sleep or wake by hand (app instance, database and video relay) |
 | `scripts/pack-web.js` | Packs `dist/web` into one JSON file, for sessions that can upload one file but not run `aws s3 sync` |
 
 The resources, IDs, costs and how to operate them are in [`deploy/aws/README.md`](../deploy/aws/README.md).
@@ -18,9 +18,12 @@ Region **ap-southeast-2** for every command (`export AWS_REGION=ap-southeast-2`)
 ```bash
 # 1. The stack (~20 min: RDS ~10, Beanstalk ~3, CloudFront ~5)
 aws cloudformation deploy --stack-name goldenhour --template-file infra/goldenhour.yaml \
+  --s3-bucket goldenhour-artifacts-<acct> --s3-prefix cfn \
   --capabilities CAPABILITY_NAMED_IAM --tags Project=GoldenHour
-#    The template is under the 51,200-byte inline limit; for CreateStack with --template-url,
-#    upload it first (aws s3 cp infra/goldenhour.yaml s3://goldenhour-artifacts-<acct>/cfn/).
+#    The template (~60 KB) is over CloudFormation's 51,200-byte inline limit, so it goes through
+#    S3 (on a brand-new account, create that bucket first). For an update, a change set is
+#    safer: upload the template, create-change-set --template-url … with UsePreviousValue=true
+#    for every parameter you are not changing, review it, then execute it.
 
 # 2. The application (backend to Beanstalk, front-ends to S3, CloudFront invalidation)
 infra/scripts/deploy.sh
@@ -36,7 +39,8 @@ Parameters worth knowing (defaults in brackets):
 | `DbEngineVersion` [`8.4`] | MySQL 8.4 LTS — do not use 8.0 (Extended Support charges) |
 | `DbBackupRetentionDays` [`1`] | the Free plan allows 1; set 7 on the Paid plan |
 | `HospitalSeedOnBoot` [`true`] | seed `data/hospitals/network_hospitals.csv` into an empty table |
-| `IdleStopMinutes` [`120`] | sleep (instance 0, RDS stopped) after this long without a request; `/wake` or any page visit starts it again |
+| `IdleStopMinutes` [`120`] | sleep (instance 0, RDS and the relay stopped) after this long without a request; `/wake` or any page visit starts it again |
+| `TurnInstanceType` [`t4g.micro`] | the video-call relay; must be a free-tier type on the Free plan |
 | `GitHubOidc` [`none`] | `create` (also creates the OIDC provider) or `existing`; blocked by the org SCP today |
 | `AlertEmail`, `MonthlyBudgetUsd` [`20`] | alarms and budget |
 
