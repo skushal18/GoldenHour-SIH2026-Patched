@@ -52,11 +52,11 @@ jobs:
       - name: Install Android SDK packages
         run: |
               yes | "$ANDROID_HOME"/cmdline-tools/latest/bin/sdkmanager --licenses
-              # Capacitor 9 compiles against Android 37. The Android Gradle
-              # Plugin installs the build-tools version it needs by itself.
-              "$ANDROID_HOME"/cmdline-tools/latest/bin/sdkmanager \
-                 "platform-tools" \
-                 "platforms;android-37"
+              # Capacitor 9 compiles against Android 37. With the licences
+              # accepted, the Android Gradle Plugin downloads that platform and
+              # the build-tools it needs by itself, under whatever package name
+              # the SDK repository uses, so neither is named here.
+              "$ANDROID_HOME"/cmdline-tools/latest/bin/sdkmanager "platform-tools"
 
       # `npm ci` installs @capacitor/cli into app/node_modules/.bin, so the
       # `cap` used below is this project's pinned version. Nothing here depends
