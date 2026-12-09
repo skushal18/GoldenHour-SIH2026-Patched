@@ -498,7 +498,7 @@ Resources:
           exec docker run --name coturn --network host --rm coturn/coturn:4.19.2 -n \
             --listening-port=3478 --fingerprint --use-auth-secret --static-auth-secret="$SECRET" --realm=goldenhour \
             --external-ip="$PUBLIC/$PRIVATE" --min-port=49160 --max-port=49250 \
-            --no-tls --no-dtls --no-cli --no-multicast-peers --no-loopback-peers --stale-nonce=600 \
+            --no-tls --no-multicast-peers --stale-nonce=600 \
             --user-quota=12 --total-quota=90 --log-file=stdout --simple-log \
             --denied-peer-ip=0.0.0.0-0.255.255.255 --denied-peer-ip=10.0.0.0-10.255.255.255 \
             --denied-peer-ip=100.64.0.0-100.127.255.255 --denied-peer-ip=127.0.0.0-127.255.255.255 \
