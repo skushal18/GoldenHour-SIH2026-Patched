@@ -25,6 +25,7 @@ const COLUMNS = [
   'arrived_at', 'minutes_accept_to_arrival', 'crew_eta_minutes', 'route_eta_minutes', 'route_km',
   'eta_error_minutes', 'crew_eta_error_minutes', 'gps_fixes', 'gps_approx_pct', 'delays_reported', 'patient_updates', 'age_band',
   'offload_minutes', 'deteriorated', 'screen_result', 'capability_matched', 'messages', 'teams_activated',
+  'outcome', 'screen_confirmed', 'final_category', 'handover_signed',
 ];
 /* Ambulance offload: arrival at the hospital → patient handed over. The
    common standard (e.g. California) is 90 % within 30 minutes. */
@@ -90,6 +91,11 @@ function rowFor(r, evts) {
     capability_matched: r.capability_match ? !!r.capability_match.matched : null,
     messages: Array.isArray(r.messages) ? r.messages.length : 0,
     teams_activated: Array.isArray(r.teams) ? r.teams.map(t => t.team).join(' ') : '',
+    /* v10: what happened next (recorded by the ER), and the signed handover. */
+    outcome: r.outcome ? r.outcome.code : null,
+    screen_confirmed: r.outcome ? r.outcome.screen_confirmed : null,
+    final_category: r.outcome ? r.outcome.final_category : null,
+    handover_signed: !!r.handover_pdf,
     _arrived: !!arrivedAt,
   };
 }
@@ -129,6 +135,16 @@ function summarise(rows) {
       return { median: round1(pct(o, 50)), p90: round1(pct(o, 90)), samples: o.length,
         within_standard_pct: o.length ? Math.round((o.filter(x => x <= OFFLOAD_STANDARD_MIN).length / o.length) * 100) : null, standard_minutes: OFFLOAD_STANDARD_MIN }; })(),
     deteriorated: rows.filter(r => r.deteriorated).length,
+    outcomes: (() => {
+      const arrived = rows.filter(r => r._arrived), recorded = arrived.filter(r => r.outcome);
+      const counts = {}; for (const r of recorded) counts[r.outcome] = (counts[r.outcome] || 0) + 1;
+      const judged = rows.filter(r => r.screen_result && (r.screen_confirmed === 'yes' || r.screen_confirmed === 'no'));
+      return { arrived: arrived.length, recorded: recorded.length,
+        recorded_pct: arrived.length ? Math.round((recorded.length / arrived.length) * 100) : null, counts,
+        screen_confirmed_pct: judged.length ? Math.round((judged.filter(r => r.screen_confirmed === 'yes').length / judged.length) * 100) : null,
+        screen_judged: judged.length,
+        handover_signed: rows.filter(r => r.handover_signed).length };
+    })(),
   };
 }
 
@@ -162,7 +178,7 @@ async function load(q) {
 async function benchmarks(q = {}) {
   const { from, to, records, byCase } = await load(q);
   const per = new Map();
-  const slot = (id, name) => { if (!per.has(id)) per.set(id, { hospital_id: id, name: name || ('Hospital #' + id), offered: 0, accepted: 0, declined: 0, tta: [], offload: [], lead: [], arrived: 0 }); return per.get(id); };
+  const slot = (id, name) => { if (!per.has(id)) per.set(id, { hospital_id: id, name: name || ('Hospital #' + id), offered: 0, accepted: 0, declined: 0, tta: [], offload: [], lead: [], arrived: 0, outcomes: 0, signed: 0 }); return per.get(id); };
   for (const r of records) {
     const row = rowFor(r, byCase.get(r.case_code) || []);
     for (const t of r.targets || []) {
@@ -176,6 +192,8 @@ async function benchmarks(q = {}) {
       if (row.offload_minutes != null) h.offload.push(row.offload_minutes);
       if (row.minutes_accept_to_arrival != null) h.lead.push(row.minutes_accept_to_arrival);
       if (row.arrived_at) h.arrived++;
+      if (row.arrived_at && row.outcome) h.outcomes++;
+      if (row.handover_signed) h.signed++;
     }
   }
   const hospitals = Array.from(per.values()).map(h => ({
@@ -185,6 +203,8 @@ async function benchmarks(q = {}) {
     median_offload_minutes: round1(pct(h.offload, 50)), offload_samples: h.offload.length,
     offload_within_standard_pct: h.offload.length ? Math.round((h.offload.filter(x => x <= OFFLOAD_STANDARD_MIN).length / h.offload.length) * 100) : null,
     median_warning_minutes: round1(pct(h.lead, 50)),
+    outcome_recorded_pct: h.arrived ? Math.round((h.outcomes / h.arrived) * 100) : null,
+    handover_signed_pct: h.arrived ? Math.round((h.signed / h.arrived) * 100) : null,
   })).sort((a, b) => b.offered - a.offered);
   return { from: from.toISOString(), to: to.toISOString(), standard_minutes: OFFLOAD_STANDARD_MIN, hospitals };
 }

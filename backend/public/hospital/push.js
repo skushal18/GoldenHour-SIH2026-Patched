@@ -13,6 +13,8 @@
   var GH = window.GH;
   var $ = GH.$, esc = GH.esc;
   var LABEL_KEY = 'goldenhour.desk.pushLabel';
+  var TEAMS_KEY = 'goldenhour.desk.pushTeams';
+  function myTeams() { try { var t = JSON.parse(localStorage.getItem(TEAMS_KEY) || '[]'); return Array.isArray(t) ? t : []; } catch (_) { return []; } }
 
   function supported() {
     return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window && window.isSecureContext !== false;
@@ -29,7 +31,7 @@
   }
   function withTz(filter) {
     var f = filter || {};
-    return { cats: f.cats || null, quiet: !!f.quiet, from: f.from || '22:00', to: f.to || '07:00', tz_offset: new Date().getTimezoneOffset() };
+    return { cats: f.cats || null, quiet: !!f.quiet, from: f.from || '22:00', to: f.to || '07:00', tz_offset: new Date().getTimezoneOffset(), teams: myTeams() };
   }
   function registration() {
     return navigator.serviceWorker.register('sw.js', { scope: './' }).then(function () { return navigator.serviceWorker.ready; });
@@ -96,6 +98,7 @@
   }
 
   /* ── The sheet ──────────────────────────────────────────────────────── */
+  var teamLabels = {};
   function render(filter) {
     var body = $('#sheetBody');
     if (!supported()) {
@@ -122,6 +125,8 @@
               : '<label class="push-label">Name this device <input class="c-input" id="pushLabel" maxlength="60" value="' + esc(label) + '" placeholder="e.g. Resus nurse phone"></label>' +
                 '<div class="sheet-actions"><button type="button" class="c-btn c-btn-primary" id="pushOn">Turn on alerts here</button></div>') +
         '</div>' +
+        (Object.keys(teamLabels).length ? '<h4 class="push-h">Team calls on this device</h4><p class="sheet-muted push-teams-sub">When the desk activates one of these teams for a case, this device is alerted too.</p><div class="chips push-teams">' +
+          Object.keys(teamLabels).map(function (k) { var on = myTeams().indexOf(k) !== -1; return '<button type="button" class="chip' + (on ? ' is-on' : '') + '" data-push-team="' + esc(k) + '" aria-pressed="' + on + '">' + esc(teamLabels[k]) + '</button>'; }).join('') + '</div>' : '') +
         '<h4 class="push-h">Devices with alerts on (' + devices.length + ')</h4>' +
         (devices.length ? '<ul class="push-list">' + devices.map(function (d) {
           return '<li' + (d.id === myId ? ' class="is-me"' : '') + '><div><b>' + esc(d.label || 'Device') + (d.id === myId ? ' <em>this device</em>' : '') + '</b><span>' + esc(d.service || '') + ' · ' + (d.last_ok_at ? 'last alert ' + esc(GH.ago(d.last_ok_at)) : 'no alert yet') + '</span></div>' +
@@ -131,11 +136,21 @@
     }).catch(function (e) { body.innerHTML = '<p class="sheet-muted">' + esc(e.message) + '</p>'; });
   }
 
-  function sheet(filter) {
+  function sheet(filter, labels) {
+    teamLabels = labels || {};
     GH.openSheet('Phone alerts', '');
     render(filter);
     $('#sheetBody').onclick = function (e) {
       var t = e.target;
+      var tb = t.closest('[data-push-team]');
+      if (tb) {
+        var k = tb.getAttribute('data-push-team'), list = myTeams(), i = list.indexOf(k);
+        if (i === -1) list.push(k); else list.splice(i, 1);
+        try { localStorage.setItem(TEAMS_KEY, JSON.stringify(list)); } catch (_) {}
+        tb.classList.toggle('is-on', i === -1); tb.setAttribute('aria-pressed', i === -1);
+        syncFilter(filter);
+        return;
+      }
       if (t.closest('#pushOn')) {
         var btn = t.closest('#pushOn'); btn.disabled = true; btn.textContent = 'Turning on…';
         var label = (($('#pushLabel') || {}).value || '').trim() || defaultLabel();

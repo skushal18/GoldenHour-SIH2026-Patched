@@ -132,3 +132,47 @@ Object.assign(window.GH_KN, {
 window.GH_KN_PATTERNS.push([/^Devices with alerts on \((\d+)\)$/, 'ಎಚ್ಚರಿಕೆ ಆನ್ ಇರುವ ಸಾಧನಗಳು ($1)']);
 window.GH_KN_PATTERNS.push([/^(.+) · last alert (.+)$/, '$1 · ಕೊನೆಯ ಎಚ್ಚರಿಕೆ $2']);
 window.GH_KN_PATTERNS.push([/^(.+) · no alert yet$/, '$1 · ಇನ್ನೂ ಎಚ್ಚರಿಕೆ ಇಲ್ಲ']);
+/* v10: outcomes, signed handover, on-duty roster */
+Object.assign(window.GH_KN, {
+  "Record outcome": "ಫಲಿತಾಂಶ ದಾಖಲಿಸಿ",
+  "Update outcome": "ಫಲಿತಾಂಶ ನವೀಕರಿಸಿ",
+  "Save outcome": "ಫಲಿತಾಂಶ ಉಳಿಸಿ",
+  "Outcome": "ಫಲಿತಾಂಶ",
+  "Pick what happened first": "ಮೊದಲು ಏನಾಯಿತು ಎಂದು ಆಯ್ಕೆಮಾಡಿ",
+  "Outcome saved — the crew can see it": "ಫಲಿತಾಂಶ ಉಳಿಸಲಾಗಿದೆ — ಸಿಬ್ಬಂದಿ ಅದನ್ನು ನೋಡಬಹುದು",
+  "Final diagnosis group (optional)": "ಅಂತಿಮ ರೋಗನಿರ್ಣಯ ಗುಂಪು (ಐಚ್ಛಿಕ)",
+  "Not sure": "ಖಚಿತವಿಲ್ಲ",
+  "Admitted to a ward": "ವಾರ್ಡ್‌ಗೆ ದಾಖಲಿಸಲಾಗಿದೆ", "Admitted to ICU": "ICU ಗೆ ದಾಖಲಿಸಲಾಗಿದೆ",
+  "Taken to theatre (surgery)": "ಶಸ್ತ್ರಚಿಕಿತ್ಸಾ ಕೊಠಡಿಗೆ ಕರೆದೊಯ್ಯಲಾಗಿದೆ", "Cath lab / thrombectomy": "ಕ್ಯಾತ್ ಲ್ಯಾಬ್ / ಥ್ರಾಂಬೆಕ್ಟಮಿ",
+  "Transferred to another hospital": "ಮತ್ತೊಂದು ಆಸ್ಪತ್ರೆಗೆ ವರ್ಗಾಯಿಸಲಾಗಿದೆ", "Discharged from the ER": "ತುರ್ತು ವಿಭಾಗದಿಂದ ಬಿಡುಗಡೆ",
+  "Died in the ER": "ತುರ್ತು ವಿಭಾಗದಲ್ಲಿ ಮೃತಪಟ್ಟರು", "Left against advice": "ಸಲಹೆಯ ವಿರುದ್ಧ ಹೊರಟರು",
+  "Sign handover": "ಹಸ್ತಾಂತರಕ್ಕೆ ಸಹಿ ಮಾಡಿ",
+  "Handover PDF": "ಹಸ್ತಾಂತರ PDF",
+  "Sign": "ಸಹಿ ಮಾಡಿ",
+  "Signed": "ಸಹಿ ಮಾಡಲಾಗಿದೆ",
+  "Sign here": "ಇಲ್ಲಿ ಸಹಿ ಮಾಡಿ",
+  "Your name": "ನಿಮ್ಮ ಹೆಸರು",
+  "Type your name": "ನಿಮ್ಮ ಹೆಸರು ಟೈಪ್ ಮಾಡಿ",
+  "Sign in the box first": "ಮೊದಲು ಚೌಕದಲ್ಲಿ ಸಹಿ ಮಾಡಿ",
+  "Patient handed over": "ರೋಗಿಯನ್ನು ಹಸ್ತಾಂತರಿಸಲಾಗಿದೆ",
+  "Crew signed · sign now": "ಸಿಬ್ಬಂದಿ ಸಹಿ ಮಾಡಿದ್ದಾರೆ · ಈಗ ಸಹಿ ಮಾಡಿ",
+  "Signed · waiting for the crew": "ಸಹಿ ಮಾಡಲಾಗಿದೆ · ಸಿಬ್ಬಂದಿಗಾಗಿ ಕಾಯುತ್ತಿದೆ",
+  "Signed — waiting for the crew": "ಸಹಿ ಮಾಡಲಾಗಿದೆ — ಸಿಬ್ಬಂದಿಗಾಗಿ ಕಾಯುತ್ತಿದೆ",
+  "Signed — the handover PDF is ready": "ಸಹಿ ಮಾಡಲಾಗಿದೆ — ಹಸ್ತಾಂತರ PDF ಸಿದ್ಧವಾಗಿದೆ",
+  "The crew has not signed yet — they sign on their phone.": "ಸಿಬ್ಬಂದಿ ಇನ್ನೂ ಸಹಿ ಮಾಡಿಲ್ಲ — ಅವರು ತಮ್ಮ ಫೋನ್‌ನಲ್ಲಿ ಸಹಿ ಮಾಡುತ್ತಾರೆ.",
+  "Confirms the patient was handed over to your ER as described on the card. When both sides have signed, GoldenHour keeps a PDF with the case.": "ಕಾರ್ಡ್‌ನಲ್ಲಿ ವಿವರಿಸಿದಂತೆ ರೋಗಿಯನ್ನು ನಿಮ್ಮ ತುರ್ತು ವಿಭಾಗಕ್ಕೆ ಹಸ್ತಾಂತರಿಸಲಾಗಿದೆ ಎಂದು ಖಚಿತಪಡಿಸುತ್ತದೆ. ಎರಡೂ ಕಡೆ ಸಹಿ ಮಾಡಿದಾಗ, GoldenHour ಪ್ರಕರಣದೊಂದಿಗೆ PDF ಇಟ್ಟುಕೊಳ್ಳುತ್ತದೆ.",
+  "Teams & contacts": "ತಂಡಗಳು ಮತ್ತು ಸಂಪರ್ಕಗಳು",
+  "Every day": "ಪ್ರತಿದಿನ",
+  "On duty": "ಕರ್ತವ್ಯದಲ್ಲಿ", "on duty": "ಕರ್ತವ್ಯದಲ್ಲಿ", "Off shift": "ಪಾಳಿಯಲ್ಲಿಲ್ಲ", "off shift": "ಪಾಳಿಯಲ್ಲಿಲ್ಲ",
+  "Team calls": "ತಂಡದ ಕರೆಗಳು",
+  "Trauma": "ಗಾಯ", "Cardiac": "ಹೃದಯ", "Stroke": "ಪಾರ್ಶ್ವವಾಯು", "Neuro": "ನರ", "Breathing": "ಉಸಿರಾಟ", "Children": "ಮಕ್ಕಳು",
+  "Obstetric": "ಪ್ರಸೂತಿ", "Metabolic": "ಚಯಾಪಚಯ", "Poisoning": "ವಿಷ", "Allergy": "ಅಲರ್ಜಿ", "Other": "ಇತರ",
+  "Outcome recorded": "ಫಲಿತಾಂಶ ದಾಖಲಾಗಿದೆ", "Handover signed": "ಹಸ್ತಾಂತರಕ್ಕೆ ಸಹಿ", "Arrivals with an ER outcome": "ತುರ್ತು ವಿಭಾಗದ ಫಲಿತಾಂಶವಿರುವ ಆಗಮನಗಳು",
+  "Handovers signed by both sides": "ಎರಡೂ ಕಡೆ ಸಹಿ ಮಾಡಿದ ಹಸ್ತಾಂತರಗಳು",
+});
+window.GH_KN_PATTERNS.push([/^Outcome: (.+)$/, 'ಫಲಿತಾಂಶ: $1']);
+window.GH_KN_PATTERNS.push([/^Outcome · (.+)$/, 'ಫಲಿತಾಂಶ · $1']);
+window.GH_KN_PATTERNS.push([/^Signed handover · (.+)$/, 'ಸಹಿ ಮಾಡಿದ ಹಸ್ತಾಂತರ · $1']);
+window.GH_KN_PATTERNS.push([/^Sign the handover · (.+)$/, 'ಹಸ್ತಾಂತರಕ್ಕೆ ಸಹಿ ಮಾಡಿ · $1']);
+window.GH_KN_PATTERNS.push([/^Not saved — (.+)$/, 'ಉಳಿಸಲಾಗಿಲ್ಲ — $1']);
+window.GH_KN_PATTERNS.push([/^Not signed — (.+)$/, 'ಸಹಿ ಆಗಿಲ್ಲ — $1']);

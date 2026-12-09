@@ -119,6 +119,14 @@ router.put('/hospitals/:id/capabilities', async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+/* v10: the signed handover PDF of any case, for the administrator. */
+router.get('/cases/:code/handover-pdf', async (req, res, next) => {
+  try {
+    const r = await require('../services/caseExtrasService').handoverPdf(req.params.code, { kind: 'admin' });
+    if (!r.ok) return res.status(r.status || 409).json({ success: false, reason: r.reason, message: r.message });
+    res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': 'inline; filename="' + r.filename + '"', 'X-Content-SHA256': r.sha256, 'Cache-Control': 'private, no-store' }).send(r.content);
+  } catch (e) { next(e); }
+});
 router.get('/benchmarks', async (req, res, next) => {
   try { res.json(Object.assign({ success: true }, await metrics.benchmarks({ from: req.query.from, to: req.query.to }))); } catch (e) { next(e); }
 });

@@ -191,3 +191,30 @@ Object.assign(window.GH_KN, {
   "Pick a case type to broadcast": "ಕಳುಹಿಸಲು ಪ್ರಕರಣ ಪ್ರಕಾರ ಆಯ್ಕೆಮಾಡಿ", "Trauma & injury": "ಗಾಯಗಳು", "Heart": "ಹೃದಯ",
 });
 window.GH_KN_PATTERNS.push([/^Ready to broadcast · (.+)$/, 'ಕಳುಹಿಸಲು ಸಿದ್ಧ · $1']);
+/* v10: signed handover and the ER's outcome */
+Object.assign(window.GH_KN, {
+  "Sign handover": "ಹಸ್ತಾಂತರಕ್ಕೆ ಸಹಿ ಮಾಡಿ",
+  "Sign the handover": "ಹಸ್ತಾಂತರಕ್ಕೆ ಸಹಿ ಮಾಡಿ",
+  "Handover PDF": "ಹಸ್ತಾಂತರ PDF",
+  "Clear signature": "ಸಹಿ ಅಳಿಸಿ",
+  "Sign here": "ಇಲ್ಲಿ ಸಹಿ ಮಾಡಿ",
+  "Name": "ಹೆಸರು", "Role": "ಪಾತ್ರ", "Your name": "ನಿಮ್ಮ ಹೆಸರು", "e.g. EMT, Paramedic": "ಉದಾ. EMT, ಪ್ಯಾರಾಮೆಡಿಕ್",
+  "You confirm the patient was handed to the ER. When the ER signs too, both signatures go into a PDF kept with the case.": "ರೋಗಿಯನ್ನು ತುರ್ತು ವಿಭಾಗಕ್ಕೆ ಹಸ್ತಾಂತರಿಸಲಾಗಿದೆ ಎಂದು ನೀವು ಖಚಿತಪಡಿಸುತ್ತೀರಿ. ತುರ್ತು ವಿಭಾಗವೂ ಸಹಿ ಮಾಡಿದಾಗ, ಎರಡೂ ಸಹಿಗಳು ಪ್ರಕರಣದೊಂದಿಗೆ ಇರಿಸಲಾದ PDF ಗೆ ಹೋಗುತ್ತವೆ.",
+  "Sign once the ER has taken the patient.": "ತುರ್ತು ವಿಭಾಗ ರೋಗಿಯನ್ನು ತೆಗೆದುಕೊಂಡ ನಂತರ ಸಹಿ ಮಾಡಿ.",
+  "Type the name of the person signing.": "ಸಹಿ ಮಾಡುವವರ ಹೆಸರು ಟೈಪ್ ಮಾಡಿ.",
+  "Sign in the box first.": "ಮೊದಲು ಚೌಕದಲ್ಲಿ ಸಹಿ ಮಾಡಿ.",
+  "Saving…": "ಉಳಿಸಲಾಗುತ್ತಿದೆ…",
+  "Signed — waiting for the ER": "ಸಹಿ ಮಾಡಲಾಗಿದೆ — ತುರ್ತು ವಿಭಾಗಕ್ಕಾಗಿ ಕಾಯುತ್ತಿದೆ",
+  "Signed — the handover PDF is ready": "ಸಹಿ ಮಾಡಲಾಗಿದೆ — ಹಸ್ತಾಂತರ PDF ಸಿದ್ಧವಾಗಿದೆ",
+  "Handover signed": "ಹಸ್ತಾಂತರಕ್ಕೆ ಸಹಿ",
+  "No signal — not signed. Try again.": "ಸಿಗ್ನಲ್ ಇಲ್ಲ — ಸಹಿ ಆಗಿಲ್ಲ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
+  "Admitted to a ward": "ವಾರ್ಡ್‌ಗೆ ದಾಖಲಿಸಲಾಗಿದೆ", "Admitted to ICU": "ICU ಗೆ ದಾಖಲಿಸಲಾಗಿದೆ",
+  "Taken to theatre (surgery)": "ಶಸ್ತ್ರಚಿಕಿತ್ಸಾ ಕೊಠಡಿಗೆ ಕರೆದೊಯ್ಯಲಾಗಿದೆ", "Cath lab / thrombectomy": "ಕ್ಯಾತ್ ಲ್ಯಾಬ್ / ಥ್ರಾಂಬೆಕ್ಟಮಿ",
+  "Transferred to another hospital": "ಮತ್ತೊಂದು ಆಸ್ಪತ್ರೆಗೆ ವರ್ಗಾಯಿಸಲಾಗಿದೆ", "Discharged from the ER": "ತುರ್ತು ವಿಭಾಗದಿಂದ ಬಿಡುಗಡೆ",
+  "Died in the ER": "ತುರ್ತು ವಿಭಾಗದಲ್ಲಿ ಮೃತಪಟ್ಟರು", "Left against advice": "ಸಲಹೆಯ ವಿರುದ್ಧ ಹೊರಟರು",
+});
+window.GH_KN_PATTERNS.push([/^ER outcome: (.+)$/, 'ತುರ್ತು ವಿಭಾಗದ ಫಲಿತಾಂಶ: $1']);
+window.GH_KN_PATTERNS.push([/^ER: (.+)$/, 'ತುರ್ತು ವಿಭಾಗ: $1']);
+window.GH_KN_PATTERNS.push([/^You signed as (.+)\. Waiting for the ER to sign\.$/, 'ನೀವು $1 ಆಗಿ ಸಹಿ ಮಾಡಿದ್ದೀರಿ. ತುರ್ತು ವಿಭಾಗದ ಸಹಿಗಾಗಿ ಕಾಯುತ್ತಿದೆ.']);
+window.GH_KN_PATTERNS.push([/^(.+) \(ER\) has signed\. Add your signature\.$/, '$1 (ತುರ್ತು ವಿಭಾಗ) ಸಹಿ ಮಾಡಿದ್ದಾರೆ. ನಿಮ್ಮ ಸಹಿ ಸೇರಿಸಿ.']);
+window.GH_KN_PATTERNS.push([/^Handover signed by (.+) and (.+) \(ER\)\.$/, 'ಹಸ್ತಾಂತರಕ್ಕೆ $1 ಮತ್ತು $2 (ತುರ್ತು ವಿಭಾಗ) ಸಹಿ ಮಾಡಿದ್ದಾರೆ.']);

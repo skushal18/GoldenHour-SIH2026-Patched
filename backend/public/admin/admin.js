@@ -195,6 +195,14 @@
     if (!capMap.fitted && pts.length) { capMap.map.fitBounds(L.latLngBounds(pts).pad(0.2), { maxZoom: 13 }); capMap.fitted = true; }
   }
 
+  /* v10: what the ER recorded, and the signed handover PDF. */
+  var ER_OUTCOMES = { admitted_ward: 'Admitted to a ward', icu: 'Admitted to ICU', theatre: 'Taken to theatre', cath_lab: 'Cath lab / thrombectomy',
+    transferred_out: 'Transferred out', discharged: 'Discharged from the ER', died: 'Died in the ER', left: 'Left against advice' };
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('[data-pdf]');
+    if (b) GH.openFile('/admin/cases/' + encodeURIComponent(b.getAttribute('data-pdf')) + '/handover-pdf');
+  });
+
   /* ── v9.8: benchmarks + the weekly report ──────────────────────────────── */
   function benQuery() {
     if (!$('#benTo').value) { var t = new Date(); $('#benTo').value = isoDay(t); $('#benFrom').value = isoDay(new Date(t.getTime() - 6 * 86400000)); }
@@ -208,9 +216,11 @@
           '<td>' + (h.accept_rate_pct == null ? '—' : h.accept_rate_pct + '%') + '</td><td>' + (h.median_seconds_to_accept == null ? '—' : GH.secs(h.median_seconds_to_accept)) + '</td>' +
           '<td>' + (h.median_offload_minutes == null ? '—' : h.median_offload_minutes + ' min') + '</td>' +
           '<td>' + (h.offload_within_standard_pct == null ? '<span class="sub">no handovers</span>' : '<span class="bench-pill ' + (bad ? 'is-bad' : 'is-good') + '">' + h.offload_within_standard_pct + '%</span>') + '</td>' +
-          '<td>' + (h.median_warning_minutes == null ? '—' : h.median_warning_minutes + ' min') + '</td></tr>';
-      }).join('') || '<tr><td colspan="9" class="table-empty">No cases in this period.</td></tr>';
-    }).catch(function (e) { $('#benRows').innerHTML = '<tr><td colspan="9" class="table-empty">' + esc(e.message) + '</td></tr>'; });
+          '<td>' + (h.median_warning_minutes == null ? '—' : h.median_warning_minutes + ' min') + '</td>' +
+          '<td>' + (h.outcome_recorded_pct == null ? '—' : h.outcome_recorded_pct + '%') + '</td>' +
+          '<td>' + (h.handover_signed_pct == null ? '—' : h.handover_signed_pct + '%') + '</td></tr>';
+      }).join('') || '<tr><td colspan="11" class="table-empty">No cases in this period.</td></tr>';
+    }).catch(function (e) { $('#benRows').innerHTML = '<tr><td colspan="11" class="table-empty">' + esc(e.message) + '</td></tr>'; });
   }
 
   /* ── v9.8: clock + today's arrivals ───────────────────────────────────── */
@@ -784,13 +794,18 @@
         tile(mins(s.minutes_accept_to_arrival && s.minutes_accept_to_arrival.median), 'Median warning before arrival', (s.arrived || 0) + ' arrivals recorded') +
         tile(s.eta_error_minutes && s.eta_error_minutes.mean_abs != null ? '± ' + s.eta_error_minutes.mean_abs + ' min' : '—', 'Road-route ETA accuracy',
           s.eta_error_minutes && s.eta_error_minutes.samples ? 'average miss, ' + s.eta_error_minutes.samples + ' cases' : 'needs arrivals with a route') +
-        tile(s.gps ? s.gps.cases_with_fixes + ' / ' + s.gps.of_accepted : '—', 'Accepted cases with live GPS', s.gps && s.gps.median_approx_pct != null ? 'median ' + s.gps.median_approx_pct + '% approximate fixes' : '');
+        tile(s.gps ? s.gps.cases_with_fixes + ' / ' + s.gps.of_accepted : '—', 'Accepted cases with live GPS', s.gps && s.gps.median_approx_pct != null ? 'median ' + s.gps.median_approx_pct + '% approximate fixes' : '') +
+        tile(s.outcomes && s.outcomes.recorded_pct != null ? s.outcomes.recorded_pct + '%' : '—', 'Arrivals with an ER outcome',
+          s.outcomes ? s.outcomes.recorded + ' of ' + s.outcomes.arrived + ' · ' + s.outcomes.handover_signed + ' signed handovers' +
+            (s.outcomes.screen_confirmed_pct != null ? ' · screen confirmed ' + s.outcomes.screen_confirmed_pct + '%' : '') : '');
       var rows = (b.cases || []).slice().reverse().map(function (c) {
         var outcome = { ARRIVED: ['Arrived', 'status-active'], ACCEPTED: ['En route', 'status-change'], PENDING: ['Waiting', 'status-pending'],
           EXPIRED: ['Expired', 'status-locked'], CANCELLED: ['Cancelled', 'status-disabled'] }[c.status] || [c.status, 'status-disabled'];
         return '<tr><td><div class="mono">' + esc(c.case_code) + '</div><div class="sub">' + esc(GH.dateTime(c.created_at)) + '</div></td>' +
           '<td><span class="prio prio-' + esc(String(c.priority || '').toLowerCase()) + '">' + esc(c.priority || '—') + '</span><div class="sub">' + esc(c.case_category || '') + '</div></td>' +
-          '<td><span class="status ' + outcome[1] + '">' + esc(outcome[0]) + '</span>' + (c.declines ? '<div class="sub">' + c.declines + ' declined</div>' : '') + '</td>' +
+          '<td><span class="status ' + outcome[1] + '">' + esc(outcome[0]) + '</span>' + (c.declines ? '<div class="sub">' + c.declines + ' declined</div>' : '') +
+            (c.outcome ? '<div class="sub">ER: ' + esc(ER_OUTCOMES[c.outcome] || c.outcome) + '</div>' : '') +
+            (c.handover_signed ? '<button type="button" class="link-btn" data-pdf="' + esc(c.case_code) + '">Handover PDF</button>' : '') + '</td>' +
           '<td>' + esc(c.ambulance || '—') + '</td><td>' + esc(c.accepted_hospital || '—') + '</td>' +
           '<td>' + secs(c.seconds_to_accept) + '</td><td>' + mins(c.minutes_accept_to_arrival) + '</td>' +
           '<td>' + (c.eta_error_minutes == null ? '—' : (c.eta_error_minutes > 0 ? '+' : '') + c.eta_error_minutes + ' min') + '</td>' +

@@ -152,6 +152,14 @@ const crewPost = (fetcher, url, crewToken, body) => call(fetcher, url, { method:
 export function sendCaseMessage(fetcher, apiRoot, caseCode, crewToken, text) {
   return crewPost(fetcher, apiRoot + '/requests/' + encodeURIComponent(caseCode) + '/message', crewToken, { text });
 }
+/** v10: the crew's signature on the handover, once the patient has arrived. */
+export function signHandover(fetcher, apiRoot, caseCode, crewToken, sig) {
+  return crewPost(fetcher, apiRoot + '/requests/' + encodeURIComponent(caseCode) + '/sign', crewToken, sig);
+}
+/** A five-minute link to the signed handover PDF, for the phone's own viewer. */
+export function handoverPdfLink(fetcher, apiRoot, caseCode, crewToken) {
+  return crewPost(fetcher, apiRoot + '/requests/' + encodeURIComponent(caseCode) + '/handover-pdf/link', crewToken, {});
+}
 export function setCrewCheck(fetcher, apiRoot, caseCode, crewToken, item, done) {
   return crewPost(fetcher, apiRoot + '/requests/' + encodeURIComponent(caseCode) + '/checklist', crewToken, { item, done });
 }
