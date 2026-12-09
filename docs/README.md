@@ -4,10 +4,14 @@
 
 | file | what it covers |
 |---|---|
+| [`../README.md`](../README.md) | what GoldenHour does, security, configuration, the full API and realtime event list, limits |
+| [`GOLDENHOUR-GUIDE.md`](GOLDENHOUR-GUIDE.md) | links and the user guide for administrators, ER desks and crews — every feature, step by step |
+| [`../deploy/aws/README.md`](../deploy/aws/README.md) | the live AWS deployment: resource IDs, sleep/wake, video relay, costs, operating runbook |
+| [`../infra/README.md`](../infra/README.md) | the CloudFormation template and the build / deploy / power scripts |
 | [`../QUICKSTART.md`](../QUICKSTART.md) | the demo-day runbook: two laptops, one Wi-Fi, ten minutes |
 | [`../DEPLOYMENT.md`](../DEPLOYMENT.md) | local MySQL setup, and deploying to a real server |
-| [`ARCHITECTURE.md`](ARCHITECTURE.md) | how the two repos were merged, the broadcast lifecycle, first-accept-wins, the design system |
-| [`ambulance-app-api-contract.md`](ambulance-app-api-contract.md) | the exact payload the ambulance app sends, and the rules the backend must honour |
+| [`ARCHITECTURE.md`](ARCHITECTURE.md) | the broadcast lifecycle, first-accept-wins, tracking, persistence, and the v10 services (incidents, forecast, corridor, video calls, FHIR / HL7) |
+| [`ambulance-app-api-contract.md`](ambulance-app-api-contract.md) | the exact payload the ambulance app sends, the rules the backend must honour, and the crew endpoints used during a trip |
 | [`screenshots/`](screenshots/) | captures of the running system |
 
 ## Historical
@@ -23,6 +27,7 @@ Where they disagree with the files above, the files above are right.
 | `GoldenHour_Deployment_Documentation.pdf` | `../DEPLOYMENT.md` |
 | `GoldenHour_Environment_Config.pdf` | `../backend/.env.example` |
 | `GoldenHour_API_Documentation.pdf` | `ambulance-app-api-contract.md` + the API table in `../README.md` |
-| `GoldenHour_Database_Documentation.pdf` | `../backend/database/schema.sql` (now includes the `broadcasts` and `broadcast_targets` tables) |
+| `GoldenHour_Database_Documentation.pdf` | `../backend/database/schema.sql` (core tables) and `../backend/src/store/migrate.js` (every table, created or upgraded at boot) |
 | `GoldenHour_API_Screenshots.pdf` | `screenshots/` |
+| `AUDIT-AND-REDESIGN-PLAN.md`, `REBUILD-NOTES.md` | built; see the files above |
 | `GoldenHour-Master-Doc-v3.md` | the original product brief for the ambulance app — still useful for intent, not for structure |

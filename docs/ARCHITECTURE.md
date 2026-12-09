@@ -4,6 +4,8 @@ How the two repositories were merged, what was added, and where the seams are.
 
 > **v7 status — read this first.** Every hospital now signs in (`DESK_AUTH=jwt` is the default and production refuses anything else); a desk's hospital comes from its login, never from its IP. The IP / `?hospital=` identity and the "two laptops" described below survive only as an opt-in LAN rehearsal mode (`DESK_AUTH=ip`). Hospitals live in the MySQL `hospitals` table (`backend/src/services/directoryService.js`); accounts use one-time activation codes; the stack runs on AWS (S3 + CloudFront, Elastic Beanstalk, RDS). The live map (desk location as the hospital end, crew GPS over socket or `POST /requests/:code/position`, live ETA statement, admin network map) is described in `README.md` → *Live map*. Where this file disagrees with `README.md`, the README is right.
 
+> **v10 status.** Phases 1–5 added background tracking, phone alerts, outcomes and a signed handover PDF, on-duty rosters, mass-casualty incidents, fleet status, a surge forecast, an accountability report, Bluetooth vitals, six languages, the green corridor, video calls through GoldenHour's own TURN relay, and FHIR / HL7 bed counts. They are summarised in [*v10: services added in phases 1–5*](#v10-services-added-in-phases-15) below; the endpoint and event lists are in `README.md`.
+
 ---
 
 ## Where the pieces came from
@@ -244,6 +246,8 @@ afterwards, so nothing downstream has to know which world it is in.
 
 ## Design system
 
+> The current tokens are in `shared/design/tokens.css` and are checked for contrast by `shared/design/contrast.check.js` on every `npm test`; the table below is the original palette.
+
 Four colours, from the brief:
 
 | token | hex | job |
@@ -264,6 +268,71 @@ by `prefers-color-scheme`, so a laptop or phone on a night theme keeps the same
 
 ---
 
+## v10: services added in phases 1–5
+
+Each feature is one service in `backend/src/services/`, with the same shape as
+the older ones: an in-memory default (so `npm run demo` and the tests need no
+database) and `attachPersistence(pool)` called from `server.js` when MySQL is
+up. Tables are created or upgraded at boot by `store/migrate.js`.
+
+| service | job | state |
+|---|---|---|
+| `pushService` | Web Push to ER phones and computers; per-device filter (case types, quiet hours, teams); RED always alerts | `push_config` (VAPID key pair, made once), `push_subscriptions` |
+| `profileService` | the desk's teams and contacts, with shifts (`Mon-Fri 08:00-20:00`, overnight allowed), on duty now in India time | `hospital_profile` |
+| `documentService` | the signed handover PDF, made once both signatures are in, with its SHA-256 | `case_documents` |
+| `incidentService` | mass-casualty incidents: declare / update / close, `near(lat,lng)` for crews, `tagFor` on a new case, the board (by colour, by hospital, next immediate patient) | `incidents` (one JSON document each) |
+| `fleetService` | every ambulance: on a case (prefers the ACCEPTED one) / available (`AMBULANCE_ONLINE_MINUTES`) / offline / not signed in / disabled | reads `ambulances` and live cases |
+| `forecastService` | hour-of-week averages over 8 weeks (×0.85 per week back), a Poisson 90 % band, a hot-day factor (≥ 1.4 lifts the next 6 hours), per-hospital RED vs free resus bays | computed on request from `case_events` |
+| `accountabilityService` | per hospital: offered, accepted, declined, no answer, taken by another, median answer time, which desk logins; unanswered cases; per-ambulance delays and diverts; a step-by-step timeline per case | computed from `case_events` |
+| `corridorService` | traffic-control contacts (with an optional area), the green-corridor link (random token, SHA-256 kept on the case, up to three per case, 6-hour life), the public view | `corridor_contacts`; tokens in the case record |
+| `turnService` | TURN REST credentials for a call: username `expiry:tag`, credential `HMAC-SHA1(TURN_SECRET)`, valid 1 hour | none |
+| `integrationService` | FHIR R4 (`Location` beds or `MeasureReport` groups → `OperationOutcome`) and HL7 v2 `ADT^A20` (bed status → `ACK`) into `capacityService.upsert(…, {source})` | `integration_keys` (hashes); per-bed HL7 state in memory |
+
+### Mass-casualty in the broadcast path
+
+`POST /requests` asks `incidentService.tagFor()` whether the case names an
+open incident near its origin. If so the case carries `incident` and the crew's
+`mci_triage`; `IMMEDIATE` raises the effective priority to RED, and nothing
+lowers it below what the vitals give. Desk counts, the board and push filters
+all use that effective priority. Desks within 30 km receive `incident:update`
+and their phones are alerted regardless of filters.
+
+### Video calls
+
+```
+phone ──call:signal──▶ Socket.IO ──call:signal──▶ desks of the accepting hospital
+  │   (offer / answer / ice / hangup, checked against the case on every message, audited)
+  └──── media: direct (host/srflx) or via TURN ──── coturn on EC2, same Region
+```
+
+Both ends fetch ICE servers (`GET /requests/:code/ice`, `GET /desk/ice`) right
+before a call. The relay is `coturn` 4.19 in Docker on a `t4g.micro` with an
+Elastic IP (`infra/goldenhour.yaml`: `TurnInstance`, `TurnAddress`,
+`TurnSecurityGroup`); it shares `TURN_SECRET` with the app through Secrets
+Manager, listens on 3478 UDP/TCP, relays on 49160–49250, and denies peers in
+private and link-local ranges. The sleeper and waker stop and start it with
+the app. `rtc-call.js` is one file used by both the desk and the app
+(`app/scripts/sync-rtc.mjs` copies it). The case timeline records
+`VIDEO_CALL_STARTED` with who answered and how long it lasted.
+
+### Bluetooth vitals
+
+`app/src/modules/ble-vitals.js` parses the standard GATT characteristics —
+Heart Rate `0x2A37`, PLX spot-check / continuous `0x2A5E` / `0x2A5F`, Blood
+Pressure `0x2A35`, Temperature `0x2A1C` — including IEEE-11073 SFLOAT / FLOAT,
+drops implausible values, and after acceptance sends a `patient:update` at
+most once a minute when a reading moves past a threshold (HR ±5, SpO₂ ±2,
+BP ±10).
+
+### Languages
+
+`i18n.js` on each surface holds English and the switcher; each other language
+is `i18n-<code>.js` (`kn`, `hi`, `ta`, `te`, `mr`) registering
+`GH_LANGS[code] = { dict, patterns }`, loaded only when chosen. The admin site
+gets the same files from `infra/scripts/build.sh`.
+
+---
+
 ## Test coverage
 
 | suite | what it protects |
@@ -274,4 +343,9 @@ by `prefers-color-scheme`, so a laptop or phone on a night theme keeps the same
 | `backend/tests/broadcast.e2e.test.js` (40) | the real server — both laptops alerted, the simultaneous-accept race, the 409 with the winner's name, the ambulance status flip, decline, cancel, expiry, a hand-set position reaching the board flagged, and junk coordinates refused (including `null`, which `Number()` would have turned into a valid 0°,0°) |
 | `app/tests/config.test.js` (12) | server resolution in all four contexts — the APK must fall back to demo rather than guessing its own `https://localhost` origin — plus the APK plumbing: vendored Socket.IO client, cleartext traffic in the manifest, `config.js` loaded before `app.js` |
 | `backend/tests/auth.test.js`, `activation.test.js`, `security.test.js` | `DESK_AUTH=jwt` — anonymous, forged, expired and wrong-role tokens all refused; identity taken from the token so `?hospital=2` cannot forge it; the race still resolves to one winner; and an unauthenticated desk *socket* is disconnected rather than quietly streaming patient data over a channel HTTP would have blocked |
+| `backend/tests/push.test.js`, `handover.test.js` | Web Push: only real push services, per-device filters, quiet hours, RED override, dead devices removed; the on-duty roster; outcome and signing only after arrival, by the accepting hospital, one PDF after both signatures, who may open it, the five-minute crew link |
+| `backend/tests/phase3.test.js` | incidents (tagging, triage raising but never lowering priority, the board), fleet status, the forecast maths, the accountability report |
+| `backend/tests/phase4.test.js` | green corridor: only after acceptance, contacts by area, no patient data on the public view, ends at arrival, other hospitals refused; Hindi, Tamil, Telugu and Marathi complete and served |
+| `backend/tests/phase5.test.js` | integration keys (shown once, revoked keys refused), FHIR bundles and MeasureReports, HL7 `ADT^A20` per bed, relay credentials only for the case's crew and accepting desk, `call:signal` access checks |
+| `app/tests/background.test.mjs`, `ble.test.mjs`, `rtc.test.mjs` | background-tracking lifecycle and foreground fallback; GATT parsing (SFLOAT / FLOAT, each profile, implausible readings, monitors without a standard profile); ring / answer / decline / busy, answered elsewhere, receive-only, mute and camera switch |
 | `backend/tests/ui.check.js` | a Playwright walk-through of the actual two-board demo. Not part of `npm test` — it needs `npm i -D playwright` — but it is what proves the browser story end to end |
