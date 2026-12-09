@@ -1353,6 +1353,11 @@
 	function sendCaseMessage(fetcher, apiRoot, caseCode, crewToken, text) {
 		return crewPost(fetcher, apiRoot + "/requests/" + encodeURIComponent(caseCode) + "/message", crewToken, { text });
 	}
+	/** v10: open mass-casualty incidents near the ambulance, nearest first. */
+	function fetchIncidents(fetcher, apiRoot, token, here) {
+		const q = here && here.lat != null ? "?lat=" + encodeURIComponent(here.lat) + "&lng=" + encodeURIComponent(here.lng) : "";
+		return call(fetcher, apiRoot + "/ambulance/incidents" + q, { headers: { Authorization: "Bearer " + token } });
+	}
 	/** v10: the crew's signature on the handover, once the patient has arrived. */
 	function signHandover(fetcher, apiRoot, caseCode, crewToken, sig) {
 		return crewPost(fetcher, apiRoot + "/requests/" + encodeURIComponent(caseCode) + "/sign", crewToken, sig);
@@ -2784,6 +2789,7 @@
 			if (name === "home") renderHome();
 			if (name === "cases") renderCaseList();
 			if (name === "settings") renderSettings();
+			if (name === "new") loadIncidents();
 			if (typeof paintTicker === "function") try {
 				paintTicker();
 			} catch (_) {}
@@ -3055,8 +3061,70 @@
 			imgs.sort((a, b) => (a.tag === "ecg" ? 0 : 1) - (b.tag === "ecg" ? 0 : 1));
 			out.images = imgs.map((x) => x.src);
 			out.image_tags = imgs.map((x) => x.tag);
+			if (state.mci && state.mci.id && state.mci.tag) {
+				out.incident_id = state.mci.id;
+				if (state.mci.triage) out.mci_triage = state.mci.triage;
+			}
 			return out;
 		}
+		state.mci = {
+			list: [],
+			id: null,
+			tag: true,
+			triage: null,
+			at: 0
+		};
+		async function loadIncidents(force) {
+			if (state.demo || !auth || !auth.token) {
+				paintIncident();
+				return;
+			}
+			if (!force && Date.now() - state.mci.at < 6e4) {
+				paintIncident();
+				return;
+			}
+			state.mci.at = Date.now();
+			try {
+				const b = await fetchIncidents(fetcher, env.apiRoot, auth.token, hereNow());
+				state.mci.list = b.incidents || [];
+				if (!state.mci.list.some((i) => i.incident_id === state.mci.id)) {
+					state.mci.id = state.mci.list.length ? state.mci.list[0].incident_id : null;
+					state.mci.tag = true;
+				}
+			} catch (_) {}
+			paintIncident();
+		}
+		function paintIncident() {
+			const card = $("mciCard");
+			if (!card) return;
+			const inc = state.mci.list.find((i) => i.incident_id === state.mci.id);
+			card.hidden = !inc;
+			if (!inc) return;
+			const t = $("mciText");
+			if (t) t.textContent = inc.name + " · " + inc.kind_label + (inc.distance_km != null ? " · " + inc.distance_km + " km away" : "") + ". Tag each patient from it so the control room can spread them across hospitals.";
+			const tag = $("mciTag");
+			if (tag) tag.checked = !!state.mci.tag;
+			const seg = $("mciTriage");
+			if (seg) seg.hidden = !state.mci.tag;
+			const lab = $("mciTriageLabel");
+			if (lab) lab.hidden = !state.mci.tag;
+			$$("#mciTriage [data-triage]").forEach((b) => {
+				const onNow = b.dataset.triage === state.mci.triage;
+				b.classList.toggle("is-on", onNow);
+				b.setAttribute("aria-checked", onNow ? "true" : "false");
+			});
+			card.classList.toggle("is-tagged", !!state.mci.tag);
+		}
+		on($("mciTag"), "change", (e) => {
+			state.mci.tag = !!e.target.checked;
+			paintIncident();
+		});
+		on($("mciTriage"), "click", (e) => {
+			const b = e.target.closest("[data-triage]");
+			if (!b) return;
+			state.mci.triage = state.mci.triage === b.dataset.triage ? null : b.dataset.triage;
+			paintIncident();
+		});
 		bindRadioGroup("editGender", "data-value", () => {});
 		bindRadioGroup("editConsciousness", "data-value", () => {});
 		on($("bloodChips"), "click", (e) => {
@@ -3919,7 +3987,21 @@
 		async function sendHeartbeat() {
 			if (state.demo || !auth) return;
 			try {
-				const b = await heartbeat(fetcher, env.apiRoot, auth.token, await describeDevice(win, storage, isCapacitorRuntime(win)));
+				const device = await describeDevice(win, storage, isCapacitorRuntime(win));
+				const fix = state.lastFix || null;
+				const loc = state.location;
+				if (fix && fix.lat != null) device.position = {
+					lat: fix.lat,
+					lng: fix.lng,
+					accuracy_m: fix.accuracy != null ? Math.round(fix.accuracy) : null,
+					at: new Date(fix.at || Date.now()).toISOString()
+				};
+				else if (loc && loc.lat != null && loc.source !== "manual") device.position = {
+					lat: loc.lat,
+					lng: loc.lng,
+					accuracy_m: loc.accuracy != null ? Math.round(loc.accuracy) : null
+				};
+				const b = await heartbeat(fetcher, env.apiRoot, auth.token, device);
 				auth.ambulance = b.ambulance;
 				writeAuth(storage, auth);
 				paintUnit();
@@ -6074,6 +6156,12 @@
 			toast("Local case history cleared");
 		});
 		function resetForNewCase() {
+			if (state.mci) {
+				state.mci.triage = null;
+				try {
+					paintIncident();
+				} catch (_) {}
+			}
 			state.selected.caseTypeId = null;
 			state.selected.category = null;
 			state.selected.gender = "U";

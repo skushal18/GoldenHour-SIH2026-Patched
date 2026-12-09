@@ -797,3 +797,14 @@ h1, h2, h3 { font-family: var(--font-head); }
 .push-teams-sub { margin: -2px 0 8px; font-size: 13px; }
 .push-teams { margin-bottom: 14px; }
 @media (max-width: 560px) { .sign-fields { grid-template-columns: minmax(0, 1fr); } }
+
+/* ── v10: mass-casualty incidents and surge outlook ───────────────────── */
+.mci-banner { display: grid; gap: 8px; max-width: 1680px; margin: 0 auto; padding: 14px 24px 0; }
+.mci-row { display: grid; gap: 3px; padding: 12px 16px; border-radius: 14px; background: #FFF1EF; border: 1.5px solid #E9928A; color: #7A1A14; box-shadow: 0 8px 22px -16px rgba(161,34,26,.6); }
+.mci-row > b { font-size: 16px; letter-spacing: -.01em; }
+.mci-row span { font-size: 13.5px; } .mci-nums b { font-size: 15px; } .mci-note { font-style: italic; }
+.mci-tag { display: inline-flex; align-items: center; margin-left: 6px; padding: 3px 9px; border-radius: 999px; background: #7A1A14; color: #fff; font-size: 11.5px; font-weight: 700; letter-spacing: .02em; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.forecast-line { margin: 10px 0 4px; padding: 10px 12px; border-radius: 12px; background: #F7F3EE; font-size: 13.5px; line-height: 1.45; }
+.forecast-line b { display: block; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: #6E6168; margin-bottom: 2px; }
+.forecast-line.is-stretched { background: #FFF1EF; border: 1px solid #E9928A; }
+.forecast-line:empty { display: none; }

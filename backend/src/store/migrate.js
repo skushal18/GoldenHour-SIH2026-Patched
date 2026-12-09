@@ -133,6 +133,14 @@ const TABLES = {
     updated_by VARCHAR(64) NULL,
     updated_at DATETIME NOT NULL
   )`,
+  /* v10: mass-casualty incidents (incidentService), one JSON document each. */
+  incidents: `CREATE TABLE IF NOT EXISTS incidents (
+    incident_id VARCHAR(20) NOT NULL PRIMARY KEY,
+    status VARCHAR(10) NOT NULL,
+    declared_at DATETIME NOT NULL,
+    data JSON NOT NULL,
+    KEY idx_incidents_declared (declared_at)
+  )`,
   /* v10: documents kept with a case (documentService): the signed handover PDF. */
   case_documents: `CREATE TABLE IF NOT EXISTS case_documents (
     case_code VARCHAR(32) NOT NULL,

@@ -109,6 +109,7 @@ router.post('/requests', broadcastLimiter, async (req, res, next) => {
       priority: record.priority,
       expires_at: record.expires_at,
       call_ahead: record.call_ahead || [],
+      incident: record.incident || null,
     });
   } catch (err) {
     next(err);

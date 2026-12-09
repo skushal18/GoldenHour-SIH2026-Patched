@@ -218,3 +218,10 @@ window.GH_KN_PATTERNS.push([/^ER: (.+)$/, 'ತುರ್ತು ವಿಭಾಗ: $
 window.GH_KN_PATTERNS.push([/^You signed as (.+)\. Waiting for the ER to sign\.$/, 'ನೀವು $1 ಆಗಿ ಸಹಿ ಮಾಡಿದ್ದೀರಿ. ತುರ್ತು ವಿಭಾಗದ ಸಹಿಗಾಗಿ ಕಾಯುತ್ತಿದೆ.']);
 window.GH_KN_PATTERNS.push([/^(.+) \(ER\) has signed\. Add your signature\.$/, '$1 (ತುರ್ತು ವಿಭಾಗ) ಸಹಿ ಮಾಡಿದ್ದಾರೆ. ನಿಮ್ಮ ಸಹಿ ಸೇರಿಸಿ.']);
 window.GH_KN_PATTERNS.push([/^Handover signed by (.+) and (.+) \(ER\)\.$/, 'ಹಸ್ತಾಂತರಕ್ಕೆ $1 ಮತ್ತು $2 (ತುರ್ತು ವಿಭಾಗ) ಸಹಿ ಮಾಡಿದ್ದಾರೆ.']);
+/* v10 Phase 3: mass-casualty incident on the alert form */
+Object.assign(window.GH_KN, {
+  "Mass-casualty incident": "ಸಾಮೂಹಿಕ ಅಪಘಾತ ಘಟನೆ",
+  "This patient is from this incident": "ಈ ರೋಗಿ ಈ ಘಟನೆಯಿಂದ ಬಂದವರು",
+  "Field triage": "ಸ್ಥಳದ ಟ್ರಯಾಜ್", "Immediate": "ತಕ್ಷಣ", "Delayed": "ವಿಳಂಬಿತ", "Minor": "ಸಣ್ಣ",
+});
+window.GH_KN_PATTERNS.push([/^(.+) · (.+) · ([\d.]+) km away\. Tag each patient from it so the control room can spread them across hospitals\.$/, '$1 · $2 · $3 ಕಿಮೀ ದೂರ. ನಿಯಂತ್ರಣ ಕೊಠಡಿ ರೋಗಿಗಳನ್ನು ಆಸ್ಪತ್ರೆಗಳಲ್ಲಿ ಹಂಚಲು ಪ್ರತಿ ರೋಗಿಯನ್ನು ಇದಕ್ಕೆ ಗುರುತಿಸಿ.']);

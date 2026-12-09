@@ -314,6 +314,18 @@
        section never leaves a gap in the sequence. -->
   <main class="scroll view form-view" id="formScroll" hidden>
 
+    <section class="card mci-card" id="mciCard" hidden>
+      <div class="card-head"><h2><span class="head-icon mci-icon" aria-hidden="true"><svg class="i"><use href="#i-siren"/></svg></span>Mass-casualty incident</h2></div>
+      <p class="card-sub" id="mciText"></p>
+      <label class="mci-toggle"><input type="checkbox" id="mciTag" checked><span>This patient is from this incident</span></label>
+      <span class="field-label" id="mciTriageLabel">Field triage</span>
+      <div class="seg seg-wrap mci-triage" id="mciTriage" role="radiogroup" aria-labelledby="mciTriageLabel">
+        <button type="button" class="seg-btn triage-red" role="radio" aria-checked="false" data-triage="IMMEDIATE">Immediate</button>
+        <button type="button" class="seg-btn triage-amber" role="radio" aria-checked="false" data-triage="DELAYED">Delayed</button>
+        <button type="button" class="seg-btn triage-green" role="radio" aria-checked="false" data-triage="MINOR">Minor</button>
+      </div>
+    </section>
+
     <section class="card" id="caseCard">
       <div class="card-head">
         <h2>What happened</h2>

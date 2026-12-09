@@ -92,9 +92,15 @@ router.get('/history', async (req, res) => {
   }catch(e){ res.status(500).json({ success:false }); }
 });
 
+/* Who at the desk did it: the hospital, and the login when there is one
+   (the accountability report names the person who accepted or declined). */
+const deskActor = req => ({ kind: 'desk', hospital_id: Number(req.hospital.hospital_id),
+  user_id: req.account && req.account.username ? 'desk:' + req.hospital.hospital_id + ':' + req.account.username : undefined,
+  username: req.account && req.account.username ? req.account.username : undefined });
+
 router.post('/accept/:caseCode', async (req, res) => {
   try{
-    const r = await acceptBroadcast(req.params.caseCode, req.hospital.hospital_id, req.app.get('io'));
+    const r = await acceptBroadcast(req.params.caseCode, req.hospital.hospital_id, req.app.get('io'), deskActor(req));
     if (!r.ok){
       const code = r.reason==='NOT_FOUND'?404:409;
       return res.status(code).json({ success:false, reason:r.reason, accepted_by:r.accepted_by, accepted_hospital_id:r.accepted_hospital_id });
@@ -122,7 +128,7 @@ router.post('/transfer/:caseCode', async (req, res, next) => {
 
 router.post('/decline/:caseCode', async (req, res) => {
   try{
-    const r = await declineBroadcast(req.params.caseCode, req.hospital.hospital_id, req.app.get('io'));
+    const r = await declineBroadcast(req.params.caseCode, req.hospital.hospital_id, req.app.get('io'), deskActor(req));
     if (!r.ok) return res.status(404).json({ success:false });
     res.json({ success:true, case: toDashboardCard(r.record, req.hospital.hospital_id) });
   }catch(e){ res.status(500).json({ success:false }); }
@@ -164,9 +170,38 @@ router.get('/track/:caseCode', async (req, res) => {
    activation and the handover time (offload). Only the accepting hospital. */
 const extras = require('../services/caseExtrasService');
 const profile = require('../services/profileService');
-const deskActor = req => ({ kind: 'desk', hospital_id: Number(req.hospital.hospital_id) });
+
 const reply = (res, r, body) => r.ok ? res.json(Object.assign({ success: true }, body || {}, { case: toDashboardCard(r.record, r.record.accepted_hospital_id) }))
   : res.status(r.status || 409).json({ success: false, reason: r.reason, message: r.message });
+
+/* v10: open mass-casualty incidents within reach of this hospital, with
+   how many of their patients are coming here, and this hospital's surge
+   forecast. */
+router.get('/incidents', async (req, res, next) => {
+  try {
+    const incidents = require('../services/incidentService');
+    const { haversine } = require('../services/hospitalIndex');
+    const end = deskLocation.effective(req.hospital.hospital_id);
+    const hid = Number(req.hospital.hospital_id);
+    const open = incidents.open().map(i => Object.assign({}, i, { distance_km: end ? Math.round(haversine(end.lat, end.lng, i.lat, i.lng) * 10) / 10 : null }))
+      .filter(i => i.distance_km == null || i.distance_km <= incidents.DESK_REACH_KM);
+    if (!open.length) return res.json({ success: true, incidents: [] });
+    const all = await getStore().listAll(3000);
+    res.json({ success: true, incidents: open.map(i => {
+      const cases = all.filter(r => r.incident && r.incident.incident_id === i.incident_id);
+      const mine = cases.filter(r => Number(r.accepted_hospital_id) === hid);
+      return Object.assign(i, { patients: cases.length, red: cases.filter(r => r.priority === 'RED').length,
+        coming_here: mine.filter(r => r.status === 'ACCEPTED').length, arrived_here: mine.filter(r => r.status === 'ARRIVED').length,
+        waiting: cases.filter(r => r.status === 'PENDING').length });
+    }) });
+  } catch (e) { next(e); }
+});
+router.get('/forecast', async (req, res, next) => {
+  try {
+    const f = await require('../services/forecastService').forHospital(req.hospital.hospital_id, req.hospital.name);
+    res.json(Object.assign({ success: true }, f));
+  } catch (e) { next(e); }
+});
 
 router.get('/profile', (req, res) => {
   const p = profile.get(req.hospital.hospital_id);

@@ -176,3 +176,21 @@ window.GH_KN_PATTERNS.push([/^Signed handover · (.+)$/, 'ಸಹಿ ಮಾಡಿ
 window.GH_KN_PATTERNS.push([/^Sign the handover · (.+)$/, 'ಹಸ್ತಾಂತರಕ್ಕೆ ಸಹಿ ಮಾಡಿ · $1']);
 window.GH_KN_PATTERNS.push([/^Not saved — (.+)$/, 'ಉಳಿಸಲಾಗಿಲ್ಲ — $1']);
 window.GH_KN_PATTERNS.push([/^Not signed — (.+)$/, 'ಸಹಿ ಆಗಿಲ್ಲ — $1']);
+/* v10 Phase 3: incidents, fleet, forecast, accountability */
+Object.assign(window.GH_KN, {
+  "Incidents": "ಘಟನೆಗಳು", "Fleet status": "ವಾಹನ ಪಡೆಯ ಸ್ಥಿತಿ", "Surge forecast": "ಏರಿಕೆಯ ಮುನ್ಸೂಚನೆ", "Accountability": "ಹೊಣೆಗಾರಿಕೆ",
+  "Mass-casualty incidents": "ಸಾಮೂಹಿಕ ಅಪಘಾತ ಘಟನೆಗಳು", "Declare an incident": "ಘಟನೆ ಘೋಷಿಸಿ", "Declare and alert hospitals": "ಘೋಷಿಸಿ ಮತ್ತು ಆಸ್ಪತ್ರೆಗಳಿಗೆ ಎಚ್ಚರಿಸಿ",
+  "Close incident": "ಘಟನೆ ಮುಚ್ಚಿ", "Board": "ಫಲಕ", "Open": "ತೆರೆದಿದೆ", "Closed": "ಮುಚ್ಚಲಾಗಿದೆ",
+  "Patients so far": "ಇದುವರೆಗಿನ ರೋಗಿಗಳು", "Immediate (RED)": "ತಕ್ಷಣ (RED)", "Waiting for a hospital": "ಆಸ್ಪತ್ರೆಗಾಗಿ ಕಾಯುತ್ತಿದೆ", "On the way": "ದಾರಿಯಲ್ಲಿ",
+  "Next immediate patient →": "ಮುಂದಿನ ತಕ್ಷಣದ ರೋಗಿ →", "Received": "ಸ್ವೀಕರಿಸಿದ್ದು", "Immediate": "ತಕ್ಷಣ", "Delayed": "ವಿಳಂಬಿತ", "Minor": "ಸಣ್ಣ",
+  "Free resus bays": "ಖಾಲಿ ರಿಸಸ್ ಹಾಸಿಗೆಗಳು", "On a case": "ಪ್ರಕರಣದಲ್ಲಿ", "Available": "ಲಭ್ಯ", "Offline": "ಆಫ್‌ಲೈನ್", "Not signed in": "ಸೈನ್ ಇನ್ ಆಗಿಲ್ಲ",
+  "Patients expected, next 6 h": "ಮುಂದಿನ 6 ಗಂಟೆಗಳಲ್ಲಿ ನಿರೀಕ್ಷಿತ ರೋಗಿಗಳು", "Today so far vs a usual day": "ಇಂದು ಇದುವರೆಗೆ vs ಸಾಮಾನ್ಯ ದಿನ",
+  "Hospitals likely stretched": "ಒತ್ತಡಕ್ಕೆ ಒಳಗಾಗಬಹುದಾದ ಆಸ್ಪತ್ರೆಗಳು", "Likely stretched": "ಒತ್ತಡ ಸಾಧ್ಯ", "History used": "ಬಳಸಿದ ಇತಿಹಾಸ",
+  "Alerts nobody answered": "ಯಾರೂ ಉತ್ತರಿಸದ ಎಚ್ಚರಿಕೆಗಳು", "Cases no hospital took": "ಯಾವ ಆಸ್ಪತ್ರೆಯೂ ತೆಗೆದುಕೊಳ್ಳದ ಪ್ರಕರಣಗಳು", "Timeline": "ಸಮಯರೇಖೆ",
+  "No answer": "ಉತ್ತರವಿಲ್ಲ", "no answer": "ಉತ್ತರವಿಲ್ಲ", "declined": "ನಿರಾಕರಿಸಲಾಗಿದೆ", "Who answered": "ಯಾರು ಉತ್ತರಿಸಿದರು", "Print": "ಮುದ್ರಿಸಿ",
+  "Next 6 hours": "ಮುಂದಿನ 6 ಗಂಟೆಗಳು", "Outlook": "ಮುನ್ನೋಟ",
+  "Not enough history yet for a forecast (it needs a few weeks of cases).": "ಮುನ್ಸೂಚನೆಗೆ ಇನ್ನೂ ಸಾಕಷ್ಟು ಇತಿಹಾಸವಿಲ್ಲ (ಕೆಲವು ವಾರಗಳ ಪ್ರಕರಣಗಳು ಬೇಕು).",
+});
+window.GH_KN_PATTERNS.push([/^Mass-casualty incident · (.+)$/, 'ಸಾಮೂಹಿಕ ಅಪಘಾತ ಘಟನೆ · $1']);
+window.GH_KN_PATTERNS.push([/^MCI · (.+)$/, 'MCI · $1']);
+window.GH_KN_PATTERNS.push([/^Mass-casualty incident declared: (.+)$/, 'ಸಾಮೂಹಿಕ ಅಪಘಾತ ಘಟನೆ ಘೋಷಿಸಲಾಗಿದೆ: $1']);

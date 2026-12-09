@@ -30,6 +30,15 @@ router.get('/me', (req, res) => res.json({ success: true, ambulance: ambulances.
    20 km (up to 50) of the ambulance, nearest first, with what its ER desk
    last reported: resus beds and ventilators free, diversion, and how fresh
    that is. Updated by the desks' capacity steppers. */
+/* v10: open mass-casualty incidents near the ambulance (nearest first), so
+   the crew can tag each patient to the incident with a triage colour. */
+router.get('/incidents', (req, res) => {
+  const incidents = require('../services/incidentService');
+  res.json({ success: true, triage: Object.keys(incidents.TRIAGE), incidents: incidents.near(req.query.lat, req.query.lng)
+    .map(i => ({ incident_id: i.incident_id, name: i.name, kind_label: i.kind_label, lat: i.lat, lng: i.lng, radius_km: i.radius_km,
+      distance_km: i.distance_km, declared_at: i.declared_at, expected_patients: i.expected_patients })) });
+});
+
 router.get('/nearby-capacity', async (req, res, next) => {
   try {
     const { getAccounts } = require('../store');

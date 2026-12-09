@@ -227,6 +227,8 @@
     </div>
   </section>
 
+  <section class="mci-banner" id="mciBanner" aria-label="Mass-casualty incidents" hidden></section>
+
   <section class="ops-strip" aria-label="Emergency operations now">
     <div class="ops" id="opsIncoming"><i aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3v3M5.6 5.6l2.1 2.1M3 12h3M18.4 5.6l-2.1 2.1M21 12h-3"/><circle cx="12" cy="14" r="5"/></svg></i><b id="statIncoming">0</b><span>Incoming alerts</span></div>
     <div class="ops" id="opsEnroute"><i aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M2 16V8h11v8M13 11h4l4 4v1"/><circle cx="6" cy="17.5" r="2"/><circle cx="17" cy="17.5" r="2"/></svg></i><b id="statEnroute">0</b><span>Ambulances en route</span></div>
@@ -299,6 +301,7 @@
           <div><b id="tArrived">—</b><span>arrived today</span></div>
           <div><b id="tMedian">—</b><span>median to accept</span></div>
         </div>
+        <p class="forecast-line" id="deskForecast" role="status"></p>
         <h3 class="side-sec">Arrivals today <span id="storeNote"></span></h3>
         <ol class="arrivals" id="arrivalsList"></ol>
         <p class="fine" id="arrivalsEmpty">No patient has arrived yet today. The list starts again at midnight.</p>

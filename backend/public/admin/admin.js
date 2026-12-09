@@ -763,6 +763,7 @@
     if (tab === 'benchmarks') loadBenchmarks();
     if (tab === 'live') loadArrivals();
     if (tab === 'accounts' && !caps.labels) loadCaps();
+    if (window.GHOps) window.GHOps.show(tab);
   }
 
   /* ── pilot metrics ───────────────────────────────────────────────────── */

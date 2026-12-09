@@ -332,6 +332,72 @@ router.get('/catalogue/states', (req, res) => res.json({ success: true, states: 
 /* Live cases, and what the network map needs: where each open case was sent
    from, where each accepted ambulance is now and where it is going, and the
    hospitals that can receive cases. Patient details stay with the hospitals. */
+/* ── v10: mass-casualty incidents, fleet, accountability, surge forecast ── */
+const incidents = require('../services/incidentService');
+const network = require('../services/networkService');
+const pushSvc = require('../services/pushService');
+const answer = (res, r, extra) => r.ok ? res.json(Object.assign({ success: true }, extra || {}, r.incident ? { incident: r.incident } : {}))
+  : res.status(r.status || 400).json({ success: false, reason: r.reason, message: r.message });
+async function incidentCases(id) {
+  return (await getStore().listAll(3000)).filter(r => r.incident && r.incident.incident_id === id);
+}
+router.get('/incidents', async (req, res, next) => {
+  try {
+    const list = incidents.list();
+    const all = await getStore().listAll(3000);
+    res.json({ success: true, kinds: incidents.KINDS, incidents: list.map(i => Object.assign({}, i,
+      { patients: all.filter(r => r.incident && r.incident.incident_id === i.incident_id).length })) });
+  } catch (e) { next(e); }
+});
+router.post('/incidents', async (req, res, next) => {
+  try {
+    const r = await incidents.declare(req.body, req.account, req.app.get('io'));
+    if (r.ok) {
+      audit.record('ADMIN', 'INCIDENT_DECLARED', { incident_id: r.incident.incident_id, name: r.incident.name, by: req.account.username }, { kind: 'admin' });
+      /* Alert the phones of every hospital within reach. */
+      network.activeHospitalsNear(r.incident.lat, r.incident.lng, incidents.DESK_REACH_KM).then(list => {
+        for (const h of list) pushSvc.notifyHospital(h.hospital_id, { kind: 'incident', priority: 'RED', title: 'Mass-casualty incident: ' + r.incident.name,
+          body: r.incident.kind_label + ' · ' + h.distance_km + ' km from you' + (r.incident.expected_patients ? ' · about ' + r.incident.expected_patients + ' patients expected' : '') + '. Open GoldenHour.' }).catch(() => {});
+      }).catch(() => {});
+    }
+    answer(res, r);
+  } catch (e) { next(e); }
+});
+router.put('/incidents/:id', async (req, res, next) => {
+  try { answer(res, await incidents.update(req.params.id, req.body, req.app.get('io'))); } catch (e) { next(e); }
+});
+router.post('/incidents/:id/close', async (req, res, next) => {
+  try {
+    const r = await incidents.close(req.params.id, req.account, req.app.get('io'));
+    if (r.ok) audit.record('ADMIN', 'INCIDENT_CLOSED', { incident_id: req.params.id, by: req.account.username }, { kind: 'admin' });
+    answer(res, r);
+  } catch (e) { next(e); }
+});
+router.get('/incidents/:id/board', async (req, res, next) => {
+  try {
+    const inc = incidents.get(req.params.id);
+    if (!inc) return res.status(404).json({ success: false, reason: 'NOT_FOUND', message: 'No such incident.' });
+    const [cases, near] = await Promise.all([incidentCases(inc.incident_id), network.activeHospitalsNear(inc.lat, inc.lng, incidents.DESK_REACH_KM)]);
+    res.json(Object.assign({ success: true }, incidents.board(inc, cases, near)));
+  } catch (e) { next(e); }
+});
+router.get('/fleet', async (req, res, next) => {
+  try { res.json(Object.assign({ success: true }, await require('../services/fleetService').status())); } catch (e) { next(e); }
+});
+router.get('/accountability', async (req, res, next) => {
+  try { res.json(Object.assign({ success: true }, await require('../services/accountabilityService').report(req.query))); } catch (e) { next(e); }
+});
+router.get('/cases/:code/timeline', async (req, res, next) => {
+  try {
+    const t = await require('../services/accountabilityService').timeline(req.params.code);
+    if (!t) return res.status(404).json({ success: false, reason: 'NOT_FOUND', message: 'No such case.' });
+    res.json(Object.assign({ success: true }, t));
+  } catch (e) { next(e); }
+});
+router.get('/forecast', async (req, res, next) => {
+  try { res.json(Object.assign({ success: true }, await require('../services/forecastService').network())); } catch (e) { next(e); }
+});
+
 router.get('/live', async (req, res, next) => {
   try {
     const recent = await getStore().listAll(100);

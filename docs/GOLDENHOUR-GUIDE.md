@@ -180,3 +180,25 @@ After the patient has arrived:
 - **Signed handover.** The crew taps **Sign handover** on the phone (their name is filled in from the crew on shift) and signs with a finger. The ER taps **Sign handover** on the case card and signs. Once both have signed, GoldenHour makes a **handover PDF** (card, ATMIST, what the ER prepared, both signatures, a SHA-256 fingerprint) and keeps it with the case. The ER desk, the crew (**Handover PDF**) and the administrator (**Pilot metrics → Handover PDF**) can open it; no other hospital can. Each side signs once.
 - **Outcome.** On the desk, **Record outcome** on the arrived case (or in *Today*): admitted to a ward, ICU, theatre, cath lab, transferred, discharged, died or left; whether the crew's stroke/heart screen was right; and the final diagnosis group. It can be changed for **7 days** after arrival. The crew sees it on the case (**ER outcome**) and in **Cases**.
 - **Administrator.** **Benchmarks** and the weekly report show, per hospital, the share of arrivals with an outcome recorded and with a signed handover. **Pilot metrics** shows the outcome under each case.
+
+## Mass-casualty incidents (administrator / control room)
+
+When many patients come from one place at once (a bus crash, a fire, a building collapse):
+
+1. Admin console → **Incidents** → **Declare an incident**: name it, pick what happened, click the map where it is, set the area and (if known) how many patients to expect.
+2. Every ER desk within 30 km gets a red **Mass-casualty incident** banner (patients so far, RED, waiting, coming to you, arrived) and their phones are alerted whatever their filters.
+3. Crews near the scene see the incident on the **New alert** form: **This patient is from this incident** stays ticked for the next patient; choose the **field triage** each time — *Immediate*, *Delayed* or *Minor*. Immediate makes the case RED; the triage never lowers what the vitals say. Desks see an **MCI** tag on the case.
+4. The **Board** counts patients by colour and by hospital and suggests where the **next immediate patient** should go: the nearest of the hospitals with the most resus bays left after the patients already on their way (none on diversion). It refreshes every 15 seconds.
+5. **Close incident** when it is over: banners stop; the board is kept.
+
+## Fleet status (administrator)
+
+**Fleet status** lists every registered ambulance — **on a case** (which case, which hospital, ETA, incident), **available** (app open in the last 10 minutes), **offline**, **not signed in** or **disabled** — with the crew on shift, phone battery (below 20 % is flagged) and cases today. The map shows where each was last: a vehicle on a case by the case's live GPS, others by where the phone last checked in.
+
+## Surge forecast
+
+**Surge forecast** (admin) shows patients to expect for each of the next 24 hours, India time: the average for that hour of the week over the last 8 weeks (recent weeks count more), with the range 9 days in 10 fall in. When today is running hot (40 % or more above a usual day so far) the next 6 hours are lifted by the same factor. Per hospital it compares the RED patients likely in the next 6 hours with the free resus bays and flags **likely stretched**. ER desks see their own **Next 6 hours** line under **Today**. It needs a few weeks of cases before it says anything firm, and says so until then.
+
+## Accountability report (administrator)
+
+**Accountability** (admin), for any dates: per hospital, the alerts it was offered and what it did — accepted, declined, **no answer** (let lapse), or taken by another hospital first — its answer rate, median time to answer, cases it handed on, and **which desk logins** accepted or declined. Below: every case no hospital took (RED first) with what each hospital offered did, and each ambulance's cases, delays and diverts. **Timeline** opens any of those cases step by step. **Print** gives a clean copy.

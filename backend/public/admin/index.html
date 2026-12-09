@@ -135,9 +135,13 @@
       <button type="button" data-tab="directory"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h12a4 4 0 0 1 4 4v12H8a4 4 0 0 1-4-4z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg><span>Directory</span></button>
       <button type="button" data-tab="ambulances"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 16V8h11v8M13 11h4l4 4v1"/><circle cx="6" cy="17.5" r="2"/><circle cx="17" cy="17.5" r="2"/></svg><span>Ambulances</span></button>
       <button type="button" data-tab="live"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg><span>Live cases</span></button>
+      <button type="button" data-tab="incidents"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17v.5"/></svg><span>Incidents</span></button>
+      <button type="button" data-tab="fleet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 16V8h11v8M13 11h4l4 4v1"/><circle cx="6" cy="17.5" r="2"/><circle cx="17" cy="17.5" r="2"/><path d="M15 4h6M18 1v6"/></svg><span>Fleet status</span></button>
+      <button type="button" data-tab="forecast"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18M5 16l4-5 4 3 6-8"/><path d="M15 6h4v4"/></svg><span>Surge forecast</span></button>
       <button type="button" data-tab="network"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 4v16M2 8h18a2 2 0 0 1 2 2v10M2 17h20M6 8v9"/></svg><span>Network capacity</span></button>
       <button type="button" data-tab="benchmarks"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v4M12 18v4M4.9 4.9l2.8 2.8M16.3 16.3l2.8 2.8M2 12h4M18 12h4"/><circle cx="12" cy="12" r="4"/></svg><span>Benchmarks</span></button>
       <button type="button" data-tab="metrics"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Pilot metrics</span></button>
+      <button type="button" data-tab="accountability"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg><span>Accountability</span></button>
       <button type="button" data-tab="audit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6l1 2h3v15H5V6h3z"/><path d="M9 12h6M9 16h4"/></svg><span>Audit log</span></button>
     </nav>
     <div class="admin-clock" id="adminClock" aria-label="Date and time"><b>--:--</b><small>—</small></div>
@@ -271,6 +275,82 @@
             <ol class="dq-list" id="dqList"><li class="sub">Loading…</li></ol>
           </div>
         </div>
+      </section>
+
+      <!-- v10: mass-casualty incidents -->
+      <section data-pane="incidents" hidden>
+        <div class="admin-head"><div class="title"><h1>Mass-casualty incidents</h1><p>Declare an incident and every ER desk within 30 km sees it, their phones are alerted, and crews near the scene tag each patient with a triage colour. The board shows where patients are going and suggests where the next immediate patient should go.</p></div>
+          <button id="incNewBtn" type="button" class="c-btn c-btn-primary">Declare an incident</button></div>
+        <form id="incForm" class="panel panel-pad inc-form" hidden>
+          <div class="inc-form-grid">
+            <label class="c-field">Name<input id="incName" maxlength="80" placeholder="e.g. Hosur Road bus crash" required></label>
+            <label class="c-field">What happened<select id="incKind"></select></label>
+            <label class="c-field">Area (km)<input id="incRadius" type="number" min="0.2" max="50" step="0.1" value="3"></label>
+            <label class="c-field">Patients expected<input id="incExpected" type="number" min="1" max="1000" placeholder="if known"></label>
+            <label class="c-field inc-wide">Note for hospitals (optional)<input id="incNotes" maxlength="300" placeholder="e.g. Burns likely; access from the north side"></label>
+          </div>
+          <p class="sub" id="incWhere">Click the map where it happened.</p>
+          <div id="incPickMap" class="live-map inc-pick-map" role="region" aria-label="Pick where the incident is"></div>
+          <p class="form-error" id="incError" role="alert" hidden></p>
+          <div class="inc-actions"><button type="button" class="c-btn c-btn-quiet" id="incCancel">Cancel</button><button type="submit" class="c-btn c-btn-primary" id="incSave">Declare and alert hospitals</button></div>
+        </form>
+        <div class="panel table-box" style="margin-top:16px">
+          <table class="table"><thead><tr><th>Incident</th><th>Status</th><th>Declared</th><th>Patients</th><th></th></tr></thead><tbody id="incRows"><tr><td colspan="5" class="table-empty">Loading…</td></tr></tbody></table>
+        </div>
+        <div id="incBoard" class="inc-board" hidden>
+          <div class="admin-head" style="margin-top:22px"><div class="title"><h2 id="incBoardTitle">—</h2><p id="incBoardSub"></p></div>
+            <button id="incCloseBtn" type="button" class="c-btn c-btn-quiet">Close incident</button></div>
+          <div class="met-grid" id="incTiles"></div>
+          <div class="panel panel-pad inc-suggest" id="incSuggest" role="status"></div>
+          <div class="panel table-box" style="margin-top:16px">
+            <table class="table"><thead><tr><th>Hospital</th><th>Distance</th><th>Received</th><th>Immediate</th><th>On the way</th><th>Arrived</th><th>Free resus bays</th></tr></thead><tbody id="incHospRows"></tbody></table>
+          </div>
+          <div class="panel table-box" style="margin-top:16px">
+            <table class="table"><thead><tr><th>Case</th><th>Triage</th><th>Status</th><th>Ambulance</th><th>Hospital</th></tr></thead><tbody id="incCaseRows"></tbody></table>
+          </div>
+        </div>
+      </section>
+
+      <!-- v10: fleet status -->
+      <section data-pane="fleet" hidden>
+        <div class="admin-head"><div class="title"><h1>Fleet status</h1><p>Every registered ambulance: on a case, available (app open and checking in), offline, or not signed in. Refreshes every 15 seconds.</p></div>
+          <button id="fleetRefresh" type="button" class="c-btn c-btn-quiet">Refresh</button></div>
+        <div class="met-grid" id="fleetTiles"></div>
+        <div class="panel live-map-panel" style="margin-top:16px"><div id="fleetMap" class="live-map" role="region" aria-label="Where each ambulance last was"></div>
+          <div class="live-legend"><b id="fleetSummary" role="status">Loading…</b>
+            <span class="lg"><i class="fleet-dot is-ON_CASE" aria-hidden="true"></i>On a case</span><span class="lg"><i class="fleet-dot is-AVAILABLE" aria-hidden="true"></i>Available</span><span class="lg"><i class="fleet-dot is-OFFLINE" aria-hidden="true"></i>Offline (last known)</span></div></div>
+        <div class="panel table-box" style="margin-top:16px">
+          <table class="table"><thead><tr><th>Ambulance</th><th>State</th><th>Now</th><th>Crew</th><th>Phone</th><th>Today</th></tr></thead><tbody id="fleetRows"><tr><td colspan="6" class="table-empty">Loading…</td></tr></tbody></table>
+        </div>
+      </section>
+
+      <!-- v10: surge forecast -->
+      <section data-pane="forecast" hidden>
+        <div class="admin-head"><div class="title"><h1>Surge forecast</h1><p>Patients to expect hour by hour (India time): the average for this hour of the week over the last 8 weeks, recent weeks counting more, lifted when today is running hot. The band is where 9 days in 10 would fall.</p></div>
+          <button id="fcRefresh" type="button" class="c-btn c-btn-quiet">Refresh</button></div>
+        <div class="met-grid" id="fcTiles"></div>
+        <div class="panel panel-pad" style="margin-top:16px"><div id="fcChart" class="fc-chart" role="img" aria-label="Expected patients for each of the next 24 hours"></div></div>
+        <div class="panel table-box" style="margin-top:16px">
+          <table class="table"><thead><tr><th>Hospital</th><th>Next 6 h</th><th>Immediate (RED) next 6 h</th><th>Free resus bays</th><th>Outlook</th></tr></thead><tbody id="fcRows"></tbody></table>
+        </div>
+      </section>
+
+      <!-- v10: accountability -->
+      <section data-pane="accountability" hidden>
+        <div class="admin-head"><div class="title"><h1>Accountability</h1><p>Who answered the alerts they were offered, who let them lapse, and how fast — with the cases no hospital took, critical first. Open any case for its full timeline. De-identified.</p></div>
+          <label class="c-field">From<input id="accFrom" type="date"></label>
+          <label class="c-field">To<input id="accTo" type="date"></label>
+          <button id="accRefresh" type="button" class="c-btn c-btn-quiet">Refresh</button>
+          <button id="accPrint" type="button" class="c-btn c-btn-primary">Print</button></div>
+        <div class="met-grid" id="accTiles"></div>
+        <div class="panel table-box" style="margin-top:16px">
+          <table class="table"><thead><tr><th>Hospital</th><th>Offered</th><th>Accepted</th><th>Declined</th><th>No answer</th><th>Taken by another first</th><th>Answer rate</th><th>Median to answer</th><th>Handed on</th><th>Who answered</th></tr></thead><tbody id="accHospRows"></tbody></table>
+        </div>
+        <h2 class="acc-h">Cases no hospital took</h2>
+        <div class="panel table-box"><table class="table"><thead><tr><th>Case</th><th>Priority</th><th>What each hospital did</th><th></th></tr></thead><tbody id="accNobody"></tbody></table></div>
+        <h2 class="acc-h">Ambulances</h2>
+        <div class="panel table-box"><table class="table"><thead><tr><th>Ambulance</th><th>Cases</th><th>Arrived</th><th>Cancelled</th><th>No hospital</th><th>Delays reported</th><th>Diverted</th></tr></thead><tbody id="accUnits"></tbody></table></div>
+        <div class="panel panel-pad acc-timeline" id="accTimeline" hidden></div>
       </section>
 
       <!-- benchmarks -->
@@ -420,6 +500,7 @@
 <script src="common.js"></script>
 <script src="security.js"></script>
 <script src="admin.js"></script>
+<script src="admin-ops.js"></script>
 <script src="admin-main.js"></script>
 </body>
 </html>

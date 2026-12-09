@@ -144,6 +144,12 @@
     return parts.join(' · ');
   }
 
+  /* v10: a patient from a declared mass-casualty incident. */
+  var TRIAGE_WORD = { IMMEDIATE: 'immediate', DELAYED: 'delayed', MINOR: 'minor' };
+  function incidentTag(card) {
+    var i = card && card.incident; if (!i) return '';
+    return '<span class="mci-tag" title="Mass-casualty incident ' + esc(i.incident_id) + '">MCI · ' + esc(i.name) + (i.triage ? ' · ' + esc(TRIAGE_WORD[i.triage] || i.triage) : '') + '</span>';
+  }
   function prioPill(p) {
     var word = { RED: 'RED · CRITICAL', AMBER: 'AMBER · URGENT', GREEN: 'GREEN · STABLE' }[p || 'GREEN'];
     return '<span class="prio prio-' + esc(p || 'GREEN') + '">' + word + '</span>';
@@ -288,7 +294,7 @@
     var eta = card.eta_minutes != null ? card.eta_minutes + ' min' : '—';
     var dist = card.distance_km != null ? card.distance_km.toFixed(1) + ' km' : '';
     return '' +
-      '<div class="case-top">' + prioPill(card.priority) +
+      '<div class="case-top">' + prioPill(card.priority) + incidentTag(card) +
         '<div class="titles"><h3>' + esc(card.chief_complaint || 'Emergency') + '</h3><span class="sub">' + subline(card) + '</span></div>' +
         '<div class="eta"><b>' + esc(eta) + '</b><span>' + esc(dist) + (dist ? ' · ' : '') + '<span class="countdown" data-expires="' + esc(card.expires_at || '') + '">' + esc(countdown(card.expires_at)) + '</span></span></div>' +
       '</div>' +
@@ -419,7 +425,7 @@
     var end = hospitalPoint(card);
     var distNote = end && end.source === 'desk' ? 'straight line to this screen' : 'straight line to hospital address';
     return '' +
-      '<div class="case-top">' + prioPill(card.priority) +
+      '<div class="case-top">' + prioPill(card.priority) + incidentTag(card) +
         '<div class="titles"><h3>' + esc(card.chief_complaint || 'Emergency') + '</h3><span class="sub">' + subline(card, 'accepted ' + esc(GH.timeOf(card.accepted_at))) + '</span></div>' +
       '</div>' +
       stepperHtml(card) +
@@ -814,7 +820,33 @@
      what was accepted. Starts again at midnight. (The tiles used to load
      once and count 90 days.) */
   function sameDay(iso, now) { if (!iso) return false; var a = new Date(iso), b = now || new Date(); return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate(); }
+  /* ── v10: mass-casualty banner and this hospital's surge outlook ─────── */
+  function loadIncidents() {
+    GH.api('/desk/incidents').then(function (b) {
+      var box = $('#mciBanner'); if (!box) return;
+      var list = b.incidents || [];
+      box.hidden = !list.length;
+      box.innerHTML = list.map(function (i) {
+        return '<div class="mci-row" role="alert"><b>Mass-casualty incident · ' + esc(i.name) + '</b>' +
+          '<span>' + esc(i.kind_label) + (i.distance_km != null ? ' · ' + esc(i.distance_km) + ' km away' : '') + ' · declared ' + esc(GH.timeOf(i.declared_at)) + '</span>' +
+          '<span class="mci-nums"><b>' + i.patients + '</b> patients' + (i.expected_patients ? ' of ~' + i.expected_patients : '') + ' · <b>' + i.red + '</b> RED · <b>' + i.waiting + '</b> waiting for a hospital · <b>' + i.coming_here + '</b> coming here · <b>' + i.arrived_here + '</b> arrived here</span>' +
+          (i.notes ? '<span class="mci-note">' + esc(i.notes) + '</span>' : '') + '</div>';
+      }).join('');
+    }).catch(function () {});
+  }
+  function loadForecast() {
+    GH.api('/desk/forecast').then(function (f) {
+      var el = $('#deskForecast'); if (!el) return;
+      if (!f.enough_history) { el.innerHTML = '<b>Outlook</b> Not enough history yet for a forecast (it needs a few weeks of cases).'; el.className = 'forecast-line'; return; }
+      var run = f.network_today && f.network_today.running === 'hot' ? ' The network is running hot today (×' + f.network_today.factor + ').' : '';
+      el.className = 'forecast-line' + (f.stretched ? ' is-stretched' : '');
+      el.innerHTML = '<b>Next 6 hours</b> About ' + esc(f.expected_6h) + ' patients for you, ' + esc(f.expected_red_6h) + ' of them RED (up to ' + esc(f.likely_red_6h) + ').' +
+        (f.free_resus != null ? ' You have ' + esc(f.free_resus) + ' free resus bay' + (f.free_resus === 1 ? '' : 's') + '.' : '') +
+        (f.stretched ? ' <strong>Likely stretched — think about calling in staff.</strong>' : '') + run;
+    }).catch(function () {});
+  }
   function loadToday() {
+    loadForecast();
     return GH.api('/desk/history').then(function (d) { if (!state) return; state.todayCases = d.cases || []; paintToday(); }).catch(function () {});
   }
   function paintToday() {
@@ -1416,7 +1448,7 @@
     if (!window.io) { setLive(false, 'Realtime unavailable — refreshing every 10 s'); return; }
     var s = state.socket = window.io({ transports: ['websocket', 'polling'], query: { role: 'hospital' }, auth: { token: (GH.session() || {}).token } });
     s.on('connect', function () {
-      setLive(true, 'Live'); refreshQueue();
+      setLive(true, 'Live'); refreshQueue(); loadIncidents();
       /* The server keeps desk locations in memory: after a restart it has
          forgotten this one, so say it again on every (re)connect. */
       if (state.sentFix) sendDeskFix(state.sentFix);
@@ -1483,6 +1515,10 @@
       var c = state.active[d.case_code];
       if (c) { c.extras = Object.assign({}, c.extras || {}, { deterioration: d }); if (d.to) c.priority = d.to; paint(); }
       GH.toast(d.case_code + ': patient getting worse — now ' + d.to, 10000); tones([988, 740, 988, 740], 0.16);
+    });
+    s.on('incident:update', function (d) {
+      loadIncidents();
+      if (d && d.event === 'declared' && d.incident) GH.toast('Mass-casualty incident declared: ' + d.incident.name, 9000);
     });
     s.on('team:activated', function (d) { GH.toast(d.case_code + ': ' + d.label + ' activated', 6000); });
     s.on('capacity:changed', function (p) {
