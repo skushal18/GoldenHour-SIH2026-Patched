@@ -152,6 +152,11 @@ const crewPost = (fetcher, url, crewToken, body) => call(fetcher, url, { method:
 export function sendCaseMessage(fetcher, apiRoot, caseCode, crewToken, text) {
   return crewPost(fetcher, apiRoot + '/requests/' + encodeURIComponent(caseCode) + '/message', crewToken, { text });
 }
+/** v10: open mass-casualty incidents near the ambulance, nearest first. */
+export function fetchIncidents(fetcher, apiRoot, token, here) {
+  const q = here && here.lat != null ? '?lat=' + encodeURIComponent(here.lat) + '&lng=' + encodeURIComponent(here.lng) : '';
+  return call(fetcher, apiRoot + '/ambulance/incidents' + q, { headers: { Authorization: 'Bearer ' + token } });
+}
 /** v10: the crew's signature on the handover, once the patient has arrived. */
 export function signHandover(fetcher, apiRoot, caseCode, crewToken, sig) {
   return crewPost(fetcher, apiRoot + '/requests/' + encodeURIComponent(caseCode) + '/sign', crewToken, sig);

@@ -1962,4 +1962,15 @@ html.lang-kn .card-head h2, html.lang-kn .field-label { line-height: 1.35; }
 .sign-pad-hint{ position:absolute; left: 14px; bottom: 10px; font-size: 12px; color: #6b7280; pointer-events:none; }
 .sign-pad.is-inked + .sign-pad-hint{ display:none; }
 .arrived-extras .active-actions > *{ grid-column: 1 / -1; }
+
+/* ── v10: mass-casualty incident on the alert form ─────────────────── */
+.mci-card{ box-shadow: inset 0 0 0 2px var(--critical-line), var(--shadow-card, 0 10px 30px -20px rgba(0,0,0,.3)); background: linear-gradient(180deg, var(--critical-wash), var(--card, #fff) 70%); }
+.mci-card .card-head h2{ color: var(--critical-ink); }
+.mci-icon{ background: var(--critical-wash); color: var(--critical-ink); }
+.mci-toggle{ display:flex; align-items:center; gap: 10px; min-height: 48px; font-weight: var(--w-semi); color: var(--ink); }
+.mci-toggle input{ width: 22px; height: 22px; accent-color: var(--critical-ink); }
+.mci-triage .seg-btn{ min-height: 48px; font-weight: var(--w-bold); }
+.seg.mci-triage .triage-red.is-on{ background: #B3261E; color: #fff; box-shadow: none; }
+.seg.mci-triage .triage-amber.is-on{ background: #E0A100; color: #1d1300; box-shadow: none; }
+.seg.mci-triage .triage-green.is-on{ background: #1B5E20; color: #fff; box-shadow: none; }
 /*$vite$:1*/

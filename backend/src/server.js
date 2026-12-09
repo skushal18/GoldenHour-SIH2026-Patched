@@ -213,6 +213,7 @@ async function initStoreWhenReachable() {
       await require('./services/brandingService').attachPersistence(pool);
       await require('./services/profileService').attachPersistence(pool);
       await require('./services/documentService').attachPersistence(pool);
+      await require('./services/incidentService').attachPersistence(pool);
       const pushDevices = await require('./services/pushService').attachPersistence(pool);
       if (pushDevices) console.log('🔔 Phone alerts: ' + pushDevices + ' device(s)');
       await require('./services/sessionService').attachPersistence(pool);

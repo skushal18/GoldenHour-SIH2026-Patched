@@ -24,6 +24,7 @@ const deskLocation = require('./deskLocationService');
 const screens = require('./screenService');
 const profile = require('./profileService');
 const extras = require('./caseExtrasService');
+const incidents = require('./incidentService');
 
 const num = v => (v === null || v === undefined || v === '' || isNaN(Number(v)) ? null : Number(v));
 const text = v => {
@@ -184,6 +185,7 @@ function toDashboardCard(record, hospitalId) {
     capability_match: record.capability_match || null,
     priority_now: record.priority_now || null,
     extras: mine && (Number(hospitalId) === Number(record.accepted_hospital_id)) ? extras.view(record) : null,
+    incident: record.incident || null,
   };
 }
 
@@ -212,6 +214,7 @@ function toAmbulanceStatus(record) {
   if (record.status === 'ACCEPTED' || record.status === 'ARRIVED') body.extras = extras.view(record);
   if (record.screen && record.screen.label) body.screen = { label: record.screen.label, result: record.screen.result };
   if (record.capability_match) body.capability_match = record.capability_match;
+  if (record.incident) body.incident = record.incident;
   if (Array.isArray(record.call_ahead) && record.call_ahead.length &&
       (record.status !== 'ACCEPTED' && record.status !== 'ARRIVED')) {
     body.call_ahead = record.call_ahead;
@@ -337,7 +340,13 @@ async function createBroadcast(body, io, opts) {
   const store = getStore();
   const payload = body || {};
   const vitals = payload.vitals || {};
-  const priority = computePriority(vitals, payload.consciousness, payload.case_type_id);
+  /* v10: a patient from a declared mass-casualty incident carries the
+     field-triage colour the crew gave; it can raise the priority, never
+     lower what the vitals say. */
+  const incident = incidents.tagFor(payload.incident_id, payload.mci_triage);
+  const RANK = { GREEN: 1, AMBER: 2, RED: 3 };
+  const computed = computePriority(vitals, payload.consciousness, payload.case_type_id);
+  const priority = incident && incident.triage_priority && RANK[incident.triage_priority] > (RANK[computed] || 0) ? incident.triage_priority : computed;
   const screenEval = screens.evaluate(payload.screen, { age: num(payload.age), category: categoryFor(payload.case_type_id) });
   const resolved = await resolveTargets(payload.origin, payload.broadcast_radius_km, screenEval);
   const targets = resolved.targets;
@@ -392,6 +401,7 @@ async function createBroadcast(body, io, opts) {
     patient_history: [],
     crew_token_hash: hashToken(crewToken),
     call_ahead: callAhead,
+    incident,
   };
   /* Two simultaneous broadcasts can be handed the same next code by a
      count-based allocator; the primary key rejects the second, so take the
@@ -410,6 +420,7 @@ async function createBroadcast(body, io, opts) {
   audit.record(caseCode, 'BROADCAST_CREATED', {
     priority, case_category: record.case_category, targets: targets.length,
     radius_km: record.radius_km, origin_source: record.origin.source,
+    incident_id: incident ? incident.incident_id : undefined, mci_triage: incident ? incident.triage : undefined,
   }, { kind: 'crew' });
 
   if (io) {
@@ -422,7 +433,7 @@ async function createBroadcast(body, io, opts) {
 }
 
 /* ── Accept ─────────────────────────────────────────────────────────── */
-async function acceptBroadcast(caseCode, hospitalId, io) {
+async function acceptBroadcast(caseCode, hospitalId, io, by) {
   const store = getStore();
   const result = await store.claim(caseCode, hospitalId);
   if (!result.ok) {
@@ -449,7 +460,8 @@ async function acceptBroadcast(caseCode, hospitalId, io) {
           && !(needs.needs_ot && !c.ot_available)
           && !(needs.needs_cathlab && !c.cathlab_available);
     })(),
-  }, { kind: 'desk', hospital_id: Number(hospitalId) });
+    by: by && by.username ? by.username : undefined,
+  }, by || { kind: 'desk', hospital_id: Number(hospitalId) });
 
   if (io) {
     for (const t of record.targets) {
@@ -467,11 +479,12 @@ async function acceptBroadcast(caseCode, hospitalId, io) {
 }
 
 /* ── Decline / cancel / expire ─────────────────────────────────────── */
-async function declineBroadcast(caseCode, hospitalId, io) {
+async function declineBroadcast(caseCode, hospitalId, io, by) {
   const store = getStore();
   const result = await store.decline(caseCode, hospitalId);
   if (!result.ok) return result;
-  audit.record(caseCode, 'DECLINED', { hospital_id: Number(hospitalId) }, { kind: 'desk', hospital_id: Number(hospitalId) });
+  audit.record(caseCode, 'DECLINED', { hospital_id: Number(hospitalId), by: by && by.username ? by.username : undefined,
+    seconds_to_answer: Math.round((Date.now() - new Date(result.record.created_at).getTime()) / 1000) }, by || { kind: 'desk', hospital_id: Number(hospitalId) });
   if (io) {
     io.to(`hospital_${hospitalId}`).emit('broadcast:declined', { case_code: caseCode, hospital_id: Number(hospitalId) });
     if (result.record.status === 'REJECTED') {

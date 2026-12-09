@@ -85,6 +85,14 @@ function details(body, partial) {
   return { fields: out };
 }
 
+function cleanPosition(p) {
+  if (!p || typeof p !== 'object') return null;
+  const lat = Number(p.lat), lng = Number(p.lng);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180 || (lat === 0 && lng === 0)) return null;
+  const acc = Number(p.accuracy_m);
+  const at = p.at && !Number.isNaN(Date.parse(p.at)) ? new Date(Math.min(Date.parse(p.at), Date.now())).toISOString() : new Date().toISOString();
+  return { lat: Math.round(lat * 1e6) / 1e6, lng: Math.round(lng * 1e6) / 1e6, accuracy_m: Number.isFinite(acc) ? Math.round(Math.min(acc, 100000)) : null, at };
+}
 /** The phone the app runs on, as the app reports it. Only known keys, bounded. */
 function cleanDevice(d, previous) {
   const s = d && typeof d === 'object' ? d : {};
@@ -100,9 +108,12 @@ function cleanDevice(d, previous) {
     location_permission: str(s.location_permission, 20), language: str(s.language, 20), user_agent: str(s.user_agent, 300),
     /* true / false from the Android app; null when the phone cannot tell (browser). */
     screen_lock: s.screen_lock == null ? null : !!s.screen_lock,
+    /* v10: where the phone last was, for fleet status (only when the app has it). */
+    position: cleanPosition(s.position),
   };
   /* A heartbeat without the installation id keeps the one from sign-in. */
   if (!out.installation_id && previous && previous.installation_id) out.installation_id = previous.installation_id;
+  if (!out.position && previous && previous.position) out.position = previous.position;
   out.reported_at = new Date().toISOString();
   return out;
 }
@@ -248,5 +259,5 @@ function required() {
 module.exports = {
   create, edit, reissueCode, setEnabled, list, pair, verify, heartbeat, setCrew, signOut, required,
   view, caseStamp, cleanDevice, cleanCrew, normaliseRegistration, stateOf,
-  VEHICLE_TYPES, CREW_ROLES, MAX_CREW,
+  VEHICLE_TYPES, CREW_ROLES, MAX_CREW, ONLINE_MINUTES, online,
 };

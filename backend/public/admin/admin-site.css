@@ -329,3 +329,40 @@
 /* v10: open the signed handover PDF from the metrics table */
 .link-btn{ display:inline-flex; align-items:center; min-height: 32px; margin-top: 4px; padding: 0; border: 0; background: none; color: var(--accent-ink, #1d4ed8); font: inherit; font-size: 12.5px; font-weight: 600; text-decoration: underline; cursor: pointer; }
 .link-btn:focus-visible{ outline: 2px solid currentColor; outline-offset: 2px; border-radius: 4px; }
+
+/* ── v10: incidents, fleet, forecast, accountability ─────────────────── */
+.met-tile.tone-red { border-color: #F3B8B2; background: #FFF6F5; } .met-tile.tone-red b { color: #A1221A; }
+.met-tile.tone-amber { border-color: #F2D29A; background: #FFFAF0; } .met-tile.tone-amber b { color: #8A4B06; }
+.inc-form { margin-top: 16px; display: grid; gap: 12px; }
+.inc-form-grid { display: grid; grid-template-columns: 2fr 1.4fr 1fr 1fr; gap: 12px; }
+.inc-form-grid .inc-wide { grid-column: 1 / -1; }
+.inc-form-grid input, .inc-form-grid select { width: 100%; min-height: 44px; }
+.inc-pick-map { height: 320px; border-radius: 14px; }
+.inc-actions { display: flex; gap: 10px; justify-content: flex-end; }
+.inc-actions .c-btn { min-height: 44px; }
+.inc-suggest { margin-top: 14px; font-size: 15px; border-left: 4px solid #B42318; }
+.inc-sug-k { font-weight: 700; color: #A1221A; }
+.table tr.is-selected td { background: #FFF7EC; }
+.fleet-dot { display: inline-block; width: 14px; height: 14px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.25); vertical-align: -2px; }
+.fleet-dot.is-ON_CASE { background: #D9480F; } .fleet-dot.is-AVAILABLE { background: #1D8A4A; } .fleet-dot.is-OFFLINE { background: #8E8E93; }
+.batt-low { color: #A1221A; font-weight: 700; }
+.fc-chart { width: 100%; }
+.fc-svg { width: 100%; height: 240px; display: block; }
+.fc-band { fill: #F6E3CC; } .fc-bar { fill: #C9A27A; } .fc-bar.is-near { fill: #AE570F; }
+.fc-grid { stroke: #EFE6DA; stroke-width: 1; } .fc-x, .fc-y { font-size: 11px; fill: #6E6168; } .fc-x { text-anchor: middle; } .fc-y { text-anchor: end; }
+.fc-key { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 8px 0 0; }
+.fc-k { display: inline-block; width: 12px; height: 12px; border-radius: 3px; background: #C9A27A; margin-left: 10px; } .fc-k.near { background: #AE570F; margin-left: 0; } .fc-k.band { background: #F6E3CC; }
+.acc-h { font-size: 17px; margin: 24px 0 10px; }
+.acc-timeline { margin-top: 18px; }
+.acc-tl-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.acc-tl-head h2 { margin: 0; font-size: 18px; }
+.acc-tl { list-style: none; margin: 12px 0 0; padding: 0; border-left: 2px solid #EADFD2; }
+.acc-tl li { display: grid; grid-template-columns: 170px 1fr; gap: 12px; padding: 6px 0 6px 14px; position: relative; }
+.acc-tl li::before { content: ''; position: absolute; left: -6px; top: 12px; width: 10px; height: 10px; border-radius: 50%; background: #AE570F; }
+.acc-tl time { color: #6E6168; font-size: 13px; font-variant-numeric: tabular-nums; }
+@media (max-width: 900px) { .inc-form-grid { grid-template-columns: 1fr 1fr; } .acc-tl li { grid-template-columns: 1fr; gap: 2px; } }
+@media print {
+  body.print-acc .adminnav, body.print-acc .kpis, body.print-acc header, body.print-acc [data-pane]:not([data-pane="accountability"]), body.print-acc .admin-head .c-btn, body.print-acc .admin-head .c-field, body.print-acc [data-timeline] { display: none !important; }
+  body.print-acc [data-pane="accountability"] { display: block !important; }
+}
+[data-pane] > .met-grid { margin-top: 16px; }
