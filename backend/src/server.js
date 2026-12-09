@@ -14,7 +14,7 @@ const express = require('express');
 const cors = require('cors');
 const { Server } = require('socket.io');
 
-require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
+require('dotenv').config({ path: path.join(__dirname, '..', '.env'), quiet: true });
 
 const security = require('./config/security');
 const hospitalsConfig = require('./config/hospitals');

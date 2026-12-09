@@ -15,7 +15,7 @@ Account `109933871250`, region **ap-southeast-2 (Sydney)** only. Everything is o
  └───────────────┬───────────────────────────────────────────────────────┬──────────────────────────────────┘
    PRESENTATION  │                                         APPLICATION    │ HTTP :80 (CloudFront prefix list only)
                  ▼                                                         ▼
-   S3 goldenhour-web-109933871250 (private)      Elastic Beanstalk goldenhour-prod (Node.js 22, AL2023, arm64)
+   S3 goldenhour-web-109933871250 (private)      Elastic Beanstalk goldenhour-prod (Node.js 24, AL2023, arm64)
    /index.html /hospital/ /admin/                 t4g.micro single instance · nginx (WebSocket upgrade) → Node :8080
    /ambulance/ /vendor/                           reads secrets with its instance role ──► Secrets Manager
                                                                 │ MySQL :3306, TLS (RDS CA), from the app SG only
@@ -36,7 +36,7 @@ Account `109933871250`, region **ap-southeast-2 (Sydney)** only. Everything is o
 | Application | Beanstalk application / environment | `goldenhour` / `goldenhour-prod` |
 | | Environment URL (origin) | `goldenhour-109933871250.ap-southeast-2.elasticbeanstalk.com` → EIP `32.236.253.166` (EB-managed) |
 | | Instance | `i-0ed3b145e455266b1` (t4g.micro, replaced by Beanstalk as needed) |
-| | Platform | Node.js 22 on 64-bit Amazon Linux 2023 6.11.12, managed minor updates Sun 20:30 UTC |
+| | Platform | Node.js 24 on 64-bit Amazon Linux 2023 6.12.5, managed minor updates Sun 20:30 UTC |
 | | Security group | `sg-0284eb2e3c59d7d95` `goldenhour-app` — TCP 80 from `pl-b8a742d1` (CloudFront origin-facing) only; EB's default SG disabled |
 | | IAM | `goldenhour-eb-service` (service role), `goldenhour-eb-instance` (instance role + profile: web tier, SSM, read the two secrets) |
 | | Logs | CloudWatch `/aws/elasticbeanstalk/goldenhour-prod/*` (14 days) |

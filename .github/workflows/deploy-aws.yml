@@ -38,9 +38,9 @@ jobs:
         ports: ['3306:3306']
         options: --health-cmd="mysqladmin ping -ptestpw" --health-interval=5s --health-timeout=5s --health-retries=20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: '22' }
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: '24' }
       - run: npm run setup
       - run: npm test
         env: { TEST_MYSQL_URL: 'mysql://root:testpw@127.0.0.1:3306/gh_test' }
@@ -60,13 +60,13 @@ jobs:
             echo "ready=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         if: steps.role.outputs.ready == 'true'
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         if: steps.role.outputs.ready == 'true'
-        with: { node-version: '22' }
+        with: { node-version: '24' }
 
-      - uses: aws-actions/configure-aws-credentials@v4
+      - uses: aws-actions/configure-aws-credentials@v5
         if: steps.role.outputs.ready == 'true'
         with:
           role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}

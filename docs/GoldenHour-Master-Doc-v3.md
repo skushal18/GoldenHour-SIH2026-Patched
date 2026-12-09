@@ -120,7 +120,7 @@ offline queueing, live ambulance tracking, chat.
 | Language | Plain HTML/CSS/JS (no TypeScript) | A student team has to read and change it |
 | Framework | None | An app this size does not need React |
 | HTTP | `fetch()` only | No axios or other HTTP libraries |
-| Android wrapper | Capacitor 8.5 | Wraps `www/` into an APK |
+| Android wrapper | Capacitor 9 | Wraps `www/` into an APK (Android 8.0 or later) |
 | Camera | `@capacitor/camera` 8.2 | Native camera / gallery |
 | Geolocation | `@capacitor/geolocation` 8.2 | Native GPS |
 | Fonts | System stack only | No web font fetch — works offline in the APK |

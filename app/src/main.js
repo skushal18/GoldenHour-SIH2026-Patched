@@ -12,7 +12,7 @@
    ========================================================================== */
 
 import './styles.css';
-import { Geolocation } from '@capacitor/geolocation';
+import { Geolocation } from './modules/geolocation-plugin.js';
 import { watchPosition } from './modules/position-watch.js';
 import { recordArrival } from './modules/arrival.js';
 import { fixFromPosition, sharePosition, describeShare } from './modules/position-share.js';
@@ -46,23 +46,19 @@ import { createOutbox } from './modules/outbox.js';
 import { createCaseBook, describeWhen, STATUS_TEXT, STATUS_TONE } from './modules/cases.js';
 
 /* ── The pure-logic API ─────────────────────────────────────────────────────
-   Published two ways from one artefact: as `window.GH` inside the WebView,
-   and as CommonJS exports when app/tests/test.js does
-   `require('../www/app.js')`. Attaching it by hand rather than with `export`
-   is deliberate — Vite builds an HTML entry as an application and strips its
-   ES exports, which would leave the unit tests requiring an empty object. */
+   Published as `GH` on the global object: `window.GH` inside the WebView, and
+   `globalThis.GH` under Node, where the build's footer (vite.config.mjs) hands
+   it to `module.exports` so app/tests/test.js can `require('../www/app.js')`.
+   This file must not mention the CommonJS `module` itself: the bundler would
+   then wrap it as a CommonJS module and `module.exports` would land in the
+   wrapper, not in Node's module, leaving the tests requiring an empty object. */
 const PUBLIC_API = {
   MAX_IMAGES, VITAL_KEYS, DEMO_CASE_TYPES, CATEGORY_LABELS,
   AGE_BANDS, ageBandById, describeAgeBand, ageBandLabel,
   getBandFor, isOutOfRange, toNumberOrNull, toTextOrNull,
   buildPayload, deriveNeeds, categoryOf,
 };
-try {
-  if (typeof module !== 'undefined' && module && typeof module.exports === 'object') {
-    module.exports = PUBLIC_API;
-  }
-} catch (_) { /* not a CommonJS host */ }
-if (typeof window !== 'undefined') window.GH = PUBLIC_API;
+(typeof window !== 'undefined' ? window : globalThis).GH = PUBLIC_API;
 
 /* ── Boot guard ─────────────────────────────────────────────────────────────
    Required so `require('../www/app.js')` in the unit tests can pull the pure

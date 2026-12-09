@@ -40,16 +40,23 @@ export default defineConfig({
     cssCodeSplit: false,
     minify: false,
     target: 'es2017',
-    rollupOptions: {
-      /* Without this, Vite builds the entry as an application and drops its
-         exports, so `require('../www/app.js')` in the unit tests gets an
-         empty object and every pure-logic assertion fails. */
+    rolldownOptions: {
       preserveEntrySignatures: 'strict',
+      /* An IIFE has no import.meta. The only uses are the plugins' lazy web
+         fallbacks, which pass import.meta.url to Vite's preload helper; with
+         everything in one file there is nothing to preload and the helper
+         never reads it. This is the replacement the bundler makes anyway,
+         stated here so the build log stays clean. */
+      transform: { define: { 'import.meta': '{}' } },
       output: {
         format: 'iife',
         entryFileNames: 'app.js',
         assetFileNames: 'style.css',
-        inlineDynamicImports: true,
+        /* main.js publishes its pure-logic API as globalThis.GH (window.GH in
+           the WebView). Outside the bundle's own wrapper, `module` is Node's,
+           so this hands the API to `require('../www/app.js')` in the unit
+           tests. In the WebView `module` does not exist and this does nothing. */
+        footer: 'if (typeof module === "object" && module && module.exports) module.exports = (typeof window !== "undefined" && window.GH) || globalThis.GH;',
       },
     },
   },

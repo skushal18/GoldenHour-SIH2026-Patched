@@ -20,9 +20,9 @@ jobs:
     name: Design system · contrast
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: '22' }
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: '24' }
       # No dependencies: the checker is plain Node over shared/design/tokens.css.
       - run: node shared/design/contrast.check.js
 
@@ -30,10 +30,10 @@ jobs:
     name: Ambulance app · unit + config + location + functional + ER desk
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
-          node-version: '22'
+          node-version: '24'
           cache: npm
           cache-dependency-path: app/package-lock.json
       # The app suite also loads the ER desk and the server's case list, so
@@ -58,11 +58,14 @@ jobs:
         options: --health-cmd="mysqladmin ping -ptestpw" --health-interval=5s --health-timeout=5s --health-retries=20
     env:
       TEST_MYSQL_URL: mysql://root:testpw@127.0.0.1:3306/gh_test
+      # CI's throwaway MySQL has no TLS; mysql2 3.26 needs this to complete the
+      # caching_sha2_password sign-in. Production uses TLS and refuses it.
+      DB_ALLOW_PUBLIC_KEY_RETRIEVAL: 'true'
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
-          node-version: '22'
+          node-version: '24'
           cache: npm
           cache-dependency-path: backend/package-lock.json
       - working-directory: backend
@@ -78,9 +81,9 @@ jobs:
     # output goes stale silently, so this job proves it did not. (The ER desk
     # in backend/public/hospital is hand-written and has no build step.)
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: '22' }
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: '24' }
       - run: npm --prefix app ci
       - run: npm --prefix app run build
       - name: Output must be committed
@@ -98,9 +101,9 @@ jobs:
     # that a production boot with demo settings fails, and that a properly
     # configured one gets past the gate.
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: '22' }
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: '24' }
       - run: npm --prefix backend ci
       - name: An unsafe production config must not start
         working-directory: backend

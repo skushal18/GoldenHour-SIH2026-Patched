@@ -120,6 +120,12 @@ function audit() {
       'so an unreachable database is a failed deploy rather than invisible data loss.');
   }
 
+  /* ── Database transport ────────────────────────────────────────────── */
+  if (prod && /^(1|true|yes)$/i.test(String(process.env.DB_ALLOW_PUBLIC_KEY_RETRIEVAL || ''))
+      && !String(process.env.DB_SSL || '').trim()) {
+    fatal.push('DB_ALLOW_PUBLIC_KEY_RETRIEVAL is on without TLS: the database password handshake could be intercepted. Set DB_SSL=rds (or true) and remove DB_ALLOW_PUBLIC_KEY_RETRIEVAL.');
+  }
+
   /* ── Demo fan-out ──────────────────────────────────────────────────── */
   if (prod && String(process.env.HACKATHON_MODE || 'true').toLowerCase() !== 'false') {
     fatal.push('HACKATHON_MODE is on in production: every broadcast is sent to the two hardcoded demo hospitals instead of the real ones. Set HACKATHON_MODE=false.');
