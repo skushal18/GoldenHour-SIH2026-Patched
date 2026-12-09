@@ -1,0 +1,20 @@
+:root { --ink: #10231a; --green: #0f7a3a; --green-dark: #0a5428; --wash: #eaf7ef; --line: #cfe8d8; --muted: #4b5f55; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; font-family: "Google Sans", "Noto Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: #f6fbf8; }
+body { display: grid; grid-template-rows: auto 1fr auto; min-height: 100dvh; }
+.cor-head { display: grid; grid-template-columns: auto 1fr auto; gap: 14px; align-items: center; padding: max(12px, env(safe-area-inset-top)) 16px 12px; background: var(--green); color: #fff; }
+.cor-badge { font-weight: 800; font-size: 12px; line-height: 1.1; letter-spacing: .08em; padding: 8px 10px; border-radius: 10px; background: #fff; color: var(--green-dark); text-align: center; }
+.cor-title h1 { margin: 0; font-size: 19px; letter-spacing: -.01em; }
+.cor-title p { margin: 2px 0 0; font-size: 14px; opacity: .92; }
+.cor-eta { display: grid; justify-items: center; background: rgba(255,255,255,.16); border-radius: 12px; padding: 6px 12px; min-width: 64px; }
+.cor-eta b { font-size: 26px; line-height: 1; font-variant-numeric: tabular-nums; } .cor-eta span { font-size: 12px; opacity: .9; }
+.cor-main { position: relative; min-height: 320px; }
+.cor-map { position: absolute; inset: 0; }
+.cor-fallback { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; font-size: 17px; background: var(--wash); }
+.cor-foot { padding: 10px 16px max(12px, env(safe-area-inset-bottom)); background: #fff; border-top: 1px solid var(--line); }
+.cor-foot p { margin: 0; font-size: 14px; } .cor-fine { margin-top: 4px !important; font-size: 12px !important; color: var(--muted); }
+.cor-amb { width: 26px; height: 26px; border-radius: 50%; background: #c62828; border: 3px solid #fff; box-shadow: 0 0 0 2px #c62828, 0 4px 12px rgba(0,0,0,.35); animation: pulse 1.6s ease-in-out infinite; }
+.cor-hosp { width: 28px; height: 28px; border-radius: 8px; background: var(--green); color: #fff; font-weight: 800; display: grid; place-items: center; border: 2px solid #fff; box-shadow: 0 4px 10px rgba(0,0,0,.3); }
+@keyframes pulse { 50% { box-shadow: 0 0 0 9px rgba(198,40,40,.18), 0 4px 12px rgba(0,0,0,.35); } }
+body.is-ended .cor-head { background: #44546a; }
+@media (prefers-reduced-motion: reduce) { .cor-amb { animation: none; } }

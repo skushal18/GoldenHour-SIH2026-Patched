@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Green corridor · GoldenHour</title>
+<link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="corridor.css">
+</head>
+<body>
+<header class="cor-head">
+  <div class="cor-badge" aria-hidden="true">GREEN<br>CORRIDOR</div>
+  <div class="cor-title">
+    <h1 id="corTitle">Ambulance on its way</h1>
+    <p id="corSub">Loading…</p>
+  </div>
+  <div class="cor-eta"><b id="corEta">—</b><span>min</span></div>
+</header>
+<main class="cor-main">
+  <div id="corMap" class="cor-map" role="region" aria-label="Where the ambulance is, its route and the hospital"></div>
+  <div class="cor-fallback" id="corFallback" hidden></div>
+</main>
+<footer class="cor-foot">
+  <p id="corNote">Please clear the junctions along the route. This page updates every 5 seconds and stops once the ambulance has arrived.</p>
+  <p class="cor-fine">GoldenHour · shared by the ambulance crew or the receiving hospital. No patient details are shown.</p>
+</footer>
+<script src="/vendor/leaflet/leaflet.js"></script>
+<script src="/hospital/config.js"></script>
+<script src="corridor.js"></script>
+</body>
+</html>

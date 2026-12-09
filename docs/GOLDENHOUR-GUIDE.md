@@ -202,3 +202,21 @@ When many patients come from one place at once (a bus crash, a fire, a building 
 ## Accountability report (administrator)
 
 **Accountability** (admin), for any dates: per hospital, the alerts it was offered and what it did — accepted, declined, **no answer** (let lapse), or taken by another hospital first — its answer rate, median time to answer, cases it handed on, and **which desk logins** accepted or declined. Below: every case no hospital took (RED first) with what each hospital offered did, and each ambulance's cases, delays and diverts. **Timeline** opens any of those cases step by step. **Print** gives a clean copy.
+
+## Languages
+
+GoldenHour speaks **English, ಕನ್ನಡ (Kannada), हिन्दी (Hindi), தமிழ் (Tamil), తెలుగు (Telugu) and मराठी (Marathi)** — the ambulance app, the ER desk and the admin console alike. In the app: **Settings → Appearance → Language**. On the desk and admin console: the **Language** button (account menu, or under the sign-in form) opens the list. The choice is remembered on that device. Case codes, names, numbers and medical abbreviations (BP, ECG, STEMI, GCS…) stay as they are. Translations are in `i18n-<code>.js` next to each page — reviewed wording is welcome.
+
+## Bluetooth patient monitor (ambulance app)
+
+On **New alert → Vitals**, **Monitor** connects a Bluetooth patient monitor that uses the standard Bluetooth health profiles — heart rate, pulse oximeter (SpO₂), blood pressure, thermometer. Pick it in the list; the vitals fill as it measures (implausible readings, like a loose probe, are ignored). Once a hospital has accepted, changed readings go to the ER as a patient update at most once a minute (heart rate ±5, SpO₂ ±2, BP ±10), so the desk sees the same numbers and a patient getting worse raises the usual alert. **Disconnect** ends it. Many cheap fingertip oximeters use a private protocol instead; the app says so, and the vitals are typed in as before. Android asks for **Nearby devices** permission the first time.
+
+## Green corridor
+
+When traffic is the problem, ask the traffic police to clear the road:
+
+- **Crew:** on the trip screen, **Green corridor**. GoldenHour makes a private live map of the ambulance — where it is, its road route and the hospital, with the ETA, and **no patient details** — and opens a ready text message to the traffic-control contacts for that area. Press **Send**; or **Share the link…** / **Copy link** for anyone else.
+- **ER desk:** on an accepted case, **Green corridor → Get link** gives the same link and the contacts. The card shows when a corridor was asked for.
+- **Administrator:** **Fleet status → Green corridor — traffic-control contacts**: add each city's traffic-police control room with a phone that receives texts and, optionally, the area it covers (centre and radius; no area = everywhere).
+
+The link shows the ambulance until it arrives (then "arrived", for 15 minutes) and expires after 6 hours. Nothing is sent without the crew pressing Send.

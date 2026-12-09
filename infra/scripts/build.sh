@@ -26,11 +26,12 @@ git -C "$ROOT" rev-parse --short HEAD > "$B/backend/REVISION" 2>/dev/null || ech
 W="$OUT/web"
 cp "$ROOT/backend/public/landing/index.html" "$ROOT/backend/public/landing/landing.js" "$W/"
 cp -R "$ROOT/backend/public/hospital" "$W/hospital"
+cp -R "$ROOT/backend/public/corridor" "$W/corridor"
 # The admin console is its own site: its page and scripts, plus the files it
 # shares with the ER desk (the same list server.js serves under /admin/).
 mkdir -p "$W/admin"
 cp -R "$ROOT/backend/public/admin/." "$W/admin/"
-for f in common.js logo.js config.js desk.css theme.css security.js i18n.js i18n-kn.js; do cp "$ROOT/backend/public/hospital/$f" "$W/admin/$f"; done
+for f in common.js logo.js config.js desk.css theme.css security.js i18n.js i18n-kn.js i18n-hi.js i18n-ta.js i18n-te.js i18n-mr.js; do cp "$ROOT/backend/public/hospital/$f" "$W/admin/$f"; done
 cp -R "$ROOT/app/www" "$W/ambulance"
 mkdir -p "$W/vendor" && cp -R "$ROOT/app/www/vendor/." "$W/vendor/" && cp -R "$ROOT/backend/public/vendor/." "$W/vendor/"
 # The web ambulance app is served from the same origin as the API, so it finds

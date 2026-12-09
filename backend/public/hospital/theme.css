@@ -808,3 +808,11 @@ h1, h2, h3 { font-family: var(--font-head); }
 .forecast-line b { display: block; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: #6E6168; margin-bottom: 2px; }
 .forecast-line.is-stretched { background: #FFF1EF; border: 1px solid #E9928A; }
 .forecast-line:empty { display: none; }
+
+/* v10: green corridor */
+.corridor-btn.has-value b { color: #0f7a3a; }
+.cor-link { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; align-items: center; margin: 12px 0; }
+.cor-link .input { min-height: 44px; font-size: 13px; }
+.cor-link .g-btn { min-height: 44px; display: inline-flex; align-items: center; text-decoration: none; }
+.cor-list { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; }
+.cor-list li { padding: 8px 10px; border-radius: 10px; background: #F7F3EE; }

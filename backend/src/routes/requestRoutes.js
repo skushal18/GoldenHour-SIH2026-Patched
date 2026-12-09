@@ -256,6 +256,31 @@ router.post('/requests/:code/sign', extrasLimiter, async (req, res, next) => {
     res.json(Object.assign({ success: true }, toAmbulanceStatus(r.record)));
   } catch (err) { next(err); }
 });
+/* v10: green corridor. The crew asks; the answer is a private live link and
+   the traffic-control contacts for the area, for the app to put in a text
+   message the crew sends themselves. */
+const corridor = require('../services/corridorService');
+router.post('/requests/:code/corridor', extrasLimiter, async (req, res, next) => {
+  try {
+    if (!(await loadForCrew(req, res))) return;
+    const r = await corridor.request(req.params.code, { kind: 'crew' }, corridor.defaultDeps());
+    if (!r.ok) return res.status(r.status || 409).json({ success: false, reason: r.reason, message: r.message });
+    audit.record(req.params.code, 'CORRIDOR_REQUESTED', { by: 'crew', contacts: r.contacts.length }, { kind: 'crew' });
+    const io = req.app.get('io');
+    if (io && r.record.accepted_hospital_id) io.to('hospital_' + r.record.accepted_hospital_id).emit('case:corridor', { case_code: req.params.code, corridor: corridor.publicCorridor(r.record) });
+    res.json({ success: true, path: r.path, contacts: r.contacts, message: r.message, link_hours: corridor.LINK_HOURS });
+  } catch (err) { next(err); }
+});
+/* The public side of the link: where the ambulance is, its route and destination. No patient details. */
+router.get('/corridor/:token', readLimiter, async (req, res, next) => {
+  try {
+    res.set('Cache-Control', 'no-store');
+    const v = await corridor.view(req.params.token, corridor.defaultDeps());
+    if (!v) return res.status(404).json({ success: false, reason: 'NOT_FOUND', message: 'This green-corridor link has ended or is not valid.' });
+    res.json(Object.assign({ success: true }, v));
+  } catch (err) { next(err); }
+});
+
 /* The phone opens the PDF in its own browser or viewer, which cannot send
    the crew token header, so the app first asks for a short-lived link. The
    ticket only opens this one PDF, for five minutes. */

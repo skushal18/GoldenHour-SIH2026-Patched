@@ -381,6 +381,24 @@ router.get('/incidents/:id/board', async (req, res, next) => {
     res.json(Object.assign({ success: true }, incidents.board(inc, cases, near)));
   } catch (e) { next(e); }
 });
+/* v10: green corridor — traffic-control contacts by area. */
+router.get('/corridor-contacts', (req, res) => res.json({ success: true, contacts: require('../services/corridorService').listContacts() }));
+router.post('/corridor-contacts', async (req, res, next) => {
+  try {
+    const r = await require('../services/corridorService').addContact(req.body);
+    if (!r.ok) return res.status(r.status).json({ success: false, reason: r.reason, message: r.message });
+    audit.record('ADMIN', 'CORRIDOR_CONTACT_ADDED', { name: r.contact.name, by: req.account.username }, { kind: 'admin' });
+    res.json({ success: true, contact: r.contact });
+  } catch (e) { next(e); }
+});
+router.delete('/corridor-contacts/:id', async (req, res, next) => {
+  try {
+    const r = await require('../services/corridorService').removeContact(req.params.id);
+    if (!r.ok) return res.status(r.status).json({ success: false, reason: r.reason, message: r.message });
+    audit.record('ADMIN', 'CORRIDOR_CONTACT_REMOVED', { id: Number(req.params.id), by: req.account.username }, { kind: 'admin' });
+    res.json({ success: true });
+  } catch (e) { next(e); }
+});
 router.get('/fleet', async (req, res, next) => {
   try { res.json(Object.assign({ success: true }, await require('../services/fleetService').status())); } catch (e) { next(e); }
 });

@@ -225,3 +225,30 @@ Object.assign(window.GH_KN, {
   "Field triage": "ಸ್ಥಳದ ಟ್ರಯಾಜ್", "Immediate": "ತಕ್ಷಣ", "Delayed": "ವಿಳಂಬಿತ", "Minor": "ಸಣ್ಣ",
 });
 window.GH_KN_PATTERNS.push([/^(.+) · (.+) · ([\d.]+) km away\. Tag each patient from it so the control room can spread them across hospitals\.$/, '$1 · $2 · $3 ಕಿಮೀ ದೂರ. ನಿಯಂತ್ರಣ ಕೊಠಡಿ ರೋಗಿಗಳನ್ನು ಆಸ್ಪತ್ರೆಗಳಲ್ಲಿ ಹಂಚಲು ಪ್ರತಿ ರೋಗಿಯನ್ನು ಇದಕ್ಕೆ ಗುರುತಿಸಿ.']);
+
+/* v10 Phase 4: Bluetooth monitor, green corridor, language menu */
+Object.assign(window.GH_KN, {
+  "Monitor": "ಮಾನಿಟರ್",
+  "Disconnect": "ಸಂಪರ್ಕ ಕಡಿತ",
+  "Green corridor": "ಹಸಿರು ಕಾರಿಡಾರ್",
+  "Text traffic control": "ಸಂಚಾರ ನಿಯಂತ್ರಣಕ್ಕೆ ಸಂದೇಶ",
+  "Share the link…": "ಲಿಂಕ್ ಹಂಚಿಕೊಳ್ಳಿ…",
+  "Copy link": "ಲಿಂಕ್ ನಕಲಿಸಿ",
+  "Making the link…": "ಲಿಂಕ್ ಸಿದ್ಧಪಡಿಸಲಾಗುತ್ತಿದೆ…",
+  "Looking for a monitor…": "ಮಾನಿಟರ್ ಹುಡುಕಲಾಗುತ್ತಿದೆ…",
+  "Monitor connected": "ಮಾನಿಟರ್ ಸಂಪರ್ಕಗೊಂಡಿದೆ",
+  "Monitor disconnected": "ಮಾನಿಟರ್ ಸಂಪರ್ಕ ಕಡಿದಿದೆ",
+  "Language": "ಭಾಷೆ",
+  "Get link": "ಲಿಂಕ್ ಪಡೆಯಿರಿ",
+  "Copy message": "ಸಂದೇಶ ನಕಲಿಸಿ",
+  "Traffic-control contacts for this area": "ಈ ಪ್ರದೇಶದ ಸಂಚಾರ ನಿಯಂತ್ರಣ ಸಂಪರ್ಕಗಳು",
+  "Add contact": "ಸಂಪರ್ಕ ಸೇರಿಸಿ",
+  "Contact": "ಸಂಪರ್ಕ",
+  "Covers": "ವ್ಯಾಪ್ತಿ",
+  "Everywhere": "ಎಲ್ಲೆಡೆ",
+  "Phone (receives texts)": "ಫೋನ್ (ಸಂದೇಶ ಪಡೆಯುತ್ತದೆ)",
+  "Area name": "ಪ್ರದೇಶದ ಹೆಸರು",
+  "Radius km": "ತ್ರಿಜ್ಯ ಕಿಮೀ",
+  "Green corridor — traffic-control contacts": "ಹಸಿರು ಕಾರಿಡಾರ್ — ಸಂಚಾರ ನಿಯಂತ್ರಣ ಸಂಪರ್ಕಗಳು",
+  "A private live map of this ambulance — where it is, its route and the hospital — for traffic police to clear the junctions. No patient details. It stops once you arrive.": "ಸಂಚಾರ ಪೊಲೀಸರು ಜಂಕ್ಷನ್‌ಗಳನ್ನು ತೆರವುಗೊಳಿಸಲು ಈ ಆಂಬ್ಯುಲೆನ್ಸ್‌ನ ಖಾಸಗಿ ಲೈವ್ ನಕ್ಷೆ — ಅದು ಎಲ್ಲಿದೆ, ಅದರ ಮಾರ್ಗ ಮತ್ತು ಆಸ್ಪತ್ರೆ. ರೋಗಿಯ ವಿವರಗಳಿಲ್ಲ. ನೀವು ತಲುಪಿದಾಗ ನಿಲ್ಲುತ್ತದೆ."
+});

@@ -152,6 +152,10 @@ const crewPost = (fetcher, url, crewToken, body) => call(fetcher, url, { method:
 export function sendCaseMessage(fetcher, apiRoot, caseCode, crewToken, text) {
   return crewPost(fetcher, apiRoot + '/requests/' + encodeURIComponent(caseCode) + '/message', crewToken, { text });
 }
+/** v10: a green-corridor link and the traffic-control contacts for the area. */
+export function requestCorridor(fetcher, apiRoot, caseCode, crewToken) {
+  return crewPost(fetcher, apiRoot + '/requests/' + encodeURIComponent(caseCode) + '/corridor', crewToken, {});
+}
 /** v10: open mass-casualty incidents near the ambulance, nearest first. */
 export function fetchIncidents(fetcher, apiRoot, token, here) {
   const q = here && here.lat != null ? '?lat=' + encodeURIComponent(here.lat) + '&lng=' + encodeURIComponent(here.lng) : '';
