@@ -23,7 +23,7 @@ async function check(name, fn) {
 }
 
 (async () => {
-  const pool = mysql.createPool(URL_);
+  const pool = mysql.createPool({ uri: URL_, allowPublicKeyRetrieval: /^(1|true|yes)$/i.test(process.env.DB_ALLOW_PUBLIC_KEY_RETRIEVAL || '') });
   await ensureSchema(pool, { log() {}, warn() {} });
   const store = createMysqlStore(pool);
   const code = 'GH-TX-' + Date.now().toString().slice(-8);

@@ -25,7 +25,7 @@ function check(name, fn) {
 function group(t) { console.log('\n' + t); }
 
 const KEYS = ['NODE_ENV', 'DESK_AUTH', 'JWT_SECRET', 'CORS_ORIGIN', 'DB_DRIVER',
-              'HACKATHON_MODE', 'ALLOW_MANUAL_HOSPITAL_OVERRIDE'];
+              'HACKATHON_MODE', 'ALLOW_MANUAL_HOSPITAL_OVERRIDE', 'DB_SSL', 'DB_ALLOW_PUBLIC_KEY_RETRIEVAL'];
 
 /** Run an audit under exactly this environment and nothing else. */
 function audit(env) {
@@ -46,6 +46,20 @@ const PRODUCTION_OK = {
 };
 
 function fatalText(result) { return result.fatal.join(' | '); }
+
+/* ── Database transport ───────────────────────────────────────────────── */
+
+group('Database password handshake');
+
+check('production refuses public-key retrieval without TLS', () => {
+  const r = audit(Object.assign({}, PRODUCTION_OK, { DB_ALLOW_PUBLIC_KEY_RETRIEVAL: 'true' }));
+  assert.ok(/DB_ALLOW_PUBLIC_KEY_RETRIEVAL/.test(fatalText(r)), fatalText(r));
+});
+
+check('production with TLS is fine either way; development only for a local database', () => {
+  assert.strictEqual(audit(Object.assign({}, PRODUCTION_OK, { DB_SSL: 'rds', DB_ALLOW_PUBLIC_KEY_RETRIEVAL: 'true' })).fatal.length, 0);
+  assert.strictEqual(audit({ DB_ALLOW_PUBLIC_KEY_RETRIEVAL: 'true' }).fatal.length, 0);
+});
 
 /* ── Development ───────────────────────────────────────────────────────── */
 

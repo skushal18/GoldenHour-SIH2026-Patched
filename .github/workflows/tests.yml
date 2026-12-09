@@ -58,6 +58,9 @@ jobs:
         options: --health-cmd="mysqladmin ping -ptestpw" --health-interval=5s --health-timeout=5s --health-retries=20
     env:
       TEST_MYSQL_URL: mysql://root:testpw@127.0.0.1:3306/gh_test
+      # CI's throwaway MySQL has no TLS; mysql2 3.26 needs this to complete the
+      # caching_sha2_password sign-in. Production uses TLS and refuses it.
+      DB_ALLOW_PUBLIC_KEY_RETRIEVAL: 'true'
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5

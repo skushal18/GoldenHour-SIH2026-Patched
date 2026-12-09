@@ -57,6 +57,14 @@ function sslOption(raw) {
   return undefined;
 }
 
+/* MySQL 8.4 signs users in with caching_sha2_password. Without TLS, the first
+   sign-in needs the server's RSA public key, and fetching it over a plain
+   connection lets anyone on the path swap it, so mysql2 refuses by default.
+   DB_ALLOW_PUBLIC_KEY_RETRIEVAL=true accepts that risk for a trusted local
+   database only (CI's throwaway MySQL, a laptop). Production connects over
+   TLS (DB_SSL=rds) and the security gate refuses this setting without it. */
+function publicKeyRetrieval(raw) { return /^(1|true|yes)$/i.test(String(raw || '')); }
+
 const settings = connectionSettings();
 const pool = mysql.createPool({
   host: settings.host,
@@ -67,6 +75,7 @@ const pool = mysql.createPool({
   waitForConnections: true,
   connectionLimit: Number(process.env.DB_POOL_SIZE) || 10,
   ssl: sslOption(process.env.DB_SSL),
+  allowPublicKeyRetrieval: publicKeyRetrieval(process.env.DB_ALLOW_PUBLIC_KEY_RETRIEVAL),
   dateStrings: false,
 });
 pool.settings = { host: settings.host, port: settings.port, database: settings.database, source: settings.source };
