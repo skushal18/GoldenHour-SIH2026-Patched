@@ -150,8 +150,8 @@ function home() {
     ['map', 'Offline map', 'The Android app keeps the map tiles it has shown, so the route still draws with no signal.'],
     ['mic', 'Voice input', 'Speak the vitals — “BP 120 over 80, pulse 96” — and the fields fill themselves.'],
     ['sun', 'Sunlight, Night, Large', 'High contrast for midday glare, dark for night shifts, big buttons for gloved hands.'],
-    ['globe', 'English and ಕನ್ನಡ', 'Every screen — app, ER desk, admin — switches to Kannada with one tap.'],
-    ['lock', 'Secure by default', 'Per-ambulance logins, authenticator codes for desks and admins, screen-lock check on every crew phone.'],
+    ['globe', 'Six languages', 'English, ಕನ್ನಡ, हिन्दी, தமிழ், తెలుగు and मराठी — in the app, the ER desk and admin, with one tap.'],
+    ['lock', 'Secure by default', 'Authenticator codes, per-ambulance logins, and ER desks that open only on approved PCs. A stolen password is not enough.'],
     ['chart', 'Measured, not guessed', 'Time to accept, warning before arrival and offload time against the 30-minute target, per hospital.'],
     ['shield', 'Privacy first', 'Metrics are de-identified: no names, notes, photos or locations leave the case.'],
   ].map(([i, t, d]) => `<article class="fcard" data-reveal><div class="ico">${icon(i)}</div><h3>${t}</h3><p>${d}</p></article>`).join('');
@@ -168,7 +168,7 @@ function home() {
         <a class="btn btn-ghost" href="showcase.html">See every screen ${icon('arrowRight')}</a>
       </div>
       <div class="hero-meta">
-        <span>${icon('checkCircle')} Live on AWS</span><span>${icon('checkCircle')} Android app + web</span><span>${icon('checkCircle')} English &amp; ಕನ್ನಡ</span>
+        <span>${icon('checkCircle')} Live on AWS</span><span>${icon('checkCircle')} Android app + web</span><span>${icon('checkCircle')} Six languages</span>
       </div>
     </div>
     <div class="stage" id="stage" role="img" aria-label="Animation: an ambulance sends one alert, nearby hospitals light up, one accepts and the route to it is drawn">
@@ -271,6 +271,7 @@ function home() {
           <li>${icon('users')}<span><b>Bay, teams and get-ready</b> checklist — the crew sees every tick.</span></li>
           <li>${icon('message')}<span><b>Messages per case</b> with quick replies, and a deterioration alert.</span></li>
           <li>${icon('clock')}<span><b>Offload clock</b> to handover, capacity, diversion and transfer.</span></li>
+          <li>${icon('building')}<span><b>A Windows program</b> with its own setup file, starting with the PC, or the same desk in a browser.</span></li>
         </ul>
       </div>
       <div class="pp-visual">${browser('assets/shots/desk-chat.webp', 'ER desk: messages with the crew for an accepted stroke case')}</div>
@@ -279,6 +280,8 @@ function home() {
       <div>
         <h3 style="font-size:clamp(26px,3vw,36px)">See the whole network.</h3>
         <ul class="flist">
+          <li>${icon('globe')}<span><b>All 29,844 hospitals</b> of the national directory, from India to state to district on one mind map.</span></li>
+          <li>${icon('lock')}<span><b>Approved PCs</b> for every ER desk: approve, rename, remove at once.</span></li>
           <li>${icon('building')}<span><b>Hospital logins and capability tags</b> — thrombectomy, cath lab, trauma, burns…</span></li>
           <li>${icon('phone')}<span><b>Ambulance sign-in codes</b>, phones and crews on shift.</span></li>
           <li>${icon('map')}<span><b>Network capacity map</b> and a list of data to fix.</span></li>
@@ -286,7 +289,7 @@ function home() {
           <li>${icon('shield')}<span><b>Audit log, authenticator codes</b> and de-identified metrics export.</span></li>
         </ul>
       </div>
-      <div class="pp-visual">${browser('assets/shots/admin-network.webp', 'Admin console: network capacity map and table', 'GoldenHour · Admin console')}</div>
+      <div class="pp-visual">${browser('assets/shots/admin-mindmap.webp', 'Admin console: every hospital in India as a mind map of states', 'GoldenHour · Admin console')}</div>
     </div>
   </div>
 </section>
@@ -363,6 +366,7 @@ function heroSvg() {
 const SHOTS = [
   ['start', 'web', 'Start page', 'Choose your role: ER desk, ambulance crew, administrator'],
   ['desk-login', 'desk', 'ER desk sign-in', 'Each hospital has its own login, with optional authenticator codes'],
+  ['desk-waiting', 'desk', 'Approved PCs only', 'A new PC waits for the administrator, even with the right password'],
   ['desk-board', 'desk', 'ER desk board', 'Incoming alert, live map, capacity and today, on one screen'],
   ['desk-incoming', 'desk', 'Incoming alert card', 'Trauma screen, vitals flagged, ATMIST handover, what the patient needs'],
   ['desk-active', 'desk', 'Accepted case', 'Progress, bay, team, get-ready, live ETA and distance'],
@@ -376,6 +380,10 @@ const SHOTS = [
   ['app-handover', 'app', 'Handover card', 'Read it out at the door; the ER has the same card'],
   ['app-arriving', 'app', 'Arriving screen', 'Within 300 m: the bay, the teams waiting and what is ready'],
   ['admin-live', 'admin', 'Admin · live', 'Every case in the network and today’s arrivals'],
+  ['admin-mindmap', 'admin', 'Every hospital in India', '29,844 hospitals: choose a state, then a district'],
+  ['admin-directory', 'admin', 'Hospital directory', 'Where each hospital is, how it is, and what to do next'],
+  ['admin-hospital', 'admin', 'One hospital', 'Its map, address and the steps to receiving cases'],
+  ['admin-devices', 'admin', 'Devices', 'Approve, rename or remove the PCs of each ER desk'],
   ['admin-network', 'admin', 'Network capacity', 'Open, full, on diversion or stale — and data to fix'],
   ['admin-bench', 'admin', 'Benchmarks', 'Time to accept, warning before arrival, offload vs 30 minutes'],
   ['admin-ambulances', 'admin', 'Ambulances', 'Sign-in codes, the phone in each ambulance and the crew'],
@@ -455,6 +463,7 @@ function about() {
     ['Prototype', 'One alert, first to accept', 'A broadcast from the ambulance to every ER in range, with a live map and ETA for the hospital that accepts.'],
     ['Pilot-ready', 'Secure, measured, on AWS', 'Per-ambulance logins, hospital activation, authenticator codes, audit log, pilot metrics, alarms and backups — running on AWS.'],
     ['Field tools', 'Screens, handover, teams', 'FAST-ED, heart and trauma screens with capability routing, ATMIST handover, bay and team alerts, messages, offload clock and Kannada.'],
+    ['Whole network', 'Every hospital, approved PCs, Windows', 'All 29,844 hospitals of the national directory, mass-casualty incidents, green corridors, video calls, six languages, Windows programs and ER desks that open only on approved PCs.'],
   ].map(([s, b, p]) => `<li data-reveal><small>${s}</small><b>${b}</b><p>${p}</p></li>`).join('');
   return head('about.html', 'About — GoldenHour', 'Why GoldenHour exists, the principles behind it, and how it was built.') + `
 <section class="page-hero">
@@ -557,7 +566,7 @@ function developers() {
         <p class="lead">Few moving parts, each one well understood — because an outage here is not an inconvenience.</p>
       </div>
       <div class="stack" data-reveal>
-        <span><b>Node.js 22</b> · Express</span><span><b>Socket.IO</b> real time</span><span><b>MySQL 8.4</b> on RDS</span><span><b>Capacitor</b> Android app</span>
+        <span><b>Node.js 24</b> · Express</span><span><b>Socket.IO</b> real time</span><span><b>MySQL 8.4</b> on RDS</span><span><b>Capacitor</b> Android app</span><span><b>Electron</b> Windows programs</span>
         <span><b>Leaflet</b> + OpenStreetMap</span><span><b>Vite</b> build</span><span><b>AWS</b> Elastic Beanstalk · CloudFront · S3</span><span><b>GitHub Actions</b> CI + signed APK</span>
         <span><b>Playwright</b> browser tests</span><span><b>TOTP</b> authenticator codes</span>
       </div>

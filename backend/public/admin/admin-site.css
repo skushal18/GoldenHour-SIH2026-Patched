@@ -527,3 +527,5 @@ button.mind-centre:hover { box-shadow: 0 18px 40px -18px rgba(16, 36, 58, .85), 
 @media (max-width: 640px) { .dv-ask { grid-template-columns: 52px minmax(0, 1fr); } .dv-acts { grid-column: 1 / -1; } .dv-acts .c-btn { flex: 1; } .dv-pc { grid-template-columns: 46px minmax(0, 1fr) 40px; } .dv-pc .hc-state { grid-column: 2; grid-row: 2; justify-self: start; } .dv-pc .hc-more { grid-column: 3; grid-row: 1; } }
 @media (prefers-reduced-motion: reduce) { .dv-ask, .dv-pc, .dv-pulse::after, .switch * { animation: none !important; transition: none !important; } }
 .dv-grid .dir-search { display: block; flex: none; }
+/* Thirteen tabs on a laptop screen: closer together before the account card falls off. */
+@media (min-width: 981px) and (max-height: 960px) { .site-admin .adminnav { gap: 2px; margin-top: 22px; } .site-admin .adminnav button { min-height: 42px; padding-block: 8px; } }
