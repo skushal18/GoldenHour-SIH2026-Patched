@@ -4,8 +4,8 @@ Two normal Windows programs, each with its own setup file:
 
 | Setup file | Program | For |
 |---|---|---|
-| `GoldenHour-ER-Desk-Setup-….exe` | GoldenHour ER Desk | the emergency department's PCs |
-| `GoldenHour-Admin-Setup-….exe` | GoldenHour Admin | the GoldenHour administrators |
+| `GoldenHour-ER-Desk-Setup.exe` | GoldenHour ER Desk | the emergency department's PCs |
+| `GoldenHour-Admin-Setup.exe` | GoldenHour Admin | the GoldenHour administrators |
 
 The screens are inside the program. Only the data (cases, positions, capacity, logins) comes from GoldenHour on AWS, so without internet the program still opens and says it is offline.
 
@@ -21,7 +21,7 @@ Uninstall from **Settings > Apps**. To update, run the new setup file; it replac
 For many PCs, an IT team can run it without questions:
 
 ```bat
-GoldenHour-ER-Desk-Setup-1.0.0.exe /S /STARTUP /D=C:\Program Files\GoldenHour ER Desk
+GoldenHour-ER-Desk-Setup.exe /S /STARTUP /D=C:\Program Files\GoldenHour ER Desk
 ```
 
 `/S` asks nothing, `/NODESKTOP` and `/NOSTARTMENU` leave out the shortcuts, `/STARTUP` or `/NOSTARTUP` decide starting with Windows, `/D=` (last, without quotes) sets the folder.
