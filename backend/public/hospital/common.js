@@ -9,6 +9,10 @@
      sessions: signing in to one never signs the other in or out. */
   var SITE = /^\/admin(\/|$)/.test(location.pathname) ? 'admin' : 'desk';
   var SESSION_KEY = SITE === 'admin' ? 'goldenhour.admin.session' : 'goldenhour.session';
+  /* The address people outside this screen use: links to share, the live
+     channel. The Windows programs run from files on the PC (GHDesktop), so
+     there it is the server's address; requests to /api go through the program. */
+  var SERVER = (window.GHDesktop && window.GHDesktop.server) || location.origin;
   var API = location.origin.replace(/\/$/, '') + '/api/v1';
   var onSignedOut = null;
 
@@ -288,7 +292,7 @@
     onSignedOut: function (fn) { onSignedOut = fn; },
     timeOf: timeOf, dateTime: dateTime, ago: ago, secs: secs, ageBand: ageBand, SEX: SEX, initials: initials,
     toast: toast, openSheet: openSheet, closeSheet: closeSheet, applySecurity: applySecurity,
-    cfg: cfg,
+    cfg: cfg, server: SERVER,
     maps: { available: mapsAvailable, create: newMap, icons: ICONS },
     distanceKm: distanceKm, km: km, secondsAgo: secondsAgo,
   };

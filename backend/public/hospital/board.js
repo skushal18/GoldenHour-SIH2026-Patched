@@ -386,6 +386,7 @@
     state.near[card.case_code] = true;
     chime();
     GH.toast(card.case_code + ': ' + st.text, 8000);
+    pcAlert('arriving', 'Arriving: ' + card.case_code, st.text, true);
   }
   function sentFromHtml(card) {
     var here = hospitalPoint(card);
@@ -502,6 +503,7 @@
     paintOps(pend, act);
     /* The live map is a view: if it ever fails, the alert board must not. */
     try { updateOverview(pend, act); } catch (err) { if (window.console) console.warn('live map:', err && err.message); }
+    if (window.GHDesktop) window.GHDesktop.waiting(pend.length);
     document.title = (pend.length ? '(' + pend.length + ') ' : '') + 'GoldenHour · ' + (state.hospital ? state.hospital.name : 'ER desk');
   }
   function prioRank(c) { return { RED: 3, AMBER: 2, GREEN: 1 }[c.priority] || 0; }
@@ -899,7 +901,7 @@
   function corridorSheet(code) {
     GH.openSheet('Green corridor', '<p class="fine">Making a private live map of this ambulance for traffic police…</p>');
     GH.api('/desk/corridor/' + encodeURIComponent(code), { method: 'POST', body: {} }).then(function (b) {
-      var url = location.origin + b.path, text = b.message + url;
+      var url = GH.server + b.path, text = b.message + url;
       var contacts = (b.contacts || []).map(function (c) { return '<li><b>' + esc(c.name) + '</b> <span class="fine">' + esc(c.phone) + (c.area ? ' · ' + esc(c.area) : '') + '</span></li>'; }).join('');
       GH.openSheet('Green corridor', '<p>Send this link to the traffic-police control room: it shows where the ambulance is, its route and your hospital — no patient details — and stops once it arrives. It works for ' + (b.link_hours || 6) + ' hours.</p>' +
         '<div class="cor-link"><input class="input" readonly value="' + esc(url) + '" aria-label="Green-corridor link"><button type="button" class="g-btn" id="corCopy">Copy message</button><a class="g-btn" href="' + esc(url) + '" target="_blank" rel="noopener">Open</a></div>' +
@@ -1523,6 +1525,8 @@
   /* ── sound ───────────────────────────────────────────────────────────── */
   /* Rising three-note chime: an ambulance is about to arrive. Distinct from
      the two-beep new-case alert so the room can tell them apart. */
+  /* The Windows program shows these as notifications when it is not in front. */
+  function pcAlert(kind, title, body, urgent) { if (window.GHDesktop) window.GHDesktop.alert({ kind: kind, title: title, body: body, urgent: !!urgent }); }
   function chime() { tones([660, 880, 1100], 0.18); }
   function beep() { tones([880, 880], 0.22); }
   function tones(freqs, gap) {
@@ -1548,7 +1552,7 @@
   }
   function connect() {
     if (!window.io) { setLive(false, 'Realtime unavailable — refreshing every 10 s'); return; }
-    var s = state.socket = window.io({ transports: ['websocket', 'polling'], query: { role: 'hospital' }, auth: { token: (GH.session() || {}).token } });
+    var s = state.socket = window.io(GH.server, { transports: ['websocket', 'polling'], query: { role: 'hospital' }, auth: { token: (GH.session() || {}).token } });
     s.on('connect', function () {
       setLive(true, 'Live'); refreshQueue(); loadIncidents();
       /* The server keeps desk locations in memory: after a restart it has
@@ -1565,7 +1569,10 @@
     s.on('broadcast:new', function (card) {
       var isNew = !state.pending[card.case_code];
       state.pending[card.case_code] = card; paint();
-      if (isNew && shownHere(card) && (card.priority === 'RED' || !inQuiet())) beep();
+      if (isNew && shownHere(card) && (card.priority === 'RED' || !inQuiet())) {
+        beep();
+        pcAlert('new', 'New ' + (card.priority || '') + ' case · ' + card.case_code, [card.chief_complaint, card.ambulance && card.ambulance.label].filter(Boolean).join(' · ') || 'Open GoldenHour to accept or decline', card.priority === 'RED');
+      }
     });
     s.on('broadcast:claimed', function (d) {
       var mine = state.hospital && Number(d.accepted_hospital_id) === Number(state.hospital.hospital_id);
@@ -1604,6 +1611,7 @@
       if (!state.active[d.case_code]) return;
       state.delays[d.case_code] = d; paint(); beep();
       GH.toast('Delay reported for ' + d.case_code + ': ' + (DELAY_LABEL[d.reason] || 'other reason'), 6000);
+      pcAlert('delay', 'Delay · ' + d.case_code, DELAY_LABEL[d.reason] || 'Other reason');
     });
     s.on('case:arrived', function (d) { paintArrived(d); });
     s.on('case:extras', function (d) {
@@ -1611,18 +1619,19 @@
       var before = (c.extras && c.extras.messages) || [];
       c.extras = d.extras; paint();
       var msgs = d.extras.messages || [];
-      if (msgs.length > before.length && msgs[msgs.length - 1].from === 'crew') { GH.toast(d.case_code + ' crew: ' + msgs[msgs.length - 1].text, 8000); beep(); }
+      if (msgs.length > before.length && msgs[msgs.length - 1].from === 'crew') { GH.toast(d.case_code + ' crew: ' + msgs[msgs.length - 1].text, 8000); beep(); pcAlert('message', 'Crew message · ' + d.case_code, msgs[msgs.length - 1].text); }
     });
     s.on('case:deteriorated', function (d) {
       var c = state.active[d.case_code];
       if (c) { c.extras = Object.assign({}, c.extras || {}, { deterioration: d }); if (d.to) c.priority = d.to; paint(); }
       GH.toast(d.case_code + ': patient getting worse — now ' + d.to, 10000); tones([988, 740, 988, 740], 0.16);
+      pcAlert('worse', 'Patient getting worse · ' + d.case_code, 'Now ' + d.to, true);
     });
     s.on('call:signal', onCallSignal);
     s.on('case:corridor', function (d) { refreshQueue(); if (d && d.corridor && d.corridor.by === 'crew') GH.toast(d.case_code + ': the crew asked traffic police for a green corridor', 6000); });
     s.on('incident:update', function (d) {
       loadIncidents();
-      if (d && d.event === 'declared' && d.incident) GH.toast('Mass-casualty incident declared: ' + d.incident.name, 9000);
+      if (d && d.event === 'declared' && d.incident) { GH.toast('Mass-casualty incident declared: ' + d.incident.name, 9000); pcAlert('incident', 'Mass-casualty incident', d.incident.name, true); }
     });
     s.on('team:activated', function (d) { GH.toast(d.case_code + ': ' + d.label + ' activated', 6000); });
     s.on('capacity:changed', function (p) {
@@ -1669,7 +1678,7 @@
   function paintHere() {
     var el = $('#hereNote'); if (!el || !state) return;
     var h = state.here, txt;
-    var approxAddr = h && h.coord_source && h.coord_source !== 'listed' ? ' (approximate address)' : '';
+    var approxAddr = h && h.coord_source && h.coord_source !== 'listed' && h.coord_source !== 'confirmed' ? ' (approximate address)' : '';
     if (h && h.source === 'desk') txt = 'Map uses this screen’s location' + (h.accuracy_m != null ? ' (±' + GH.km(h.accuracy_m / 1000) + ')' : '');
     else {
       var why = state.geoError ? state.geoError

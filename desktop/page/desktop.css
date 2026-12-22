@@ -1,0 +1,6 @@
+.gh-offline { position: fixed; z-index: 5000; left: 50%; bottom: 18px; transform: translateX(-50%); max-width: calc(100vw - 32px); padding: 12px 20px; border-radius: 12px; background: #B42318; color: #fff; font-size: 15px; font-weight: 600; box-shadow: 0 14px 34px -12px rgba(16, 36, 58, .6); }
+.gh-offline[hidden] { display: none; }
+.pc-alerts { display: grid; gap: 4px; margin-top: 12px; }
+.pc-alerts label { display: flex; align-items: center; gap: 12px; min-height: 48px; font-size: 15px; }
+.pc-alerts input { width: 20px; height: 20px; flex: none; accent-color: #B86E00; }
+@media print { .gh-offline { display: none; } }

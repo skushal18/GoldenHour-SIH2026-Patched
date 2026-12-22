@@ -258,7 +258,7 @@
     e.preventDefault();
     var err = $('#intError'); err.hidden = true;
     GH.api('/admin/integrations', { method: 'POST', body: { hospital_id: Number($('#intHospital').value), label: $('#intLabel').value } }).then(function (b) {
-      var base = location.origin + '/api/v1/integrations';
+      var base = GH.server + '/api/v1/integrations';
       $('#intSecret').innerHTML = '<b>Key for ' + esc(($('#intHospital').selectedOptions[0] || {}).textContent || 'the hospital') + ' — copy it now, it is not shown again.</b>' +
         '<code class="int-key">' + esc(b.key) + '</code>' +
         '<p class="sub">FHIR: <code>POST ' + esc(base) + '/fhir</code> with <code>Authorization: Bearer ' + esc(b.key.slice(0, 8)) + '…</code> and a Location bundle or MeasureReport.<br>HL7 v2: <code>POST ' + esc(base) + '/hl7</code> with the same header and an ADT^A20 message (text/plain); the answer is an HL7 ACK.</p>';
