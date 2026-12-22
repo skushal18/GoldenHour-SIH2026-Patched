@@ -52,9 +52,10 @@ Var ghBoxStartup
   !insertmacro ghSwitch "/STARTUP" $ghStartup "1"
 !macroend
 
+; The page's functions are written here, not at the top level: this file is read
+; before the Modern UI, whose header macro they use.
 !macro customPageAfterChangeDir
   Page custom ghOptionsShow ghOptionsLeave
-!macroend
 
 Function ghOptionsShow
   !insertmacro MUI_HEADER_TEXT "Shortcuts and start-up" "Choose how you want to open ${PRODUCT_NAME}."
@@ -82,6 +83,7 @@ Function ghOptionsLeave
   ${NSD_GetState} $ghBoxStartMenu $ghStartMenu
   ${NSD_GetState} $ghBoxStartup $ghStartup
 FunctionEnd
+!macroend
 
 !macro ghShortcut WANTED LINK
   ${If} ${WANTED} == "1"
