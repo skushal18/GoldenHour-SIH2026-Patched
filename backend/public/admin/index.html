@@ -133,6 +133,7 @@
     <nav class="adminnav" aria-label="Administration">
       <button type="button" data-tab="accounts" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21V9l9-6 9 6v12h-6v-6H9v6z"/></svg><span>Hospital accounts</span></button>
       <button type="button" data-tab="directory"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h12a4 4 0 0 1 4 4v12H8a4 4 0 0 1-4-4z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg><span>Directory</span></button>
+      <button type="button" data-tab="devices"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6M12 16v4M9 10l2 2 4-4"/></svg><span>Devices</span><em class="nav-badge" id="devBadge" hidden></em></button>
       <button type="button" data-tab="ambulances"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 16V8h11v8M13 11h4l4 4v1"/><circle cx="6" cy="17.5" r="2"/><circle cx="17" cy="17.5" r="2"/></svg><span>Ambulances</span></button>
       <button type="button" data-tab="live"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg><span>Live cases</span></button>
       <button type="button" data-tab="incidents"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17v.5"/></svg><span>Incidents</span></button>
@@ -181,8 +182,8 @@
       <section data-pane="directory" hidden>
         <div class="admin-head">
           <div class="title"><h1>GoldenHour directory</h1><p>Every hospital on GoldenHour, by state and district. A hospital receives cases once it has a working ER desk login; the others can be phoned ahead. Switch one off and it is never offered.</p></div>
-          <button type="button" class="c-btn c-btn-quiet" id="dirExport">Download this list</button>
           <button type="button" class="c-btn c-btn-primary" id="dirAdd">＋ Add a hospital</button>
+          <button type="button" class="c-btn c-btn-quiet pop-btn" id="dirMore" aria-haspopup="menu" aria-expanded="false">More</button>
         </div>
         <div class="panel mind" id="mind">
           <div class="mind-bar">
@@ -197,23 +198,31 @@
           <div class="mind-foot" id="mindFoot"></div>
         </div>
           <div class="dir-main">
-            <div class="dir-place"><h2 id="dirPlace">All India</h2></div>
-            <div class="dir-chips" id="dirChips" role="group" aria-label="Show"></div>
-            <div class="dir-filters">
-              <label class="c-field dir-grow">Search<input id="dirSearch" type="search" placeholder="Name, district or PIN code" autocomplete="off"></label>
-              <label class="c-field">Run by<select id="dirOwner"><option value="">Anyone</option><option value="government">Government</option><option value="private">Private</option><option value="trust">Trust</option><option value="unknown">Not known</option></select></label>
-              <label class="c-field">Emergencies<select id="dirEmergency"><option value="">All</option><option value="1">Takes emergencies</option><option value="0">Probably not</option></select></label>
-              <button type="button" class="c-btn-link" id="dirClear" hidden>Clear filters</button>
+            <div class="dir-place"><h2 id="dirPlace">All India</h2><span class="dir-found" id="dirFound" role="status"></span></div>
+            <div class="dir-tools">
+              <label class="dir-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg><span class="sr-only">Search hospitals</span><input id="dirSearch" type="search" placeholder="Search by name, district or PIN code" autocomplete="off"></label>
+              <div class="dir-chips" id="dirChips" role="group" aria-label="Show"></div>
+              <button type="button" class="c-btn c-btn-quiet pop-btn" id="dirFilter" aria-haspopup="menu" aria-expanded="false">Filters</button>
             </div>
-            <div class="dir-bulk" id="dirBulk"></div>
-            <div class="panel table-box">
-              <table class="table dir-table">
-                <thead><tr><th class="dir-tick"><input type="checkbox" id="dirAll" aria-label="Tick every hospital on this page"></th><th>Hospital</th><th>Type</th><th>Location</th><th>Phone</th><th>Login</th><th><span class="sr-only">Actions</span></th></tr></thead>
-                <tbody id="dirRows"><tr><td colspan="7" class="table-empty">Loading…</td></tr></tbody>
-              </table>
-            </div>
+            <ul class="hcards" id="dirRows"></ul>
             <div class="dir-pager" id="dirPager"></div>
           </div>
+          <div class="dir-bulk" id="dirBulk" role="region" aria-label="Ticked hospitals"></div>
+      </section>
+
+      <!-- devices -->
+      <section data-pane="devices" hidden>
+        <div class="admin-head"><div class="title"><h1>Devices</h1><p>The PCs that open hospitals’ ER desks. With “Approved PCs only” on, a new PC waits here even with the right password. While it is off, PCs are only listed, so you can approve them first.</p></div>
+          <button id="devRefresh" type="button" class="c-btn c-btn-quiet">Refresh</button></div>
+        <div id="devWait" class="dv-wait" aria-live="polite"></div>
+        <div class="dv-grid">
+          <div class="panel panel-pad">
+            <h2 class="dv-h">Approved PCs only</h2>
+            <label class="dir-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg><span class="sr-only">Search hospitals</span><input id="devSearch" type="search" placeholder="Find a hospital" autocomplete="off"></label>
+            <ul class="dv-hosps" id="devHospitals"></ul>
+          </div>
+          <div class="panel panel-pad"><h2 class="dv-h" id="devListTitle">All PCs</h2><ul class="dv-pcs" id="devRows"></ul></div>
+        </div>
       </section>
 
       <!-- ambulances -->
@@ -503,14 +512,23 @@
           </div>
   </div>
 </div>
+<div id="pop" class="pop" role="menu" hidden></div>
+<div id="hdBack" class="hd-back" hidden>
+  <aside class="hd" role="dialog" aria-modal="true" aria-labelledby="hdName">
+    <div class="hd-map live-map" id="hdMap" role="region" aria-label="Where the hospital is"></div>
+    <button type="button" class="icon-btn close" id="hdClose" aria-label="Close">×</button>
+    <div class="hd-body" id="hdBody"></div>
+  </aside>
+</div>
 <div id="dirBack" class="sheet-back create-back" hidden>
   <div class="sheet create-sheet dir-sheet" role="dialog" aria-modal="true" aria-labelledby="dirFormTitle">
     <button type="button" class="icon-btn close" id="dirClose" aria-label="Close">×</button>
     <form id="dirForm" class="amb-form" novalidate>
       <div class="amb-form-head"><h2 id="dirFormTitle">Add a hospital</h2></div>
       <p class="sub" id="dirFormSub"></p>
+      <ol class="add-steps" id="dfSteps"><li>Type its name</li><li>Say where it is</li><li>Put the pin on it</li></ol>
       <div class="amb-grid">
-        <label class="c-field dir-wide">Name<input id="dfName" type="text" maxlength="255"></label>
+        <div class="dir-wide"><label class="c-field">Name<input id="dfName" type="text" maxlength="255" autocomplete="off"></label><div class="same" id="dfSame" role="status"></div></div>
         <label class="c-field">State<select id="dfState"></select></label>
         <label class="c-field">District<input id="dfDistrict" type="text" maxlength="120" list="dfDistricts" autocomplete="off"><datalist id="dfDistricts"></datalist></label>
         <label class="c-field">Phone<input id="dfPhone" type="tel" maxlength="120"></label>
@@ -579,6 +597,7 @@
 <script src="admin-ops.js"></script>
 <script src="admin-mindmap.js"></script>
 <script src="admin-directory.js"></script>
+<script src="admin-devices.js"></script>
 <script src="admin-main.js"></script>
 </body>
 </html>

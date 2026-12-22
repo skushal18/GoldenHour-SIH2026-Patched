@@ -9,11 +9,12 @@
    with no connection at all and says so.
    ========================================================================== */
 'use strict';
-const { app, BrowserWindow, Menu, Notification, Tray, dialog, ipcMain, nativeImage, net, powerSaveBlocker, protocol, screen, session, shell } = require('electron');
+const { app, BrowserWindow, Menu, Notification, Tray, dialog, ipcMain, nativeImage, net, powerSaveBlocker, protocol, safeStorage, screen, session, shell } = require('electron');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { locate } = require('./location');
+const device = require('./device');
 
 const P = require('./package.json').goldenhour;
 const VERSION = require('./package.json').version;
@@ -100,7 +101,7 @@ async function serveFile(pathname) {
       'Content-Security-Policy': CSP, 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' } });
   } catch (_) { return new Response('Not found', { status: 404 }); }
 }
-const PASS_ON = ['accept', 'authorization', 'content-type', 'x-client-request-id', 'x-fhir-key'];
+const PASS_ON = ['accept', 'authorization', 'content-type', 'x-client-request-id', 'x-fhir-key', 'x-goldenhour-device'];
 async function passToServer(request, url) {
   const headers = {};
   for (const h of PASS_ON) { const v = request.headers.get(h); if (v) headers[h] = v; }
@@ -279,6 +280,8 @@ ipcMain.on('gh:alert', (e, a) => { if (fromPage(e)) onAlert(a); });
 ipcMain.on('gh:waiting', (e, n) => { if (fromPage(e) && n !== waiting) { waiting = n; buildMenu(); } });
 ipcMain.handle('gh:settings', e => (fromPage(e) ? publicSettings() : null));
 ipcMain.handle('gh:set', (e, key, on) => (fromPage(e) ? setSetting(key, on) : null));
+ipcMain.handle('gh:device-key', e => (fromPage(e) ? device.publicKey(app.getPath('userData'), safeStorage) : null));
+ipcMain.handle('gh:device-sign', (e, text) => (fromPage(e) ? device.sign(app.getPath('userData'), safeStorage, text) : null));
 ipcMain.handle('gh:locate', e => (fromPage(e) ? locate() : null));
 
 /* ── start ───────────────────────────────────────────────────────────────── */

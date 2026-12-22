@@ -29,7 +29,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 const seen = [];
 const server = http.createServer((q, r) => {
-  seen.push({ url: q.url, headers: q.headers });
+  const hit = { url: q.url, headers: q.headers, body: '' }; seen.push(hit); q.on('data', d => { hit.body += d; });
+  if (q.url === '/api/v1/auth/device/challenge') { r.writeHead(200, { 'Content-Type': 'application/json' }); r.end(JSON.stringify({ success: true, challenge: 'test-challenge', now: Date.now() })); return; }
   if (q.url.startsWith('/api/v1/auth/login')) { r.writeHead(401, { 'Content-Type': 'application/json' }); r.end('{"success":false,"message":"Wrong username or password (test server)."}'); return; }
   r.writeHead(200, { 'Content-Type': 'application/json' }); r.end('{"success":true}');
 });
@@ -87,7 +88,7 @@ async function program(which, port, base) {
     await check('the page has no Node and only the small bridge', async () => {
       const r = await page.run(`return { node: typeof require + typeof process, keys: Object.keys(GHDesktop).sort(), pc: GHDesktop.pcName, server: GH.server }`);
       assert.strictEqual(r.node, 'undefinedundefined');
-      assert.deepStrictEqual(r.keys, ['alert', 'locate', 'onSettings', 'pcName', 'product', 'server', 'setSetting', 'settings', 'version', 'waiting']);
+      assert.deepStrictEqual(r.keys, (which === 'desk' ? ['alert', 'deviceKey', 'deviceSign'] : ['alert']).concat(['locate', 'onSettings', 'pcName', 'product', 'server', 'setSetting', 'settings', 'version', 'waiting']));
       assert.strictEqual(r.pc, os.hostname()); assert.strictEqual(r.server, base);
     });
     await check('it cannot be sent to another site, or read files outside its own', async () => {
@@ -100,6 +101,16 @@ async function program(which, port, base) {
       const r = await page.run(`const a = await GHDesktop.settings(); await GHDesktop.setSetting('front', !a.front); await GHDesktop.setSetting('nonsense', true); return [a.front, (await GHDesktop.settings()).front]`);
       assert.notStrictEqual(r[0], r[1]);
       assert.strictEqual(JSON.parse(fs.readFileSync(path.join(home, 'settings.json'))).front, r[1]);
+    });
+    if (which === 'desk') await check('this PC signs in with its own key, sealed in a file, and signs nothing else', async () => {
+      const crypto = require('crypto'), d = JSON.parse(seen.find(x => x.url === '/api/v1/auth/login').body).device;
+      assert.strictEqual(d.kind, 'program'); assert.strictEqual(d.name, os.hostname());
+      const pub = crypto.createPublicKey({ key: d.key, format: 'jwk' });
+      assert.ok(crypto.verify('sha256', Buffer.from('goldenhour-device-v1\ntest-challenge'), { key: pub, dsaEncoding: 'ieee-p1363' }, Buffer.from(d.sig, 'base64url')));
+      const r = await page.run(`return { again: (await GHDesktop.deviceKey()).x, other: await GHDesktop.deviceSign('pay someone') }`);
+      assert.strictEqual(r.again, d.key.x); assert.strictEqual(r.other, null);
+      const file = fs.readFileSync(path.join(home, 'device.key'));
+      assert.throws(() => crypto.createPrivateKey({ key: Buffer.from(file.toString(), 'base64'), format: 'der', type: 'pkcs8' }));
     });
     if (which === 'desk') await check('the desk offers alerts on this PC instead of browser push', async () => {
       assert.ok(await page.run(`return GHPush.supported() && document.querySelector('#pushBtn').textContent.includes('Alerts on this PC')`));

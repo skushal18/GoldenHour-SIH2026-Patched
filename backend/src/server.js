@@ -60,7 +60,7 @@ const corsOptions = {
   /* X-Crew-Token: the APK runs on https://localhost, so reading a case's
      status with its crew token is a cross-origin request that the browser
      preflights — without it here, every status poll from the APK fails. */
-  allowedHeaders: ['Content-Type', 'Authorization', 'X-Client-Request-Id', 'X-Hospital-Id', 'X-Crew-Token'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Client-Request-Id', 'X-Hospital-Id', 'X-Crew-Token', 'X-Goldenhour-Device'],
   maxAge: 600,
 };
 
@@ -221,6 +221,7 @@ async function initStoreWhenReachable() {
       const pushDevices = await require('./services/pushService').attachPersistence(pool);
       if (pushDevices) console.log('🔔 Phone alerts: ' + pushDevices + ' device(s)');
       await require('./services/sessionService').attachPersistence(pool);
+      await require('./services/deviceService').attachPersistence(pool);
       const evts = await audit.attachPersistence(pool);
       console.log('🗃️  Restored ' + caps + ' capacity records and ' + evts + ' case events');
     }

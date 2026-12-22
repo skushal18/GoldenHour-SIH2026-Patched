@@ -18,6 +18,7 @@
    ========================================================================== */
 const crypto = require('crypto');
 const webpush = require('web-push');
+const devices = require('./deviceService');
 
 /* Push services of Chrome/Android, Firefox, Safari/iOS and Edge. */
 const PUSH_HOSTS = [/^fcm\.googleapis\.com$/, /^updates\.push\.services\.mozilla\.com$/, /^push\.services\.mozilla\.com$/,
@@ -57,14 +58,14 @@ async function attachPersistence(mysqlPool) {
       ['vapid_public', keys.publicKey, 'vapid_private', keys.privateKey]);
   }
   subject = vapidSubject();
-  const [rows] = await pool.query('SELECT endpoint, hospital_id, username, p256dh, auth, label, filter, created_at, last_ok_at, fails FROM push_subscriptions');
+  const [rows] = await pool.query('SELECT endpoint, hospital_id, username, p256dh, auth, label, filter, created_at, last_ok_at, fails, device_id FROM push_subscriptions');
   for (const r of rows) {
     let filter = r.filter;
     if (typeof filter === 'string') { try { filter = JSON.parse(filter); } catch (_) { filter = null; } }
     subs.set(r.endpoint, { endpoint: r.endpoint, hospital_id: Number(r.hospital_id), username: r.username || null,
       keys: { p256dh: r.p256dh, auth: r.auth }, label: r.label || null, filter: cleanFilter(filter),
       created_at: r.created_at ? new Date(r.created_at).toISOString() : null,
-      last_ok_at: r.last_ok_at ? new Date(r.last_ok_at).toISOString() : null, fails: Number(r.fails) || 0 });
+      last_ok_at: r.last_ok_at ? new Date(r.last_ok_at).toISOString() : null, fails: Number(r.fails) || 0, device_id: r.device_id || null });
   }
   return rows.length;
 }
@@ -123,16 +124,21 @@ function list(hospitalId) {
 
 async function persist(sub) {
   if (!pool) return;
-  await pool.query(`INSERT INTO push_subscriptions (endpoint, hospital_id, username, p256dh, auth, label, filter, created_at, last_ok_at, fails)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  await pool.query(`INSERT INTO push_subscriptions (endpoint, hospital_id, username, p256dh, auth, label, filter, created_at, last_ok_at, fails, device_id)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON DUPLICATE KEY UPDATE hospital_id = VALUES(hospital_id), username = VALUES(username), p256dh = VALUES(p256dh), auth = VALUES(auth),
-      label = VALUES(label), filter = VALUES(filter), last_ok_at = VALUES(last_ok_at), fails = VALUES(fails)`,
+      label = VALUES(label), filter = VALUES(filter), last_ok_at = VALUES(last_ok_at), fails = VALUES(fails), device_id = VALUES(device_id)`,
     [sub.endpoint, sub.hospital_id, sub.username, sub.keys.p256dh, sub.keys.auth, sub.label, JSON.stringify(sub.filter),
-      new Date(sub.created_at), sub.last_ok_at ? new Date(sub.last_ok_at) : null, sub.fails]);
+      new Date(sub.created_at), sub.last_ok_at ? new Date(sub.last_ok_at) : null, sub.fails, sub.device_id || null]);
 }
 async function drop(endpoint) {
   subs.delete(endpoint);
   if (pool) await pool.query('DELETE FROM push_subscriptions WHERE endpoint = ?', [endpoint]);
+}
+
+/** A PC the administrator removed gets no more alerts (deviceService). */
+async function dropDevice(deviceId) {
+  for (const s of Array.from(subs.values())) if (s.device_id && s.device_id === deviceId) await drop(s.endpoint);
 }
 
 /** Save (or move) a device's subscription for this hospital. */
@@ -148,7 +154,7 @@ async function subscribe(hospitalId, username, subscription, opts) {
   const sub = { endpoint: subscription.endpoint, hospital_id: hid, username: username || null,
     keys: { p256dh: subscription.keys.p256dh, auth: subscription.keys.auth }, label,
     filter: cleanFilter(opts && opts.filter), created_at: existing ? existing.created_at : new Date().toISOString(),
-    last_ok_at: existing ? existing.last_ok_at : null, fails: 0 };
+    last_ok_at: existing ? existing.last_ok_at : null, fails: 0, device_id: (opts && opts.device_id) || null };
   subs.set(sub.endpoint, sub);
   await persist(sub);
   return { ok: true, device: view(sub) };
@@ -160,10 +166,11 @@ function ownSub(hospitalId, endpointOrId) {
   return s && s.hospital_id === hid ? s : null;
 }
 
-async function setFilter(hospitalId, endpoint, filter) {
+async function setFilter(hospitalId, endpoint, filter, deviceId) {
   const s = ownSub(hospitalId, endpoint);
   if (!s) return { ok: false, status: 404, reason: 'NOT_FOUND', message: 'That device has no alerts on for this hospital' };
   s.filter = cleanFilter(filter);
+  if (deviceId) s.device_id = deviceId;
   await persist(s);
   return { ok: true, device: view(s) };
 }
@@ -203,7 +210,7 @@ async function sendOne(sub, message) {
  * Never throws; resolves to counts. Fire-and-forget from the broadcast path.
  */
 async function notifyHospital(hospitalId, message) {
-  const targets = Array.from(subs.values()).filter(s => s.hospital_id === Number(hospitalId) && wants(s, message));
+  const targets = Array.from(subs.values()).filter(s => s.hospital_id === Number(hospitalId) && wants(s, message) && devices.standing(hospitalId, s.device_id).ok);
   const out = { sent: 0, skipped: 0, gone: 0, failed: 0 };
   if (!targets.length) return out;
   const results = await Promise.all(targets.map(s => sendOne(s, Object.assign({ url: '/hospital/' }, message))));
@@ -226,4 +233,4 @@ function setSender(fn) { sender = fn; }
 function reset() { subs.clear(); arrivingSent.clear(); pool = null; keys = null; subject = null; sender = (sub, p, o) => webpush.sendNotification(sub, p, o); }
 
 module.exports = { publicKey, subscribe, unsubscribe, setFilter, list, notifyHospital, sendTest, arrivingOnce,
-  attachPersistence, setSender, reset, wants, inQuiet, cleanFilter, validSubscription, PUSH_HOSTS };
+  dropDevice, attachPersistence, setSender, reset, wants, inQuiet, cleanFilter, validSubscription, PUSH_HOSTS };

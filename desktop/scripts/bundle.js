@@ -30,7 +30,7 @@ function bundle(which) {
   /* The admin pages borrow common files from the ER desk, as on the server. */
   fs.cpSync(path.join(PUBLIC, 'hospital'), dir, { recursive: true });
   if (which === 'admin') {
-    for (const f of ['index.html', 'board.js', 'main.js', 'push.js', 'rtc-call.js']) fs.rmSync(path.join(dir, f));
+    for (const f of ['index.html', 'board.js', 'main.js', 'push.js', 'rtc-call.js', 'device.js']) fs.rmSync(path.join(dir, f));
     fs.cpSync(path.join(PUBLIC, 'admin'), dir, { recursive: true });
   } else {
     /* Windows notifications replace the browser's push service. */

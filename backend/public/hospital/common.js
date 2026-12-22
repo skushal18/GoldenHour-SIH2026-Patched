@@ -80,11 +80,24 @@
   }
 
   /* ── API ─────────────────────────────────────────────────────────────── */
+  /* ER desks: this PC's own signature goes with every request (device.js). */
+  function signature(opts) {
+    if (opts.proof !== undefined) return Promise.resolve(opts.proof);
+    return window.GHDevice && session && !opts.anonymous ? window.GHDevice.proof() : Promise.resolve(null);
+  }
   function api(path, options) {
     var opts = options || {};
+    return signature(opts).then(function (proof) { return send(path, opts, proof); }).catch(function (e) {
+      /* This PC's clock was wrong: use the server's and try once more. */
+      if (e && e.reason === 'DEVICE_PROOF' && e.body.now && window.GHDevice && !opts.again) { window.GHDevice.setClock(e.body.now); return api(path, Object.assign({}, opts, { again: true })); }
+      throw e;
+    });
+  }
+  function send(path, opts, proof) {
     var headers = { 'Accept': 'application/json' };
     if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
     if (session && session.token && !opts.anonymous) headers['Authorization'] = 'Bearer ' + session.token;
+    if (proof) headers['X-Goldenhour-Device'] = proof;
     var controller = typeof AbortController === 'function' ? new AbortController() : null;
     var timer = controller ? setTimeout(function () { controller.abort(); }, opts.timeoutMs || 12000) : null;
     return fetch(API + path, {
@@ -259,7 +272,10 @@
     var w = window.open('', '_blank');
     var headers = {};
     if (session && session.token) headers['Authorization'] = 'Bearer ' + session.token;
-    return fetch(API + path, { headers: headers, cache: 'no-store' }).then(function (res) {
+    return signature({}).then(function (proof) {
+      if (proof) headers['X-Goldenhour-Device'] = proof;
+      return fetch(API + path, { headers: headers, cache: 'no-store' });
+    }).then(function (res) {
       if (!res.ok) return res.json().catch(function () { return {}; }).then(function (b) { throw new Error((b && b.message) || ('Could not open the file (' + res.status + ')')); });
       return res.blob();
     }).then(function (blob) {

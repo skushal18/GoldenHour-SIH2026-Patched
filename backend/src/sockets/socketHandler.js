@@ -26,6 +26,7 @@ const { deskAuthMode } = require('../middleware/hospitalIdentity');
 const auth = require('../services/authService');
 const capacity = require('../services/capacityService');
 const audit = require('../services/auditService');
+const devices = require('../services/deviceService');
 
 const DELAY_REASONS = ['traffic', 'road_blocked', 'vehicle_issue', 'patient_deteriorating', 'diverting', 'other'];
 
@@ -40,14 +41,14 @@ async function resolveDeskIdentity(socket, ip) {
     return { hospital: r.hospital, matchedBy: r.matchedBy };
   }
   const token = socket.handshake.auth && socket.handshake.auth.token;
-  const result = await auth.verify(token);
-  if (!result.ok) return { hospital: null, error: result.message, reason: result.reason };
+  const result = await auth.verify(token, socket.handshake.auth && socket.handshake.auth.device);
+  if (!result.ok) return { hospital: null, error: result.message, reason: result.reason, now: result.now };
   const account = result.account;
   if (account.role !== 'HOSPITAL_STAFF') return { hospital: null, error: 'Not an ER desk login', reason: 'FORBIDDEN' };
   if (account.must_change_password) return { hospital: null, error: 'Set a new password first', reason: 'PASSWORD_CHANGE_REQUIRED' };
   const hospital = auth.hospitalFor(account);
   if (!hospital) return { hospital: null, error: 'Login not linked to a hospital', reason: 'NO_HOSPITAL' };
-  return { hospital, matchedBy: 'account', account };
+  return { hospital, matchedBy: 'account', account, did: result.did };
 }
 
 /* Loads a case for a crew event and checks its token. */
@@ -66,6 +67,18 @@ function socketHandler(io) {
     io.to('desks').emit(evt, payload);
   });
 
+  /* A PC was removed, or a hospital now wants approved PCs only: close the
+     desks that may no longer be open, at once. */
+  devices.onChange(hospitalId => {
+    for (const s of io.sockets.sockets.values()) {
+      if (!s.data.accountId || !s.data.hospital || Number(s.data.hospital.hospital_id) !== Number(hospitalId)) continue;
+      const r = devices.standing(hospitalId, s.data.deviceId);
+      if (r.ok) continue;
+      s.emit('hospital:rejected', { message: r.message, reason: r.reason });
+      s.disconnect(true);
+    }
+  });
+
   io.on('connection', (socket) => {
     const ip = socketAddress(socket);
     const role = socket.handshake.query ? socket.handshake.query.role : undefined;
@@ -74,12 +87,13 @@ function socketHandler(io) {
     if (role === 'hospital') {
       resolveDeskIdentity(socket, ip).then(resolved => {
         if (!resolved.hospital) {
-          socket.emit('hospital:rejected', { message: resolved.error, reason: resolved.reason });
+          socket.emit('hospital:rejected', { message: resolved.error, reason: resolved.reason, now: resolved.now });
           socket.disconnect(true); return;
         }
         const hospital = resolved.hospital;
         socket.data.hospital = hospital;
         socket.data.accountId = resolved.account ? resolved.account.account_id : null;
+        socket.data.deviceId = resolved.did || null;
         socket.join(`hospital_${hospital.hospital_id}`);
         socket.join('desks');
         socket.emit('hospital:identity', { hospital, matched_by: resolved.matchedBy });

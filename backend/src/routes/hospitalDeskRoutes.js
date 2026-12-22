@@ -242,13 +242,13 @@ router.get('/push', (req, res) => {
 router.post('/push', async (req, res, next) => {
   try {
     const b = req.body || {};
-    const r = await push.subscribe(req.hospital.hospital_id, req.account ? req.account.username : null, b.subscription, { label: b.label, filter: b.filter });
+    const r = await push.subscribe(req.hospital.hospital_id, req.account ? req.account.username : null, b.subscription, { label: b.label, filter: b.filter, device_id: req.deviceId });
     if (r.ok) audit.record('HOSPITAL', 'PUSH_DEVICE_ADDED', { hospital_id: Number(req.hospital.hospital_id), device: r.device.id, label: r.device.label }, deskActor(req));
     pushReply(res, r, r.ok ? { device: r.device } : null);
   } catch (e) { next(e); }
 });
 router.put('/push/filter', async (req, res, next) => {
-  try { const b = req.body || {}; const r = await push.setFilter(req.hospital.hospital_id, b.endpoint, b.filter); pushReply(res, r, r.ok ? { device: r.device } : null); } catch (e) { next(e); }
+  try { const b = req.body || {}; const r = await push.setFilter(req.hospital.hospital_id, b.endpoint, b.filter, req.deviceId); pushReply(res, r, r.ok ? { device: r.device } : null); } catch (e) { next(e); }
 });
 router.post('/push/test', async (req, res, next) => {
   try { pushReply(res, await push.sendTest(req.hospital.hospital_id, (req.body || {}).device || (req.body || {}).endpoint)); } catch (e) { next(e); }

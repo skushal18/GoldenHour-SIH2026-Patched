@@ -829,3 +829,12 @@ h1, h2, h3 { font-family: var(--font-head); }
 .call-panel[data-state="ringing"] { animation: call-ring 1.2s ease-in-out infinite; }
 @keyframes call-ring { 50% { box-shadow: 0 0 0 6px rgba(29,138,74,.45), 0 24px 60px -18px rgba(0,0,0,.6); } }
 @media (prefers-reduced-motion: reduce) { .call-panel[data-state="ringing"] { animation: none; } }
+
+/* ── v10.1 This PC waits for approval ──────────────────────────────────── */
+.dev-wait { position: relative; width: 84px; height: 84px; margin: 4px auto 0; display: grid; place-content: center; }
+.dev-wait svg { width: 38px; height: 38px; fill: none; stroke: var(--navy); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.dev-wait i { position: absolute; inset: 0; border-radius: 50%; border: 2px solid var(--gold); opacity: 0; animation: dev-ring 2.6s ease-out infinite; } .dev-wait i:nth-child(2) { animation-delay: 1.3s; }
+@keyframes dev-ring { from { transform: scale(.55); opacity: .9; } to { transform: scale(1.15); opacity: 0; } }
+.dev-card { text-align: center; } .dev-facts { display: grid; margin: 0; text-align: left; border-top: 1px solid var(--line); }
+.dev-facts div { display: flex; justify-content: space-between; gap: 16px; padding: 10px 2px; border-bottom: 1px solid var(--line); font-size: 14.5px; } .dev-facts dt { color: var(--slate); } .dev-facts dd { margin: 0; font-weight: 600; color: var(--navy); text-align: right; overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: reduce) { .dev-wait i { animation: none; opacity: .5; } }

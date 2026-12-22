@@ -4,6 +4,17 @@
 window.GH_LANGS = window.GH_LANGS || {};
 window.GH_LANGS.ta = {
   dict: {
+    "Approved PCs only": "அனுமதிக்கப்பட்ட PC மட்டும்",
+    "Almost there.": "கிட்டத்தட்ட முடிந்தது.",
+    "Waiting for approval": "அனுமதிக்காகக் காத்திருக்கிறது",
+    "Each PC is approved once": "ஒவ்வொரு PC-க்கும் ஒரு முறை அனுமதி",
+    "Your password was right. Your administrator now sees this PC and approves it. The ER desk opens here by itself.": "உங்கள் கடவுச்சொல் சரி. உங்கள் நிர்வாகி இந்த PC-ஐ அனுமதிப்பார். ER டெஸ்க் இங்கே தானாகத் திறக்கும்.",
+    "This PC": "இந்த PC",
+    "Signed in as": "உள்நுழைந்தவர்",
+    "Asked": "கேட்ட நேரம்",
+    "Check now": "இப்போது சரிபார்",
+    "Your hospital’s ER desk opens only on PCs your GoldenHour administrator has approved, so a stolen password opens nothing.": "GoldenHour நிர்வாகி அனுமதித்த PC-களில் மட்டுமே உங்கள் மருத்துவமனையின் ER டெஸ்க் திறக்கும்; திருடப்பட்ட கடவுச்சொல்லால் எதுவும் திறக்காது.",
+    "Approval is for this browser on this PC. A private window, another browser or cleared browsing data has to be approved again. The GoldenHour ER Desk program does not.": "இந்த PC-இல் உள்ள இந்த உலாவிக்கு மட்டுமே அனுமதி. தனிப்பட்ட சாளரம், வேறு உலாவி அல்லது உலாவல் தரவை அழித்தால் மீண்டும் அனுமதி தேவை. GoldenHour ER Desk நிரலுக்குத் தேவையில்லை.",
     "Pre-arrival emergency coordination": "மருத்துவமனை வருகைக்கு முன் அவசர ஒருங்கிணைப்பு",
     "Checking": "சரிபார்க்கிறது",
     "LIVE": "நேரலை",

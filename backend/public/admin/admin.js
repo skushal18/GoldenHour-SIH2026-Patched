@@ -510,12 +510,12 @@
     var words = { SIGNED_IN: 'Signed in', SIGN_IN_FAILED: 'Sign-in failed', PASSWORD_CHANGED: 'Password changed', ACCOUNT_CREATED: 'Login created',
       PASSWORD_RESET: 'Password reset', ACCOUNT_DISABLED: 'Login disabled', ACCOUNT_ENABLED: 'Login enabled',
       ACTIVATION_CODES_ISSUED: 'Activation codes issued', ACTIVATION_REISSUED: 'Activation code re-issued', ACCOUNT_ACTIVATED: 'Login activated',
-      ACTIVATION_FAILED: 'Activation failed', HOSPITALS_IMPORTED: 'Hospital added', HOSPITAL_ADDED: 'Hospital added', HOSPITAL_EDITED: 'Hospital edited', HOSPITALS_ENABLED: 'Hospitals switched on', HOSPITALS_DISABLED: 'Hospitals switched off', DIRECTORY_EXPORTED: 'Directory downloaded', HOSPITAL_ENABLED: 'Hospital switched on', HOSPITAL_DISABLED: 'Hospital switched off' };
+      ACTIVATION_FAILED: 'Activation failed', HOSPITALS_IMPORTED: 'Hospital added', HOSPITAL_ADDED: 'Hospital added', HOSPITAL_EDITED: 'Hospital edited', HOSPITALS_ENABLED: 'Hospitals switched on', HOSPITALS_DISABLED: 'Hospitals switched off', DIRECTORY_EXPORTED: 'Directory downloaded', DEVICE_SEEN: 'New PC signed in', DEVICE_WAITING: 'PC waiting for approval', DEVICE_APPROVED: 'PC approved', DEVICE_REFUSED: 'PC refused', DEVICE_REMOVED: 'PC removed', DEVICE_BLOCKED: 'Blocked PC tried to sign in', DEVICE_RENAMED: 'PC renamed', DEVICES_ONLY_ON: 'Approved PCs only: on', DEVICES_ONLY_OFF: 'Approved PCs only: off', HOSPITAL_ENABLED: 'Hospital switched on', HOSPITAL_DISABLED: 'Hospital switched off' };
     GH.api('/admin/audit?limit=200').then(function (b) {
       $('#auditRows').innerHTML = (b.events || []).map(function (e) {
         var d = e.event_data || {};
         var where = d.where && typeof d.where === 'object' ? [d.where.district, d.where.state].filter(Boolean).join(', ') : '';
-        var detail = [d.username, d.name, d.hospital_id ? '#' + d.hospital_id : '', d.count == null && d.ids ? '#' + d.ids.join(', #') : '',
+        var detail = [d.device, d.was ? '(was ' + d.was + ')' : '', d.username, d.name, d.hospital_id ? '#' + d.hospital_id : '', d.count == null && d.ids ? '#' + d.ids.join(', #') : '',
           d.count != null ? d.count + (/^HOSPITALS_/.test(e.event_type) ? ' hospital' + (d.count === 1 ? '' : 's') : ' created') : '', where ? 'in ' + where : '',
           d.changed && d.changed.length ? '(' + changedWords(d.changed) + ')' : '',
           d.method ? '(' + d.method + ')' : '', d.reason ? '(' + d.reason.toLowerCase() + ')' : '', d.by ? 'by ' + d.by : ''].filter(Boolean).join(' ');
@@ -715,6 +715,7 @@
     if (tab === 'live') loadArrivals();
     if (tab === 'accounts' && !caps.labels) loadCaps();
     if (window.GHOps) window.GHOps.show(tab);
+    if (window.GHDevices) window.GHDevices.show(tab);
   }
 
   /* ── pilot metrics ───────────────────────────────────────────────────── */
@@ -918,6 +919,7 @@
     if ($('#adminInitials')) $('#adminInitials').textContent = GH.initials(account.username || 'A');
     if ($('#adminMeta')) $('#adminMeta').textContent = 'Administrator\nAuthenticator ' + (account.mfa_enabled ? 'on' : 'off');
     loadStates(); loadCoverage(); loadKpis(); showTab('accounts');
+    if (window.GHDevices) window.GHDevices.start();
     timers.push(setInterval(function () { loadKpis(); loadCoverage(); if (!$('[data-pane="ambulances"]').hidden) loadAmbulances(); }, 15000));
     timers.push(setInterval(function () { if (!$('[data-pane="live"]').hidden) loadLive(); }, 10000));
     /* Idle sign-out: the console controls every login, so it does not stay
@@ -933,10 +935,20 @@
   }
   function stop() {
     timers.forEach(clearInterval); timers = []; me = null;
+    if (window.GHDevices) window.GHDevices.stop();
     if (live.map) { try { live.map.remove(); } catch (_) {} live.map = null; live.layer = null; live.fitted = false; }
   }
 
-  window.GHAdmin = { start: start, stop: stop, bulkCreate: bulkCreate, loadCoverage: loadCoverage, saveCsv: saveCsv,
+  /* The options box of this hospital's login, from the directory. */
+  function openLogin(hospitalId) {
+    GH.api('/admin/accounts').then(function (b) {
+      var a = (b.accounts || []).filter(function (x) { return x.hospital_id === Number(hospitalId); })[0];
+      if (!a) return GH.toast('That login no longer exists.');
+      accById[a.account_id] = a; openOptions(a.account_id);
+    }).catch(function (e) { GH.toast(e.message); });
+  }
+
+  window.GHAdmin = { openLogin: openLogin, start: start, stop: stop, bulkCreate: bulkCreate, loadCoverage: loadCoverage, saveCsv: saveCsv,
     /* Open "Add hospital login" with this hospital already picked. */
     createLoginFor: function (h) { openCreate(); $('#createPicker')._data = [h]; pick(h.hospital_id); } };
 })();

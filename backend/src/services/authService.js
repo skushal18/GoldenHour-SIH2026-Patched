@@ -30,6 +30,7 @@ const { publicView } = require('../store/accountStore');
 const directory = require('./directoryService');
 const mfa = require('./mfaService');
 const sessions = require('./sessionService');
+const devices = require('./deviceService');
 
 const BCRYPT_ROUNDS = Number(process.env.BCRYPT_ROUNDS) || 11;
 const MIN_PASSWORD = 10;
@@ -103,6 +104,7 @@ function hospitalFor(account) {
 function issueToken(account, withMfa, meta) {
   const claims = { sub: String(account.account_id), role: account.role, hospital_id: account.hospital_id, tv: account.token_version || 0 };
   if (withMfa) claims.mf = 1;
+  if (meta && meta.did) claims.did = meta.did;   // the approved device this session belongs to (deviceService)
   if (meta) claims.sid = sessions.create(account, Object.assign({}, meta, { mfa: !!withMfa })).session_id;
   return jwt.sign(claims, secret(), { expiresIn: TOKEN_TTL, algorithm: 'HS256' });
 }
@@ -171,7 +173,37 @@ async function setReloginMinutes(accountId, minutes) {
 }
 
 function sessionBody(account, token) {
-  return { token, expires_in: TOKEN_TTL, account: publicView(account), hospital: hospitalFor(account), security: securityView(account) };
+  return { token, device_id: (jwt.decode(token) || {}).did || null, expires_in: TOKEN_TTL, account: publicView(account), hospital: hospitalFor(account), security: securityView(account) };
+}
+
+/* The last step of every sign-in: which PC is this, and may it open this
+   hospital's desk? A PC nobody has decided about gets no session but a
+   ticket, with which it asks again (waitForDevice) until it is approved. */
+async function admit(account, withMfa, meta) {
+  if (account.role !== 'HOSPITAL_STAFF' || !meta) return { ok: true, meta };
+  const r = await devices.admit(account, meta.device, { agent: sessions.describeAgent(meta.userAgent), ip: sessions.shortIp(meta.ip) });
+  if (r.ok) return { ok: true, meta: Object.assign({}, meta, { did: r.device_id }), device: r };
+  if (r.reason === 'DEVICE_PENDING') {
+    r.device_ticket = jwt.sign(Object.assign({ sub: String(account.account_id), kind: 'device', did: r.device_id, tv: account.token_version || 0 }, withMfa ? { mf: 1 } : {}),
+      secret(), { expiresIn: '24h', algorithm: 'HS256' });
+    r.hospital = hospitalFor(account);
+  }
+  return r;
+}
+function signedIn(account, withMfa, gate) { return { session: sessionBody(account, issueToken(account, withMfa, gate.meta)), device: gate.device }; }
+
+/** A waiting PC asks whether it has been approved: its session, or still 403. */
+async function waitForDevice(ticket, proof, meta) {
+  let claims;
+  try { claims = jwt.verify(String(ticket || ''), secret(), { algorithms: ['HS256'] }); } catch (_) { claims = null; }
+  const account = claims && claims.kind === 'device' ? await getAccounts().findById(claims.sub) : null;
+  if (!account || (account.token_version || 0) !== (claims.tv || 0) || account.status !== 'ACTIVE' || (account.mfa_enabled_at && !claims.mf)) {
+    return { ok: false, status: 401, reason: 'DEVICE_TICKET', message: 'Sign in again.' };
+  }
+  const r = devices.check(account.hospital_id, claims.did, proof);
+  if (!r.ok) return Object.assign({}, r, { status: 403 });
+  const updated = await getAccounts().update(account.account_id, { last_login_at: new Date().toISOString() });
+  return Object.assign({ ok: true }, signedIn(updated, !!claims.mf, { meta: Object.assign({}, meta, { did: claims.did }) }));
 }
 
 /**
@@ -229,8 +261,10 @@ async function login(username, password, site, meta) {
       { expiresIn: MFA_TICKET_S, algorithm: 'HS256' });
     return { ok: true, mfa: { mfa_token: ticket, expires_in: MFA_TICKET_S, username: account.username } };
   }
-  const updated = await accounts.update(account.account_id, { failed_attempts: 0, locked_until: null, last_login_at: new Date().toISOString() });
-  return { ok: true, session: sessionBody(updated, issueToken(updated, false, meta)) };
+  const gate = await admit(account, false, meta);
+  const updated = await accounts.update(account.account_id, Object.assign({ failed_attempts: 0, locked_until: null }, gate.ok ? { last_login_at: new Date().toISOString() } : {}));
+  if (!gate.ok) return Object.assign({ username: updated.username }, gate);
+  return Object.assign({ ok: true }, signedIn(updated, false, gate));
 }
 
 const MFA_TICKET_S = 300;
@@ -281,8 +315,11 @@ async function verifyMfa(ticket, code, meta) {
     if (locked) return locked;
     return { ok: false, status: 401, reason: 'MFA_INVALID', message: 'That code is not right. Use the current 6-digit code from your authenticator app, or a recovery code.' };
   }
+  const gate = await admit(account, true, meta);
+  if (!gate.ok) delete patch.last_login_at;
   const updated = await accounts.update(account.account_id, patch);
-  return { ok: true, used_recovery: usedRecovery, recovery_left: recoveryLeft, session: sessionBody(updated, issueToken(updated, true, meta)) };
+  if (!gate.ok) return Object.assign({ username: updated.username }, gate);
+  return Object.assign({ ok: true, used_recovery: usedRecovery, recovery_left: recoveryLeft }, signedIn(updated, true, gate));
 }
 
 /* Enrolment: a new secret waits (sealed) until a code from it is confirmed. */
@@ -376,10 +413,11 @@ function mfaStatus(account) {
 }
 
 /**
- * Verifies a bearer token AND the account behind it, on every request.
+ * Verifies a bearer token AND the account behind it, on every request — and,
+ * for an ER desk, the PC it comes from (proof: the x-goldenhour-device header).
  * @returns {Promise<{ok:true, account}|{ok:false, status, reason, message}>}
  */
-async function verify(token) {
+async function verify(token, proof) {
   if (!token) return { ok: false, status: 401, reason: 'NO_TOKEN', message: 'Sign in first.' };
   let claims;
   try { claims = jwt.verify(String(token), secret(), { algorithms: ['HS256'] }); }
@@ -403,7 +441,11 @@ async function verify(token) {
     }
     sessions.touch(row);
   }
-  return { ok: true, account, mfa: !!claims.mf, sid: claims.sid || null, mfa_setup_required: mfaSetupRequired(account) };
+  if (account.role === 'HOSPITAL_STAFF') {
+    const device = devices.check(account.hospital_id, claims.did, proof);
+    if (!device.ok) return device;
+  }
+  return { ok: true, account, mfa: !!claims.mf, sid: claims.sid || null, did: claims.did || null, mfa_setup_required: mfaSetupRequired(account) };
 }
 
 function bearer(req) {
@@ -650,7 +692,9 @@ async function activate(code, username, password, meta) {
     throw err;
   }
   if (!updated) return { ok: false, status: 400, reason: 'INVALID_CODE', message: 'That activation code has already been used.' };
-  return { ok: true, session: sessionBody(updated, issueToken(updated, false, meta)) };
+  const gate = await admit(updated, false, meta);
+  if (!gate.ok) return Object.assign({ username: updated.username, hospital_id: updated.hospital_id, activated: true }, gate);
+  return Object.assign({ ok: true }, signedIn(updated, false, gate));
 }
 
 /* ── First run ───────────────────────────────────────────────────────────── */
@@ -740,7 +784,7 @@ function demoHospitals() {
 module.exports = {
   login, verify, bearer, issueToken, changePassword, signOutEverywhere,
   verifyMfa, startMfaEnrolment, confirmMfaEnrolment, regenerateRecovery, resetMfa, mfaStatus, mfaSetupRequired, securityView,
-  setReloginMinutes, reloginMinutes, RELOGIN_CHOICES,
+  setReloginMinutes, reloginMinutes, RELOGIN_CHOICES, waitForDevice,
   disableMfa, setMfaRequired, listSessions, endSession, endOtherSessions, mfaPolicyFor, tokenTtlMs,
   createHospitalAccount, resetPassword, setStatus, listAccounts, accountState, bootstrap, retireSeedAccounts,
   createPendingAccount, createPendingForAll, reissueActivation, lookupActivation, activate,

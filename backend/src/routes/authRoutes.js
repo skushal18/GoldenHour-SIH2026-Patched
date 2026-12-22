@@ -7,6 +7,8 @@
    POST /api/v1/auth/logout           ends every session of this login
    POST /api/v1/auth/activate/lookup  { code } → which hospital the activation code is for
    POST /api/v1/auth/activate         { code, username, password } → the hospital's first session
+   GET  /api/v1/auth/device/challenge → { challenge } for the PC to sign at sign-in
+   POST /api/v1/auth/device/wait      { device_ticket } → session once an administrator approved this PC
    POST /api/v1/auth/mfa/verify       { mfa_token, code } → session (second step of sign-in)
    GET  /api/v1/auth/mfa              this login's second-factor status
    POST /api/v1/auth/mfa/setup        → { secret, otpauth_uri, qr_svg } (not yet active)
@@ -26,9 +28,29 @@ const { requireAuth } = require('../middleware/auth');
 const { createRateLimiter } = require('../middleware/protect');
 const { publicView } = require('../store/accountStore');
 const audit = require('../services/auditService');
+const devices = require('../services/deviceService');
 
 /* What a session records about where it was signed in (sessionService). */
-const meta = req => ({ userAgent: req.get('user-agent') || '', ip: req.ip });
+/* `device`: what the PC says about itself at sign-in; `did`: the device of a
+   session that is already open (a new password keeps the same PC). */
+const meta = req => ({ userAgent: req.get('user-agent') || '', ip: req.ip, device: (req.body || {}).device, did: req.deviceId || undefined });
+
+/* What the audit log says about the PC, at any kind of sign-in. */
+function noteDevice(result) {
+  const d = result.device && (result.device.device || (result.device.device_id ? result.device : null));
+  if (!d) return;
+  const about = { username: d.username, hospital_id: d.hospital_id, device: devices.nameOf(d), device_id: d.device_id };
+  if (result.fresh || (result.device && result.device.fresh)) audit.record('AUTH', result.ok ? 'DEVICE_SEEN' : 'DEVICE_WAITING', about, { kind: 'auth' });
+  if (result.reason === 'DEVICE_REMOVED' || result.reason === 'DEVICE_REFUSED') audit.record('AUTH', 'DEVICE_BLOCKED', about, { kind: 'auth' });
+}
+/* The right password on a PC that may not open the desk (yet). */
+function deviceAnswer(res, result) {
+  noteDevice(result);
+  return res.status(result.status).json({ success: false, reason: result.reason, message: result.message, now: result.now,
+    device_ticket: result.device_ticket, device_id: result.device_id, username: result.username, hospital: result.hospital,
+    device: result.device ? { name: devices.nameOf(result.device), requested_at: result.device.requested_at } : undefined, activated: result.activated });
+}
+const DEVICE_REASON = /^(DEVICE_|TOO_MANY_WAITING$)/;
 
 /* Per client address. The per-account lockout in authService is what stops a
    guess against one login from many addresses. */
@@ -44,11 +66,28 @@ router.post('/login', loginLimiter, async (req, res, next) => {
       audit.record('AUTH', 'PASSWORD_OK_MFA_PENDING', { username: result.mfa.username }, { kind: 'auth' });
       return res.json({ success: true, mfa_required: true, mfa_token: result.mfa.mfa_token, expires_in: result.mfa.expires_in });
     }
+    if (!result.ok && DEVICE_REASON.test(result.reason)) return deviceAnswer(res, result);
     if (!result.ok) {
       if (result.retry_after) res.setHeader('Retry-After', String(result.retry_after));
       audit.record('AUTH', 'SIGN_IN_FAILED', { username: String(username || '').slice(0, 64).toLowerCase(), reason: result.reason }, { kind: 'auth' });
       return res.status(result.status).json({ success: false, reason: result.reason, message: result.message, site: result.site });
     }
+    noteDevice(result);
+    audit.record('AUTH', 'SIGNED_IN', { username: result.session.account.username, hospital_id: result.session.account.hospital_id }, { kind: 'auth' });
+    res.json(Object.assign({ success: true }, result.session));
+  } catch (err) { next(err); }
+});
+
+/* ── approved devices (services/deviceService.js) ───────────────────────── */
+router.get('/device/challenge', (req, res) => { res.setHeader('Cache-Control', 'no-store'); res.json(Object.assign({ success: true }, devices.challenge())); });
+
+/* A PC waiting for approval asks every few seconds; several may share one
+   hospital's address. */
+const waitLimiter = createRateLimiter({ windowMs: 60_000, max: 240, name: 'approval checks' });
+router.post('/device/wait', waitLimiter, async (req, res, next) => {
+  try {
+    const result = await auth.waitForDevice((req.body || {}).device_ticket, req.get('x-goldenhour-device'), meta(req));
+    if (!result.ok) return res.status(result.status).json({ success: false, reason: result.reason, message: result.message, now: result.now });
     audit.record('AUTH', 'SIGNED_IN', { username: result.session.account.username, hospital_id: result.session.account.hospital_id }, { kind: 'auth' });
     res.json(Object.assign({ success: true }, result.session));
   } catch (err) { next(err); }
@@ -63,11 +102,13 @@ router.post('/mfa/verify', loginLimiter, async (req, res, next) => {
   try {
     const { mfa_token, code } = req.body || {};
     const result = await auth.verifyMfa(mfa_token, code, meta(req));
+    if (!result.ok && DEVICE_REASON.test(result.reason)) return deviceAnswer(res, result);
     if (!result.ok) {
       if (result.retry_after) res.setHeader('Retry-After', String(result.retry_after));
       audit.record('AUTH', 'MFA_FAILED', { reason: result.reason }, { kind: 'auth' });
       return res.status(result.status).json({ success: false, reason: result.reason, message: result.message });
     }
+    noteDevice(result);
     audit.record('AUTH', result.used_recovery ? 'SIGNED_IN_RECOVERY_CODE' : 'SIGNED_IN',
       { username: result.session.account.username, mfa: true, recovery_left: result.recovery_left }, { kind: 'auth' });
     res.json(Object.assign({ success: true, used_recovery: result.used_recovery, recovery_left: result.recovery_left }, result.session));
@@ -178,12 +219,17 @@ router.post('/activate', activationLimiter, async (req, res, next) => {
   try {
     const { code, username, password } = req.body || {};
     const result = await auth.activate(code, username, password, meta(req));
+    if (!result.ok && DEVICE_REASON.test(result.reason)) {
+      audit.record('AUTH', 'ACCOUNT_ACTIVATED', { username: result.username, hospital_id: result.hospital_id }, { kind: 'auth' });
+      return deviceAnswer(res, result);
+    }
     if (!result.ok) {
       if (['INVALID_CODE', 'CODE_EXPIRED'].includes(result.reason)) {
         audit.record('AUTH', 'ACTIVATION_FAILED', { reason: result.reason }, { kind: 'auth' });
       }
       return res.status(result.status).json({ success: false, reason: result.reason, message: result.message });
     }
+    noteDevice(result);
     audit.record('AUTH', 'ACCOUNT_ACTIVATED', { username: result.session.account.username, hospital_id: result.session.account.hospital_id }, { kind: 'auth' });
     res.status(201).json(Object.assign({ success: true }, result.session));
   } catch (err) { next(err); }

@@ -1552,7 +1552,7 @@
   }
   function connect() {
     if (!window.io) { setLive(false, 'Realtime unavailable — refreshing every 10 s'); return; }
-    var s = state.socket = window.io(GH.server, { transports: ['websocket', 'polling'], query: { role: 'hospital' }, auth: { token: (GH.session() || {}).token } });
+    var s = state.socket = window.io(GH.server, { transports: ['websocket', 'polling'], query: { role: 'hospital' }, auth: function (cb) { window.GHDevice.proof().then(function (p) { cb({ token: (GH.session() || {}).token, device: p }); }); } });
     s.on('connect', function () {
       setLive(true, 'Live'); refreshQueue(); loadIncidents();
       /* The server keeps desk locations in memory: after a restart it has
@@ -1563,7 +1563,9 @@
     s.on('connect_error', function () { setLive(false, 'Offline — retrying'); });
     s.on('hospital:rejected', function (d) {
       s.disconnect();
-      if (d && (d.reason === 'REVOKED' || d.reason === 'DISABLED' || d.reason === 'EXPIRED' || d.reason === 'NO_ACCOUNT' || d.reason === 'BAD_TOKEN')) window.GHSignOut();
+      if (d && d.reason === 'DEVICE_PROOF') { window.GHDevice.setClock(d.now); setTimeout(function () { if (state && state.socket === s) s.connect(); }, 1500); }
+      else if (d && /^DEVICE_/.test(d.reason)) GH.expire(d.message);
+      else if (d && (d.reason === 'REVOKED' || d.reason === 'DISABLED' || d.reason === 'EXPIRED' || d.reason === 'NO_ACCOUNT' || d.reason === 'BAD_TOKEN')) window.GHSignOut();
       else setLive(false, d && d.message ? d.message : 'Realtime refused');
     });
     s.on('broadcast:new', function (card) {

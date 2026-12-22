@@ -16,6 +16,10 @@
    GET  /api/v1/admin/catalogue?q=&state=&limit=  search the all-India catalogue (CSV) to import from
    GET  /api/v1/admin/catalogue/states
    GET  /api/v1/admin/live                      open cases across the network
+   GET  /api/v1/admin/devices                   PCs of ER desks, and each hospital's "only approved PCs" switch
+   POST /api/v1/admin/devices/:id/approve | /refuse | /remove
+   PUT  /api/v1/admin/devices/:id               { name }
+   PUT  /api/v1/admin/devices/switch/:hospital  { required, approve_waiting?, confirm? }
    GET  /api/v1/admin/audit?limit=              recent sign-in and account events
    ========================================================================== */
 'use strict';
@@ -643,6 +647,63 @@ for (const [path, on, evt] of [['disable', false, 'AMBULANCE_DISABLED'], ['enabl
     } catch (err) { next(err); }
   });
 }
+
+/* ── approved devices for ER desks (services/deviceService.js) ─────────── */
+const devices = require('../services/deviceService');
+const deviceAudit = (event, d, req, extra) => audit.record('ADMIN', event, Object.assign({ hospital_id: d.hospital_id, name: hospitalName(d.hospital_id),
+  device: d.name, device_id: d.device_id, by: req.account.username }, extra), { kind: 'admin' });
+const hospitalName = id => { const h = directory.get(id); return h ? h.name : null; };
+
+router.get('/devices', async (req, res, next) => {
+  try {
+    const place = id => { const h = directory.get(id); return { hospital: h ? h.name : 'Hospital #' + id, district: h ? h.district : null, state: h ? h.state : null }; };
+    const rows = new Map(devices.hospitals().map(h => [h.hospital_id, h]));
+    /* Every hospital that can sign in is listed, so its switch can be set. */
+    for (const a of await auth.listAccounts({})) {
+      if (a.role === 'HOSPITAL_STAFF' && a.hospital_id && a.status === 'ACTIVE' && !rows.has(Number(a.hospital_id))) {
+        rows.set(Number(a.hospital_id), { hospital_id: Number(a.hospital_id), required: false, changed_at: null, changed_by: null, approved: 0, pending: 0, refused: 0 });
+      }
+    }
+    const list = devices.list().map(d => Object.assign(d, place(d.hospital_id)));
+    res.json({ success: true, devices: list, hospitals: Array.from(rows.values()).map(h => Object.assign(h, place(h.hospital_id))).sort((a, b) => a.hospital.localeCompare(b.hospital)),
+      waiting: list.filter(d => d.status === 'PENDING' && d.blocked).length });
+  } catch (err) { next(err); }
+});
+for (const [path, status, event] of [['approve', 'APPROVED', 'DEVICE_APPROVED'], ['refuse', 'REFUSED', 'DEVICE_REFUSED'], ['remove', 'REMOVED', 'DEVICE_REMOVED']]) {
+  router.post('/devices/:id/' + path, async (req, res, next) => {
+    try {
+      const r = await devices.decide(req.params.id, status, req.account);
+      if (r.ok) deviceAudit(r.decided === 'REMOVED' ? 'DEVICE_REMOVED' : event, r.device, req);
+      send(res, r);
+    } catch (err) { next(err); }
+  });
+}
+router.put('/devices/switch/:hospital', async (req, res, next) => {
+  try {
+    const id = Number(req.params.hospital), body = req.body || {}, on = body.required === true;
+    if (!directory.get(id)) return res.status(404).json({ success: false, reason: 'NOT_FOUND', message: 'No such hospital.' });
+    if (on && !devices.required(id)) {
+      const left = devices.wouldLockOut(id), approved = devices.list({ hospital_id: id, status: 'APPROVED' }).length;
+      /* Never a surprise: say which working PCs would stop, first. */
+      if (body.approve_waiting === true) { for (const d of left) { await devices.decide(d.device_id, 'APPROVED', req.account); deviceAudit('DEVICE_APPROVED', d, req); } }
+      else if (body.confirm !== true && (left.length || !approved)) {
+        return res.status(409).json({ success: false, reason: 'WOULD_LOCK_OUT', devices: left, approved,
+          message: left.length ? left.length + ' PC' + (left.length === 1 ? '' : 's') + ' used in the last 14 days would stop working until you approve ' + (left.length === 1 ? 'it.' : 'them.')
+            : 'No PC of this hospital is approved yet. Its desk will not open anywhere until you approve one.' });
+      }
+    }
+    const r = await devices.setRequired(id, on, req.account);
+    audit.record('ADMIN', on ? 'DEVICES_ONLY_ON' : 'DEVICES_ONLY_OFF', { hospital_id: id, name: hospitalName(id), by: req.account.username }, { kind: 'admin' });
+    send(res, r);
+  } catch (err) { next(err); }
+});
+router.put('/devices/:id', async (req, res, next) => {
+  try {
+    const before = devices.get(req.params.id), r = await devices.rename(req.params.id, (req.body || {}).name);
+    if (r.ok && before.name !== r.device.name) deviceAudit('DEVICE_RENAMED', r.device, req, { was: before.name });
+    send(res, r);
+  } catch (err) { next(err); }
+});
 
 router.get('/audit', (req, res) => {
   const limit = Math.min(Number(req.query.limit) || 100, 500);

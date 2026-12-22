@@ -216,6 +216,31 @@ const TABLES = {
     revoked_at DATETIME NULL,
     INDEX idx_session_account (account_id, created_at)
   )`,
+  /* v10.1: which PCs and browsers may open each hospital's ER desk, and
+     which hospitals insist on it (deviceService). */
+  desk_devices: `CREATE TABLE IF NOT EXISTS desk_devices (
+    device_id CHAR(32) PRIMARY KEY,
+    hospital_id INT NOT NULL,
+    public_key JSON NOT NULL,
+    status VARCHAR(10) NOT NULL DEFAULT 'PENDING',
+    kind VARCHAR(10) NOT NULL DEFAULT 'browser',
+    pc_name VARCHAR(80) NULL,
+    label VARCHAR(60) NULL,
+    agent VARCHAR(80) NULL,
+    ip VARCHAR(64) NULL,
+    username VARCHAR(64) NULL,
+    requested_at DATETIME NOT NULL,
+    decided_at DATETIME NULL,
+    decided_by VARCHAR(64) NULL,
+    last_seen_at DATETIME NOT NULL,
+    INDEX idx_device_hospital (hospital_id, status)
+  )`,
+  desk_device_policy: `CREATE TABLE IF NOT EXISTS desk_device_policy (
+    hospital_id INT PRIMARY KEY,
+    required TINYINT(1) NOT NULL DEFAULT 0,
+    changed_at DATETIME NOT NULL,
+    changed_by VARCHAR(64) NULL
+  )`,
   case_events: `CREATE TABLE IF NOT EXISTS case_events (
     event_id BIGINT AUTO_INCREMENT PRIMARY KEY,
     case_code VARCHAR(20) NOT NULL,
@@ -246,6 +271,7 @@ const ADDED_COLUMNS = [
   ['accounts', 'mfa_required', 'TINYINT(1) NOT NULL DEFAULT 0'],
   /* v10.1: allopathic or AYUSH, needed once the whole national list is in the table. */
   ['hospitals', 'medicine_system', 'VARCHAR(120) NULL'],
+  ['push_subscriptions', 'device_id', 'CHAR(32) NULL'],
 ];
 
 /* Columns whose definition changed after they first shipped, widened in place

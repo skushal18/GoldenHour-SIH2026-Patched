@@ -4,6 +4,17 @@
 window.GH_LANGS = window.GH_LANGS || {};
 window.GH_LANGS.mr = {
   dict: {
+    "Approved PCs only": "फक्त मंजूर PC",
+    "Almost there.": "जवळजवळ झाले.",
+    "Waiting for approval": "मंजुरीची वाट पाहत आहे",
+    "Each PC is approved once": "प्रत्येक PC ला एकदाच मंजुरी",
+    "Your password was right. Your administrator now sees this PC and approves it. The ER desk opens here by itself.": "तुमचा पासवर्ड बरोबर आहे. आता तुमचे प्रशासक या PC ला मंजुरी देतील. ER डेस्क इथे आपोआप उघडेल.",
+    "This PC": "हा PC",
+    "Signed in as": "साइन इन केलेले",
+    "Asked": "विनंतीची वेळ",
+    "Check now": "आता तपासा",
+    "Your hospital’s ER desk opens only on PCs your GoldenHour administrator has approved, so a stolen password opens nothing.": "तुमच्या रुग्णालयाचा ER डेस्क फक्त GoldenHour प्रशासकाने मंजूर केलेल्या PC वर उघडतो, त्यामुळे चोरलेल्या पासवर्डने काहीही उघडत नाही.",
+    "Approval is for this browser on this PC. A private window, another browser or cleared browsing data has to be approved again. The GoldenHour ER Desk program does not.": "मंजुरी या PC वरील याच ब्राउझरसाठी आहे. खाजगी विंडो, दुसरा ब्राउझर किंवा ब्राउझिंग डेटा पुसल्यास पुन्हा मंजुरी लागते. GoldenHour ER Desk प्रोग्रामला लागत नाही.",
     "Pre-arrival emergency coordination": "रुग्णालयात पोहोचण्यापूर्वीचे आपत्कालीन समन्वय",
     "Checking": "तपासत आहे",
     "LIVE": "लाइव्ह",

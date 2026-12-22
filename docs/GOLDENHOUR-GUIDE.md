@@ -147,6 +147,10 @@ The top bar shows the **date and time**. **Today** lists every patient accepted 
 - **Arriving**: within 300 m of the hospital a full-screen card shows the bay and the handover.
 - **Offline map**: the APK keeps the map tiles it has shown, so the map still draws with no signal (up to about 2,500 tiles). The web version needs a connection.
 
+## Windows programs and approved PCs
+
+Installing GoldenHour ER Desk and GoldenHour Admin, approving PCs and removing a lost one: [WINDOWS-PROGRAMS.md](WINDOWS-PROGRAMS.md).
+
 ## Admin console: network tools
 
 - **Network capacity**: a map and table of every hospital — open, full, on diversion or not updated — with free beds, ventilators and when they last updated. **Data to fix** lists hospitals with an approximate location, no phone, stale or missing capacity, no capabilities, or a login not activated in 7 days, and ambulances not seen for a day.
