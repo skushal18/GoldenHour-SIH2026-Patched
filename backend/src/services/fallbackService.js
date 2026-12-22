@@ -15,10 +15,14 @@
      straight line are routed, the quickest wins); by straight line otherwise.
    * Within the radius the crew broadcast to first; widened step by step up to
      MAX_KM only when there is none inside it.
+   * A hospital whose location is only an estimate (the centre of its PIN code
+     or district) is suggested only when none with a known location is within
+     twice that radius, and the app shows its distance with "≈".
    ========================================================================== */
 'use strict';
 
 const catalogue = require('./catalogueService');
+const directory = require('./directoryService');
 const routing = require('./routingService');
 
 const MAX_KM = Number(process.env.FALLBACK_MAX_KM || 60);
@@ -27,6 +31,8 @@ const CACHE_MS = 60 * 1000;
 const cache = new Map();          // case_code -> { at, from, body }
 
 const GOVT_NAME = /\b(govt\.?|government|general hospital|district hospital|taluk(a)? hospital|sub[- ]?divisional hospital|civil hospital|community health cent(re|er)|primary health cent(re|er)|esi(c)?|aiims|bbmp|referral hospital)\b/i;
+/* Private hospitals whose names read like a government one. */
+const PRIVATE_NAME = /columb[ai]+ asia|manipal univ/i;
 const GOVT_CARE = /community health cent|primary health cent/i;
 
 /** Run by the state or central government (as far as the directory knows). */
@@ -34,6 +40,7 @@ function isGovernment(h) {
   if (!h) return false;
   const own = String(h.ownership || '').toLowerCase();
   if (own) return own.indexOf('gov') !== -1 || own.indexOf('public') !== -1;
+  if (PRIVATE_NAME.test(String(h.name || ''))) return false;
   return GOVT_NAME.test(String(h.name || '')) || GOVT_CARE.test(String(h.care_type || ''));
 }
 
@@ -67,6 +74,10 @@ function radiusSteps(first) {
   return steps;
 }
 
+/* The GoldenHour directory once it holds the national list — it has the
+   administrator's corrections and switch-offs; the raw list otherwise. */
+function hospitals() { return directory.isNational() ? directory : catalogue; }
+
 function shape(h, route) {
   return {
     hospital_id: h.hospital_id, name: h.name, phone: h.contact || null,
@@ -74,7 +85,7 @@ function shape(h, route) {
     distance_km: h.distance_km,
     road_km: route ? Math.round(route.distance_m / 100) / 10 : null,
     drive_minutes: route ? Math.max(1, Math.round(route.duration_s / 60)) : null,
-    ownership: 'Government', location_quality: h.coord_source === 'listed' ? 'listed' : 'approximate',
+    ownership: 'Government', location_quality: hospitals().locationOk(h) ? 'listed' : 'approximate',
   };
 }
 
@@ -96,17 +107,19 @@ async function suggest(record, from, opts) {
 
   /* Already heading somewhere: keep that destination, refresh the route. */
   if (o.hospitalId != null) {
-    const h = catalogue.get(Number(o.hospitalId));
+    const h = hospitals().get(Number(o.hospitalId));
     if (h && allowed(h)) {
-      const d = catalogue.nearby(at.lat, at.lng, MAX_KM * 2, { filter: x => x.hospital_id === h.hospital_id, limit: 1 })[0] || Object.assign({}, h, { distance_km: null });
+      const d = hospitals().nearby(at.lat, at.lng, MAX_KM * 2, { filter: x => x.hospital_id === h.hospital_id, limit: 1 })[0] || Object.assign({}, h, { distance_km: null });
       const route = await routing.routeBetween(at, { lat: h.lat, lng: h.lng });
       return { ok: true, from: at, hospital: shape(d, route), route, alternatives: [], radius_km: null, excluded: asked.size, declined };
     }
   }
 
   let found = [], radius = null;
-  for (const r of radiusSteps(record.radius_km)) {
-    found = catalogue.nearby(at.lat, at.lng, r, { emergencyOnly: true, filter: allowed, limit: 6 });
+  const list = hospitals(), steps = radiusSteps(record.radius_km);
+  const known = h => allowed(h) && list.locationOk(h);
+  for (const [r, filter] of steps.slice(0, 2).map(r => [r, known]).concat(steps.map(r => [r, allowed]))) {
+    found = list.nearby(at.lat, at.lng, r, { emergencyOnly: true, filter, limit: 6 });
     radius = r;
     if (found.length) break;
   }

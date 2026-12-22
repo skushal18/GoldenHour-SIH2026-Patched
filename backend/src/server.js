@@ -160,7 +160,7 @@ app.get('/health', async (req, res) => {
     desk_auth: security.deskAuthMode(),
     hackathon_mode: hospitalsConfig.HACKATHON_MODE,
     directory_hospitals: directory.count(),
-    directory_source: directory.summary().source,
+    directory_source: directory.sourceName(),
     uptime_seconds: Math.round(process.uptime()),
     last_activity_at: new Date(lastActivity).toISOString(),
     idle_seconds: Math.round((Date.now() - lastActivity) / 1000),
@@ -201,14 +201,14 @@ async function initStoreWhenReachable() {
     const pool = getPool();
     if (pool) {
       if (String(process.env.HOSPITAL_SEED_ON_BOOT || '').toLowerCase() === 'true') {
-        const seeded = await directory.seedNetwork(pool);
-        if (seeded.inserted) console.log('🏥 Seeded ' + seeded.inserted + ' network hospitals into MySQL');
+        const seeded = directory.wantNational() ? await directory.loadNational(pool) : await directory.seedNetwork(pool);
+        if (seeded.inserted) console.log('🏥 Added ' + seeded.inserted + ' hospitals to the hospitals table');
       }
       const n = await directory.attach(pool);
       console.log('🏥 Hospital directory: ' + n + ' hospitals (MySQL hospitals table)');
       if (!n) console.warn('⚠️  The hospitals table is empty — no ambulance can be matched. Run: npm --prefix backend run seed:hospitals');
     } else {
-      console.log('🏥 Hospital directory: ' + directory.useMemory() + ' hospitals (data/hospitals/network_hospitals.csv, in memory)');
+      console.log('🏥 Hospital directory: ' + directory.useMemory({ national: directory.wantNational() }) + ' hospitals (data/hospitals, in memory)');
     }
     if (pool) {
       const caps = await capacity.attachPersistence(pool);

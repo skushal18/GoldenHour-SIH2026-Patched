@@ -18,6 +18,7 @@
 
 const assert = require('assert');
 
+process.env.HOSPITAL_SCOPE = 'starter';       // the 100-hospital network
 process.env.PORT = process.env.TEST_PORT_ACTIVATION || '5131';
 process.env.DB_DRIVER = 'memory';
 process.env.DESK_AUTH = 'jwt';

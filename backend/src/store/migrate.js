@@ -55,6 +55,7 @@ const TABLES = {
     phone VARCHAR(120) NULL,
     ownership VARCHAR(60) NULL,
     care_type VARCHAR(80) NULL,
+    medicine_system VARCHAR(120) NULL,
     specialties VARCHAR(255) NULL,
     beds INT NULL,
     emergency_likely TINYINT(1) NOT NULL DEFAULT 1,
@@ -243,6 +244,8 @@ const ADDED_COLUMNS = [
   ['accounts', 'relogin_minutes', 'INT NULL'],
   /* v9: an administrator can require a second factor for a hospital login. */
   ['accounts', 'mfa_required', 'TINYINT(1) NOT NULL DEFAULT 0'],
+  /* v10.1: allopathic or AYUSH, needed once the whole national list is in the table. */
+  ['hospitals', 'medicine_system', 'VARCHAR(120) NULL'],
 ];
 
 /* Columns whose definition changed after they first shipped, widened in place

@@ -29,7 +29,11 @@ Forgot the administrator password? Ask whoever manages AWS: it can be reset on t
 
 The **side bar** holds everything: Hospital accounts, Directory, Ambulances, Live cases, Pilot metrics, Audit log — and at the bottom your own login (authenticator status), **Security** and **Sign out**. Other administrators are listed under **Security**, where a lost authenticator can be reset.
 
-**Hospital accounts** lists the **active** hospitals. **＋ Add hospital login** opens a dialog to add one (or every directory hospital at once); a new login appears straight away — under *Waiting for activation* until the hospital activates it. Each hospital's **Options** box holds all its settings: sign-in timeout, reset password, new activation code, require or reset the authenticator, logo, disable/enable.
+**Hospital accounts** lists the **active** hospitals. **＋ Add hospital login** opens a dialog to add one (for a whole district at once, use the Directory); a new login appears straight away — under *Waiting for activation* until the hospital activates it. Each hospital's **Options** box holds all its settings: sign-in timeout, reset password, new activation code, require or reset the authenticator, logo, disable/enable.
+
+**Directory** is every hospital in the national list, drawn as a mind map: click a state, then a district, then a hospital. *Find a state or district* jumps straight there. Under the map is the same place as a list, with filters (with a login, location to verify, switched off, who runs it, emergencies) and actions for all of them or the ones you tick: create logins, switch on, switch off, download.
+
+**Confirm locations.** Most of the national list has no exact position: those hospitals sit at the centre of their PIN code or district, and are marked **To verify**. Before giving a hospital a login, open it, put the pin on the building (or press *Use the ER desk's own location*) and save. Matching puts hospitals with a known location first.
 
 ## Give the hospitals their logins
 

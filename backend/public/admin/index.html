@@ -180,28 +180,40 @@
       <!-- directory -->
       <section data-pane="directory" hidden>
         <div class="admin-head">
-          <div class="title"><h1>GoldenHour directory</h1><p>The hospitals ambulances are matched to, kept in the GoldenHour database. Switch one off and it is never offered a case.</p></div>
-          <label class="c-field">Search<input id="dirSearch" type="search" placeholder="Name, district or pincode"></label>
-          <label class="c-field">State<select id="dirState"><option value="">All states</option></select></label>
+          <div class="title"><h1>GoldenHour directory</h1><p>Every hospital on GoldenHour, by state and district. A hospital receives cases once it has a working ER desk login; the others can be phoned ahead. Switch one off and it is never offered.</p></div>
+          <button type="button" class="c-btn c-btn-quiet" id="dirExport">Download this list</button>
+          <button type="button" class="c-btn c-btn-primary" id="dirAdd">＋ Add a hospital</button>
         </div>
-        <div class="panel table-box" style="margin-top:16px">
-          <table class="table">
-            <thead><tr><th>Hospital</th><th>Type</th><th>Location</th><th>Phone</th><th>Login</th><th><span class="sr-only">Actions</span></th></tr></thead>
-            <tbody id="dirRows"><tr><td colspan="6" class="table-empty">Loading…</td></tr></tbody>
-          </table>
+        <div class="panel mind" id="mind">
+          <div class="mind-bar">
+            <nav class="mind-path" id="mindPath" aria-label="Where you are"></nav>
+            <div class="mind-find">
+              <label class="sr-only" for="dirFind">Find a state or district</label>
+              <input id="dirFind" type="search" placeholder="Find a state or district" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="mindHits">
+              <div id="mindHits" class="mind-hits" hidden></div>
+            </div>
+          </div>
+          <div class="mind-stage" id="mindStage" aria-live="off"><p class="table-empty">Loading…</p></div>
+          <div class="mind-foot" id="mindFoot"></div>
         </div>
-
-        <div class="admin-head" style="margin-top:28px">
-          <div class="title"><h2 class="h1-sub">Add hospitals from the national list</h2><p>29,844 hospitals from the Government's National Hospital Directory. Verify a hospital before adding it — locations marked ≈ are estimates.</p></div>
-          <label class="c-field">Search<input id="catSearch" type="search" placeholder="Name, district or pincode"></label>
-          <label class="c-field">State<select id="catState"><option value="">All states</option></select></label>
-        </div>
-        <div class="panel table-box" style="margin-top:16px">
-          <table class="table">
-            <thead><tr><th>Hospital</th><th>Type</th><th>Location</th><th>Phone</th><th><span class="sr-only">Actions</span></th></tr></thead>
-            <tbody id="catRows"><tr><td colspan="5" class="table-empty">Search by name, district or pincode, or pick a state.</td></tr></tbody>
-          </table>
-        </div>
+          <div class="dir-main">
+            <div class="dir-place"><h2 id="dirPlace">All India</h2></div>
+            <div class="dir-chips" id="dirChips" role="group" aria-label="Show"></div>
+            <div class="dir-filters">
+              <label class="c-field dir-grow">Search<input id="dirSearch" type="search" placeholder="Name, district or PIN code" autocomplete="off"></label>
+              <label class="c-field">Run by<select id="dirOwner"><option value="">Anyone</option><option value="government">Government</option><option value="private">Private</option><option value="trust">Trust</option><option value="unknown">Not known</option></select></label>
+              <label class="c-field">Emergencies<select id="dirEmergency"><option value="">All</option><option value="1">Takes emergencies</option><option value="0">Probably not</option></select></label>
+              <button type="button" class="c-btn-link" id="dirClear" hidden>Clear filters</button>
+            </div>
+            <div class="dir-bulk" id="dirBulk"></div>
+            <div class="panel table-box">
+              <table class="table dir-table">
+                <thead><tr><th class="dir-tick"><input type="checkbox" id="dirAll" aria-label="Tick every hospital on this page"></th><th>Hospital</th><th>Type</th><th>Location</th><th>Phone</th><th>Login</th><th><span class="sr-only">Actions</span></th></tr></thead>
+                <tbody id="dirRows"><tr><td colspan="7" class="table-empty">Loading…</td></tr></tbody>
+              </table>
+            </div>
+            <div class="dir-pager" id="dirPager"></div>
+          </div>
       </section>
 
       <!-- ambulances -->
@@ -484,11 +496,47 @@
         </form>
           <div class="bulk-box">
             <div class="bulk-text">
-              <h3>Or: every hospital at once</h3>
-              <p class="sub">Every hospital in the GoldenHour directory without a login gets one, waiting for activation, with a one-time code valid for 7 days. You download the codes once, as a CSV; the server keeps only their hashes. Each hospital then chooses its own username and password.</p>
+              <h3>Or: a whole district at once</h3>
+              <p class="sub">In the directory, open a district and choose “Create logins”. Every hospital in the list without a login gets a one-time code valid for 7 days, up to 500 at a time. You download the codes once, as a CSV; the server keeps only their hashes.</p>
             </div>
-            <button id="bulkBtn" type="button" class="c-btn c-btn-primary">Create logins for all hospitals</button>
+            <button id="bulkBtn" type="button" class="c-btn c-btn-primary">Open the directory</button>
           </div>
+  </div>
+</div>
+<div id="dirBack" class="sheet-back create-back" hidden>
+  <div class="sheet create-sheet dir-sheet" role="dialog" aria-modal="true" aria-labelledby="dirFormTitle">
+    <button type="button" class="icon-btn close" id="dirClose" aria-label="Close">×</button>
+    <form id="dirForm" class="amb-form" novalidate>
+      <div class="amb-form-head"><h2 id="dirFormTitle">Add a hospital</h2></div>
+      <p class="sub" id="dirFormSub"></p>
+      <div class="amb-grid">
+        <label class="c-field dir-wide">Name<input id="dfName" type="text" maxlength="255"></label>
+        <label class="c-field">State<select id="dfState"></select></label>
+        <label class="c-field">District<input id="dfDistrict" type="text" maxlength="120" list="dfDistricts" autocomplete="off"><datalist id="dfDistricts"></datalist></label>
+        <label class="c-field">Phone<input id="dfPhone" type="tel" maxlength="120"></label>
+        <label class="c-field">PIN code<input id="dfPin" type="text" inputmode="numeric" maxlength="6"></label>
+        <label class="c-field dir-wide">Address<input id="dfAddress" type="text" maxlength="500"></label>
+        <label class="c-field">Run by<select id="dfOwner"><option value="">Not known</option><option>Government</option><option>Private</option><option>Trust</option></select></label>
+        <label class="dir-check"><input id="dfEmergency" type="checkbox"> Takes emergencies</label>
+      </div>
+      <div class="dir-loc">
+        <div class="dir-loc-head"><b>Location</b><span id="dfWhere" class="sub" role="status"></span></div>
+        <div id="dfMap" class="live-map dir-map" role="region" aria-label="Click the map to place the hospital"></div>
+        <div class="dir-loc-acts">
+          <label class="c-field">Latitude<input id="dfLat" type="text" inputmode="decimal" placeholder="12.9629"></label>
+          <label class="c-field">Longitude<input id="dfLng" type="text" inputmode="decimal" placeholder="77.5738"></label>
+          <button type="button" class="c-btn c-btn-quiet" id="dfDesk" hidden>Use the ER desk’s own location</button>
+          <a class="c-btn-link" id="dfMaps" target="_blank" rel="noopener noreferrer" href="#">Look it up on Google Maps</a>
+        </div>
+        <label class="dir-check" id="dfConfirmRow"><input id="dfConfirm" type="checkbox"> I have checked that this pin is on the hospital</label>
+      </div>
+      <div id="dfError" class="c-alert c-alert-error" role="alert" hidden></div>
+      <div class="dir-form-acts">
+        <button type="submit" class="c-btn c-btn-primary" id="dfSave">Save</button>
+        <button type="button" class="c-btn c-btn-quiet" id="dfLogin">Create login</button>
+        <button type="button" class="c-btn c-btn-quiet" id="dfSwitch">Switch off</button>
+      </div>
+    </form>
   </div>
 </div>
 <div id="ambBack" class="sheet-back create-back" hidden>
@@ -529,6 +577,8 @@
 <script src="security.js"></script>
 <script src="admin.js"></script>
 <script src="admin-ops.js"></script>
+<script src="admin-mindmap.js"></script>
+<script src="admin-directory.js"></script>
 <script src="admin-main.js"></script>
 </body>
 </html>

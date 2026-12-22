@@ -560,16 +560,25 @@ async function createPendingAccount({ hospital_id }, actor) {
  * A PENDING login with an activation code for every active network hospital
  * that has no hospital login yet. Hospitals that already have one (in any
  * state but retired) are skipped; re-issue a code for those one at a time.
+ * hospitals: only these (the whole directory when left out). Refused above
+ * BULK_LOGINS_MAX — a file of thousands of codes cannot be handed out safely.
  */
-async function createPendingForAll(actor) {
+const BULK_LOGINS_MAX = 500;
+async function createPendingForAll(actor, hospitals) {
   const accounts = getAccounts();
   /* A login retired from the old seed file does not count: that hospital still needs one. */
   const have = new Set((await accounts.list()).filter(a => a.role === 'HOSPITAL_STAFF' && a.created_by !== 'seed-file').map(a => a.hospital_id));
   const created = [];
   let skipped = 0;
-  for (const h of directory.list()) {
+  const todo = [];
+  for (const h of hospitals || directory.list()) {
     if (h.active === false) continue;
-    if (have.has(h.hospital_id)) { skipped++; continue; }
+    if (have.has(h.hospital_id)) skipped++; else todo.push(h);
+  }
+  if (todo.length > BULK_LOGINS_MAX) {
+    return { ok: false, status: 400, reason: 'TOO_MANY', message: todo.length.toLocaleString('en-IN') + ' hospitals would get a login. Do at most ' + BULK_LOGINS_MAX + ' at a time: pick a district, or narrow the list first.' };
+  }
+  for (const h of todo) {
     const r = await createPendingAccount({ hospital_id: h.hospital_id }, actor);
     if (r.ok) { created.push(r); have.add(h.hospital_id); }
   }

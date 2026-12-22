@@ -63,7 +63,7 @@ Parameters:
     Type: String
     Default: 'true'
     AllowedValues: ['true', 'false']
-    Description: Load data/hospitals/network_hospitals.csv into an empty hospitals table at boot (idempotent).
+    Description: Add the national hospital list to the hospitals table at boot (idempotent, never overwrites).
   TurnInstanceType:
     Type: String
     Default: t4g.micro

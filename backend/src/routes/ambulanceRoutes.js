@@ -52,7 +52,7 @@ router.get('/nearby-capacity', async (req, res, next) => {
     }
     const radius = Math.min(50, Math.max(1, Number(req.query.radius_km) || 20));
     const ids = await getAccounts().activeHospitalIds();
-    const hospitals = ids.map(id => directory.get(id)).filter(h => h && h.lat != null && h.lng != null).map(h => {
+    const hospitals = ids.map(id => directory.getActive(id)).filter(h => h && h.lat != null && h.lng != null).map(h => {
       const d = haversine(lat, lng, h.lat, h.lng);
       const c = capacity.get(h.hospital_id);
       const age = c ? capacity.minutesSince(c.updated_at) : null;

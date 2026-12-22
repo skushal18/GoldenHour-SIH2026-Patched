@@ -90,7 +90,7 @@ async function resolveInRange(origin, radiusKm) {
   }
 
   const ids = await getAccounts().activeHospitalIds();
-  const onBoard = ids.map(id => directory.get(id)).filter(Boolean).map(h => targetFrom(h, lat, lng));
+  const onBoard = ids.map(id => directory.getActive(id)).filter(Boolean).map(h => targetFrom(h, lat, lng));
   const sorted = onBoard.sort((a, b) => (a.distance_km == null ? 1e9 : a.distance_km) - (b.distance_km == null ? 1e9 : b.distance_km));
   if (hospitalsConfig.HACKATHON_MODE) return sorted;
   return sorted.filter(h => h.distance_km !== null && h.distance_km <= radius);
@@ -104,11 +104,11 @@ async function callAheadOptions(origin, radiusKm, excludeIds) {
   const exclude = new Set(excludeIds || []);
   try {
     const onBoard = new Set(await getAccounts().activeHospitalIds());
-    return directory.nearby(lat, lng, Math.max(num(radiusKm) || 15, 10), {
+    return directory.nearbyReliable(lat, lng, Math.max(num(radiusKm) || 15, 10), {
       emergencyOnly: true, limit: 5,
       filter: h => !onBoard.has(h.hospital_id) && !exclude.has(h.hospital_id) && !!h.contact,
     }).map(h => ({ hospital_id: h.hospital_id, name: h.name, distance_km: h.distance_km, phone: h.contact,
-      lat: h.lat, lng: h.lng, district: h.district, location_quality: h.coord_source === 'listed' ? 'listed' : 'approximate' }));
+      lat: h.lat, lng: h.lng, district: h.district, location_quality: directory.locationOk(h) ? 'listed' : 'approximate' }));
   } catch (_) { return []; }
 }
 
@@ -732,7 +732,7 @@ async function transferOptions(caseCode, fromHospitalId) {
   }
   const at = ambulancePoint(record);
   const ids = (await getAccounts().activeHospitalIds()).filter(id => Number(id) !== Number(fromHospitalId));
-  const hospitals = ids.map(id => directory.get(id)).filter(Boolean).map(h => {
+  const hospitals = ids.map(id => directory.getActive(id)).filter(Boolean).map(h => {
     const t = targetFrom(h, at ? at.lat : null, at ? at.lng : null);
     const c = capacity.get(h.hospital_id);
     return { hospital_id: h.hospital_id, name: h.name, district: h.district || null, state: h.state || null, distance_km: t.distance_km,

@@ -62,11 +62,11 @@ router.get('/nearby', async (req, res, next) => {
     if (!h || h.lat == null || h.lng == null) return res.json({ hospitals: [] });
     const km = Math.min(Math.max(Number(req.query.km) || 5, 1), 30);
     const onBoard = new Set(await getAccounts().activeHospitalIds());
-    const list = directory.nearby(h.lat, h.lng, km, { emergencyOnly: true, limit: 12,
+    const list = directory.nearbyReliable(h.lat, h.lng, km, { emergencyOnly: true, limit: 12,
       filter: x => x.hospital_id !== h.hospital_id });
     res.json({ km, hospitals: list.map(x => ({ hospital_id: x.hospital_id, name: x.name, distance_km: x.distance_km,
       on_goldenhour: onBoard.has(x.hospital_id), capacity: onBoard.has(x.hospital_id) ? capacity.get(x.hospital_id) : null,
-      phone: x.contact, location_quality: x.coord_source === 'listed' ? 'listed' : 'approximate' })) });
+      phone: x.contact, location_quality: directory.locationOk(x) ? 'listed' : 'approximate' })) });
   } catch (err) { next(err); }
 });
 

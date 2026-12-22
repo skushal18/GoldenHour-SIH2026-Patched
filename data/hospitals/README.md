@@ -99,10 +99,26 @@ marks them ≈). Verify a hospital before giving it a login.
 
 ---
 
-## The GoldenHour network (v7) — `network_hospitals.csv`
+## What GoldenHour loads (v10)
 
-The 100 hospitals the `hospitals` table in RDS starts with — what ambulances
-are matched against. `select_network_hospitals.py` picks them from
+The `hospitals` table holds **all 29,844 records** (`HOSPITAL_SCOPE=national`,
+the default). `npm --prefix backend run seed:hospitals`, or the server at boot
+with `HOSPITAL_SEED_ON_BOOT=true`, adds the ones that are missing and never
+changes a row that is already there.
+
+- On loading, a few misfiled places are corrected (`PLACE_FIXES` in
+  `catalogueService.js`): Hyderabad moves from Andhra Pradesh to Telangana,
+  two spellings of one district become one. That leaves 35 states and UTs.
+- A hospital's location counts as **known** when an administrator confirmed it,
+  or when the source lists it and fewer than four hospitals share the exact
+  point. The rest are "to verify". Known ones are offered first.
+- Being listed does not make a hospital receive cases; a working login does.
+- Hospitals an administrator adds get ids from 200001.
+
+## The starter set (v7) — `network_hospitals.csv`
+
+100 hospitals, loaded instead with `HOSPITAL_SCOPE=starter` or
+`npm --prefix backend run seed:hospitals -- --starter`. `select_network_hospitals.py` picks them from
 `india_hospitals.csv` (deterministic; re-running gives the same file):
 
 - emergency-capable only (`emergency_likely = 1`), with a location; clinics,
@@ -117,8 +133,3 @@ are matched against. `select_network_hospitals.py` picks them from
 - Location grades: 60 listed, 38 pincode centre (≈), 2 district centre (≈);
   87 have a phone number. Chennai and Kolkata have no listed coordinates in the
   source, so all of theirs are pincode estimates.
-
-`npm --prefix backend run seed:hospitals` loads them (INSERT IGNORE: a second
-run changes nothing, and never undoes an administrator's change). The server
-does the same on boot when `HOSPITAL_SEED_ON_BOOT=true`. More hospitals are
-added from the admin console (Directory → *Add hospitals from the national list*).

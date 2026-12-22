@@ -62,7 +62,11 @@ router.post('/accounts', async (req, res, next) => {
    their hashes. The console turns them into a CSV for the administrator. */
 router.post('/accounts/activation-codes', async (req, res, next) => {
   try {
-    const result = await auth.createPendingForAll(req.account);
+    const b = req.body || {};
+    const chosen = Array.isArray(b.ids) || b.filter ? await chosenHospitals(b) : { hospitals: undefined };
+    if (chosen.error) return res.status(chosen.error.status).json(chosen.error.body);
+    const result = await auth.createPendingForAll(req.account, chosen.hospitals);
+    if (!result.ok) return send(res, result);
     audit.record('ADMIN', 'ACTIVATION_CODES_ISSUED', { count: result.created.length, skipped: result.skipped, by: req.account.username }, { kind: 'admin' });
     res.status(201).json({ success: true, skipped: result.skipped, created: result.created.map(r => ({
       account_id: r.account.account_id, hospital_id: r.account.hospital_id, hospital: r.hospital ? r.hospital.name : null,
@@ -165,7 +169,7 @@ async function dataQuality() {
   const add = (severity, kind, text, ref) => out.push({ severity, kind, text, ref: ref || null });
   for (const id of live) {
     const h = directory.get(id); if (!h) continue;
-    if (h.coord_source && h.coord_source !== 'listed') add('warn', 'location', h.name + ': location is approximate (' + h.coord_source + '). Distances and ETAs to it are rough.', { hospital_id: id });
+    if (!directory.locationOk(h)) add('warn', 'location', h.name + ': location is not verified (' + (h.coord_source || 'none') + '). Set it in Directory. Distances and ETAs to it are rough.', { hospital_id: id });
     if (!h.contact) add('warn', 'phone', h.name + ': no phone number. Crews cannot call ahead.', { hospital_id: id });
     const c = capacity.get(id); const age = c ? capacity.minutesSince(c.updated_at) : null;
     if (!c) add('warn', 'capacity', h.name + ': has never reported its capacity.', { hospital_id: id });
@@ -276,14 +280,56 @@ async function loginStates() {
   return out;
 }
 
+/* A hospital as the directory tables show it. */
+function directoryRow(h, logins) {
+  return Object.assign({}, h, { has_login: logins.has(h.hospital_id), login_state: logins.get(h.hospital_id) || null, location_ok: directory.locationOk(h) });
+}
+const FILTER_KEYS = ['q', 'state', 'district', 'emergency', 'ownership', 'status', 'location', 'phone', 'login'];
+function pickFilter(from) {
+  const out = {};
+  for (const k of FILTER_KEYS) if (from && from[k] != null && from[k] !== '') out[k] = String(from[k]).slice(0, 200);
+  return out;
+}
+
+/* One page of the directory. Filters: q, state, district, emergency=1|0,
+   ownership=government|private|trust|unknown, status=on|off, location=ok|verify,
+   phone=1|0, login=any|none|active|pending|… ; page (from 1), limit (≤ 200). */
 router.get('/directory', async (req, res, next) => {
   try {
-    const states = await loginStates();
-    const hits = directory.search(req.query.q, { state: req.query.state, limit: req.query.limit || 200,
-      emergencyOnly: req.query.emergency === '1', includeInactive: true });
-    res.json({ success: true, hospitals: hits.map(h => Object.assign({}, h, { has_login: states.has(h.hospital_id),
-      login_state: states.get(h.hospital_id) || null })) });
+    const logins = await loginStates();
+    const hits = directory.filter(pickFilter(req.query), logins);
+    const limit = Math.min(Math.max(Math.floor(Number(req.query.limit)) || 50, 1), 200);
+    const pages = Math.max(1, Math.ceil(hits.length / limit));
+    const page = Math.min(Math.max(Math.floor(Number(req.query.page)) || 1, 1), pages);
+    res.json({ success: true, total: hits.length, page, pages, limit,
+      hospitals: hits.slice((page - 1) * limit, page * limit).map(h => directoryRow(h, logins)) });
   } catch (err) { next(err); }
+});
+
+/* The same list, every page, as a spreadsheet. */
+router.get('/directory.csv', async (req, res, next) => {
+  try {
+    const logins = await loginStates(), query = pickFilter(req.query);
+    const rows = directory.filter(query, logins);
+    const cell = v => {
+      let s = String(v == null ? '' : v);
+      if (/^[=@+\-\t\r]/.test(s) && !/^[+\-]?[\d\s,.()]+$/.test(s)) s = "'" + s;      // never a formula
+      return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+    };
+    const head = ['id', 'name', 'state', 'district', 'pincode', 'address', 'phone', 'ownership', 'takes_emergencies', 'lat', 'lng', 'location', 'switched_on', 'login'];
+    const lines = rows.map(h => [h.hospital_id, h.name, h.state, h.district, h.pincode, h.address, h.contact, h.ownership, h.emergency_likely ? 'yes' : 'no',
+      h.lat, h.lng, directory.locationOk(h) ? 'ok' : 'to verify', h.active === false ? 'no' : 'yes', logins.get(h.hospital_id) || 'none'].map(cell).join(','));
+    audit.record('ADMIN', 'DIRECTORY_EXPORTED', { hospitals: rows.length, filter: query, by: req.account.username }, { kind: 'admin' });
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="goldenhour-hospitals.csv"');
+    res.setHeader('Cache-Control', 'no-store');
+    res.send('\uFEFF' + [head.join(',')].concat(lines).join('\r\n') + '\r\n');
+  } catch (err) { next(err); }
+});
+
+router.get('/directory/tree', async (req, res, next) => {
+  try { res.json({ success: true, states: directory.tree(await loginStates()), extra_states: directory.STATES_WITHOUT_ROWS }); }
+  catch (err) { next(err); }
 });
 
 router.get('/directory/states', (req, res) => res.json({ success: true, states: directory.states() }));
@@ -293,8 +339,72 @@ router.get('/directory/summary', async (req, res, next) => {
     const ids = await getAccounts().activeHospitalIds();
     const states = Array.from((await loginStates()).values());
     const pending = states.filter(s => s === 'PENDING').length;
-    res.json({ success: true, summary: Object.assign(directory.summary(), { hospitals_with_login: ids.length,
-      logins_pending: pending, catalogue_records: catalogue.count() }) });
+    const summary = directory.summary();
+    res.json({ success: true, summary: Object.assign(summary, { hospitals_with_login: ids.length,
+      logins_pending: pending, catalogue_records: summary.national ? summary.records : catalogue.count() }) });
+  } catch (err) { next(err); }
+});
+
+/* The hospitals a bulk action is about: { ids } ticked by hand, or { filter }
+   — everything the filters match. A filter needs a state, so no single click
+   can change the whole country, and `expect` is the number the administrator
+   was shown: if the list has changed since, nothing is done. */
+async function chosenHospitals(body) {
+  const refuse = (status, reason, message, extra) => ({ error: { status, body: Object.assign({ success: false, reason, message }, extra || {}) } });
+  let hospitals;
+  if (Array.isArray(body.ids)) {
+    if (!body.ids.length || body.ids.length > 500) return refuse(400, 'BAD_IDS', 'Choose 1–500 hospitals.');
+    hospitals = Array.from(new Set(body.ids.map(Number))).map(id => directory.get(id));
+    if (hospitals.some(h => !h)) return refuse(404, 'NOT_FOUND', 'One of those hospitals is not in the GoldenHour directory.');
+  } else {
+    const filter = pickFilter(body.filter);
+    if (!filter.state) return refuse(400, 'STATE_REQUIRED', 'Pick a state first. Changes are made one state or district at a time.');
+    hospitals = directory.filter(filter, await loginStates());
+  }
+  if (body.expect != null && Number(body.expect) !== hospitals.length) {
+    return refuse(409, 'LIST_CHANGED', 'The list changed: it is ' + hospitals.length + ' hospitals now. Check it and try again.', { total: hospitals.length });
+  }
+  return { hospitals };
+}
+
+/* { action: 'enable' | 'disable', ids | filter, expect } */
+router.post('/directory/bulk', async (req, res, next) => {
+  try {
+    const b = req.body || {};
+    if (b.action !== 'enable' && b.action !== 'disable') return res.status(400).json({ success: false, reason: 'BAD_ACTION', message: 'Switch on or switch off.' });
+    const chosen = await chosenHospitals(b);
+    if (chosen.error) return res.status(chosen.error.status).json(chosen.error.body);
+    const changed = await directory.setActiveMany(chosen.hospitals.map(h => h.hospital_id), b.action === 'enable');
+    if (changed.length) audit.record('ADMIN', b.action === 'enable' ? 'HOSPITALS_ENABLED' : 'HOSPITALS_DISABLED',
+      { count: changed.length, where: Array.isArray(b.ids) ? 'ticked' : pickFilter(b.filter), ids: changed.slice(0, 50), by: req.account.username }, { kind: 'admin' });
+    res.json({ success: true, changed: changed.length, unchanged: chosen.hospitals.length - changed.length });
+  } catch (err) { next(err); }
+});
+
+/* A hospital the national list does not have. */
+router.post('/directory', async (req, res, next) => {
+  try {
+    const r = await directory.createHospital(req.body);
+    if (r.ok) audit.record('ADMIN', 'HOSPITAL_ADDED', { hospital_id: r.hospital.hospital_id, name: r.hospital.name, by: req.account.username }, { kind: 'admin' });
+    send(res.status(r.ok ? 201 : r.status), r);
+  } catch (err) { next(err); }
+});
+
+router.get('/directory/:id', async (req, res, next) => {
+  try {
+    const h = directory.get(req.params.id);
+    if (!h) return res.status(404).json({ success: false, reason: 'NOT_FOUND', message: 'That hospital is not in the GoldenHour directory.' });
+    const at = deskLocation.effective(h.hospital_id);
+    res.json({ success: true, hospital: directoryRow(h, await loginStates()),
+      desk_location: at && at.source === 'desk' ? { lat: at.lat, lng: at.lng, accuracy_m: at.accuracy_m, at: at.at, drift_km: at.drift_km } : null });
+  } catch (err) { next(err); }
+});
+
+router.put('/directory/:id', async (req, res, next) => {
+  try {
+    const r = await directory.updateHospital(req.params.id, req.body);
+    if (r.ok && r.changed.length) audit.record('ADMIN', 'HOSPITAL_EDITED', { hospital_id: r.hospital.hospital_id, name: r.hospital.name, changed: r.changed, by: req.account.username }, { kind: 'admin' });
+    send(res, r);
   } catch (err) { next(err); }
 });
 

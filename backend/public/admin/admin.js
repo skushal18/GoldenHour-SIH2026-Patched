@@ -24,10 +24,6 @@
     if (a.state === 'ACTIVE' && a.must_change_password) return ['Must change password', 'status-change'];
     return STATE[a.state] || STATE.ACTIVE;
   }
-  function locationLabel(h) {
-    return h.coord_source === 'listed' ? 'Listed' : h.coord_source === 'pincode' ? '≈ Pincode ' + esc(h.pincode || '') : h.coord_source === 'district' ? '≈ District centre' : 'Unknown';
-  }
-
   /* ── one-time secrets ────────────────────────────────────────────────── */
   function csvCell(v) {
     var s = String(v == null ? '' : v);
@@ -346,12 +342,11 @@
     }).catch(function (e) { GH.toast(e.message); btn.disabled = false; });
   }
 
-  function bulkCreate() {
-    if (!window.confirm('Create a login, waiting for activation, for every hospital in the GoldenHour directory that does not have one?\n\nThe activation codes are downloaded once, as a CSV. Keep that file safe and delete it once the hospitals have activated.')) return;
-    var btn = $('#bulkBtn');
-    btn.disabled = true; btn.textContent = 'Creating…';
-    $('#createBack').hidden = true;
-    GH.api('/admin/accounts/activation-codes', { method: 'POST', body: {}, timeoutMs: 120000 }).then(function (b) {
+  /* Logins for the hospitals chosen in the directory: body is { ids } or
+     { filter, expect }. Resolves when the codes have been handed over. */
+  function bulkCreate(body, label) {
+    if (!window.confirm('Create a login, waiting for activation, for ' + label + ' that ' + ((body.ids ? body.ids.length : body.expect) === 1 ? 'has' : 'have') + ' none yet?\n\nThe activation codes are downloaded once, as a CSV. Keep that file safe and delete it once the hospitals have activated.')) return Promise.resolve(false);
+    return GH.api('/admin/accounts/activation-codes', { method: 'POST', body: body, timeoutMs: 120000 }).then(function (b) {
       var rows = b.created || [];
       if (rows.length) downloadCsv(rows);
       GH.openSheet(rows.length ? 'Logins created' : 'Nothing to create',
@@ -360,12 +355,12 @@
             (b.skipped ? '; ' + b.skipped + ' hospital' + (b.skipped === 1 ? ' already has' : 's already have') + ' a login and kept it' : '') + '.</p>' +
             '<p>The codes are not stored anywhere else and cannot be shown again. If the download did not start, download it now — after you close this, a lost code can only be replaced by re-issuing it.</p>' +
             '<button type="button" class="c-btn c-btn-primary" id="bulkAgain">Download the CSV</button>'
-          : '<p>Every hospital in the GoldenHour directory already has a login (' + b.skipped + '). Re-issue a code from the list for any that need one.</p>');
+          : '<p>Every hospital in this list already has a login (' + b.skipped + ') or is switched off.</p>');
       var again = $('#bulkAgain');
       if (again) again.addEventListener('click', function () { downloadCsv(rows); });
       loadAccounts(); loadCoverage();
-    }).catch(function (e) { GH.toast(e.message); })
-      .then(function () { btn.disabled = false; btn.textContent = 'Create logins for all hospitals'; });
+      return true;
+    }).catch(function (e) { GH.toast(e.message); return false; });
   }
 
   /* ── create one ──────────────────────────────────────────────────────── */
@@ -397,7 +392,7 @@
     picked = h; list.hidden = true;
     $('#createHospital').value = h.name;
     $('#createHospitalHint').textContent = [h.district, h.state].filter(Boolean).join(', ') + ' · directory ID ' + h.hospital_id +
-      (h.coord_source === 'listed' ? ' · location listed' : ' · location approximate — distances to this hospital are estimates') + (h.has_login ? ' · already has a login' : '');
+      (h.location_ok ? ' · location known' : ' · location not verified — set it in Directory, or distances to this hospital are estimates') + (h.has_login ? ' · already has a login' : '');
     var words = h.name.toLowerCase().replace(/\(.*?\)/g, ' ').replace(/[^a-z0-9 ]/g, ' ').split(/\s+/)
       .filter(function (w) { return w && ['the', 'and', 'of', 'hospital', 'hospitals', 'pvt', 'ltd', 'private', 'limited', 'centre', 'center', 'st', 'dr', 'shri', 'sri'].indexOf(w) === -1; });
     $('#createUser').value = 'er.' + (words.slice(0, 2).join('-') || 'hospital') + '.' + h.hospital_id;
@@ -427,62 +422,8 @@
       .then(function () { btn.disabled = false; btn.textContent = 'Create login'; });
   }
 
-  /* ── GoldenHour directory (the hospitals table) ──────────────────────── */
-  var dirTimer = null;
-  function loadDirectory() {
-    clearTimeout(dirTimer);
-    dirTimer = setTimeout(function () {
-      var q = $('#dirSearch').value.trim(), st = $('#dirState').value;
-      GH.api('/admin/directory?limit=500&q=' + encodeURIComponent(q) + '&state=' + encodeURIComponent(st)).then(function (b) {
-        var rows = (b.hospitals || []).map(function (h) {
-          var login = h.login_state ? '<span class="status ' + (STATE[h.login_state] || STATE.ACTIVE)[1] + '">' + (STATE[h.login_state] || STATE.ACTIVE)[0] + '</span>' : '<span class="sub">none</span>';
-          var acts = (h.has_login || h.active === false ? '' : '<button type="button" class="c-btn-link" data-mk="' + h.hospital_id + '">Create login</button>') +
-            (h.active === false ? '<button type="button" class="c-btn-link" data-on="' + h.hospital_id + '">Switch on</button>' : '<button type="button" class="c-btn-link danger" data-off="' + h.hospital_id + '">Switch off</button>');
-          return '<tr' + (h.active === false ? ' class="is-off"' : '') + '><td><div style="font-weight:500">' + esc(h.name) + (h.active === false ? ' <span class="status status-disabled">Off</span>' : '') + '</div><div class="sub">' + esc([h.district, h.state].filter(Boolean).join(' · ')) + ' · ID ' + h.hospital_id + '</div></td>' +
-            '<td>' + esc([h.ownership, h.care_type].filter(Boolean).join(' · ') || '—') + '</td>' +
-            '<td>' + locationLabel(h) + '</td><td>' + esc(h.contact || '—') + '</td><td>' + login + '</td>' +
-            '<td class="actions">' + acts + '</td></tr>';
-        }).join('');
-        $('#dirRows').innerHTML = rows || '<tr><td colspan="6" class="table-empty">No hospitals match.</td></tr>';
-        $('#dirRows')._data = b.hospitals || [];
-      }).catch(function (e) { $('#dirRows').innerHTML = '<tr><td colspan="6" class="table-empty">' + esc(e.message) + '</td></tr>'; });
-    }, 250);
-  }
-  function switchHospital(id, on, btn) {
-    var h = ($('#dirRows')._data || []).filter(function (x) { return x.hospital_id === Number(id); })[0];
-    var name = h ? h.name : 'this hospital';
-    if (!on && !window.confirm('Switch off ' + name + '? No new case will be offered to it. Its login stays as it is.')) return;
-    btn.disabled = true;
-    GH.api('/admin/directory/' + id + '/' + (on ? 'enable' : 'disable'), { method: 'POST', body: {} })
-      .then(function () { GH.toast(name + (on ? ' switched on' : ' switched off')); loadDirectory(); loadCoverage(); })
-      .catch(function (e) { GH.toast(e.message); btn.disabled = false; });
-  }
-
-  /* ── national list (CSV catalogue) ───────────────────────────────────── */
-  var catTimer = null;
-  function loadCatalogue() {
-    clearTimeout(catTimer);
-    catTimer = setTimeout(function () {
-      var q = $('#catSearch').value.trim(), st = $('#catState').value;
-      if (!q && !st) { $('#catRows').innerHTML = '<tr><td colspan="5" class="table-empty">Search by name, district or pincode, or pick a state.</td></tr>'; return; }
-      GH.api('/admin/catalogue?limit=100&q=' + encodeURIComponent(q) + '&state=' + encodeURIComponent(st)).then(function (b) {
-        var rows = (b.hospitals || []).map(function (h) {
-          return '<tr><td><div style="font-weight:500">' + esc(h.name) + '</div><div class="sub">' + esc([h.district, h.state].filter(Boolean).join(' · ')) + ' · ID ' + h.hospital_id + '</div></td>' +
-            '<td>' + esc([h.ownership, h.care_type].filter(Boolean).join(' · ') || '—') + (h.emergency_likely ? '' : '<div class="sub">probably not an emergency unit</div>') + '</td>' +
-            '<td>' + locationLabel(h) + '</td><td>' + esc(h.contact || '—') + '</td>' +
-            '<td class="actions">' + (h.in_network ? '<span class="status status-active">On GoldenHour</span>' : '<button type="button" class="c-btn-link" data-add="' + h.hospital_id + '">Add to GoldenHour</button>') + '</td></tr>';
-        }).join('');
-        $('#catRows').innerHTML = rows || '<tr><td colspan="5" class="table-empty">No hospitals match.</td></tr>';
-      }).catch(function (e) { $('#catRows').innerHTML = '<tr><td colspan="5" class="table-empty">' + esc(e.message) + '</td></tr>'; });
-    }, 250);
-  }
-  function addHospital(id, btn) {
-    btn.disabled = true;
-    GH.api('/admin/directory/import', { method: 'POST', body: { ids: [Number(id)] } }).then(function (b) {
-      GH.toast(b.added.length ? 'Added to the GoldenHour directory' : 'Already on GoldenHour');
-      loadCatalogue(); loadDirectory(); loadCoverage(); statesLoaded = false; loadStates();
-    }).catch(function (e) { GH.toast(e.message); btn.disabled = false; });
-  }
+  /* The directory screen is admin-directory.js. */
+  function loadDirectory() { if (window.GHDirectory) window.GHDirectory.reload(); }
 
   /* ── live + audit ────────────────────────────────────────────────────── */
   function liveEta(c) {
@@ -557,15 +498,26 @@
       live.fitted = true;
     }
   }
+  function changedWords(keys) {
+    var out = [];
+    keys.forEach(function (k) {
+      var w = { contact: 'phone', lat: 'location', lng: 'location', coord_source: 'location', emergency_likely: 'takes emergencies' }[k] || k;
+      if (out.indexOf(w) === -1) out.push(w);
+    });
+    return out.join(', ');
+  }
   function loadAudit() {
     var words = { SIGNED_IN: 'Signed in', SIGN_IN_FAILED: 'Sign-in failed', PASSWORD_CHANGED: 'Password changed', ACCOUNT_CREATED: 'Login created',
       PASSWORD_RESET: 'Password reset', ACCOUNT_DISABLED: 'Login disabled', ACCOUNT_ENABLED: 'Login enabled',
       ACTIVATION_CODES_ISSUED: 'Activation codes issued', ACTIVATION_REISSUED: 'Activation code re-issued', ACCOUNT_ACTIVATED: 'Login activated',
-      ACTIVATION_FAILED: 'Activation failed', HOSPITALS_IMPORTED: 'Hospital added', HOSPITAL_ENABLED: 'Hospital switched on', HOSPITAL_DISABLED: 'Hospital switched off' };
+      ACTIVATION_FAILED: 'Activation failed', HOSPITALS_IMPORTED: 'Hospital added', HOSPITAL_ADDED: 'Hospital added', HOSPITAL_EDITED: 'Hospital edited', HOSPITALS_ENABLED: 'Hospitals switched on', HOSPITALS_DISABLED: 'Hospitals switched off', DIRECTORY_EXPORTED: 'Directory downloaded', HOSPITAL_ENABLED: 'Hospital switched on', HOSPITAL_DISABLED: 'Hospital switched off' };
     GH.api('/admin/audit?limit=200').then(function (b) {
       $('#auditRows').innerHTML = (b.events || []).map(function (e) {
         var d = e.event_data || {};
-        var detail = [d.username, d.hospital_id ? '#' + d.hospital_id : '', d.ids ? '#' + d.ids.join(', #') : '', d.count != null ? d.count + ' created' : '',
+        var where = d.where && typeof d.where === 'object' ? [d.where.district, d.where.state].filter(Boolean).join(', ') : '';
+        var detail = [d.username, d.name, d.hospital_id ? '#' + d.hospital_id : '', d.count == null && d.ids ? '#' + d.ids.join(', #') : '',
+          d.count != null ? d.count + (/^HOSPITALS_/.test(e.event_type) ? ' hospital' + (d.count === 1 ? '' : 's') : ' created') : '', where ? 'in ' + where : '',
+          d.changed && d.changed.length ? '(' + changedWords(d.changed) + ')' : '',
           d.method ? '(' + d.method + ')' : '', d.reason ? '(' + d.reason.toLowerCase() + ')' : '', d.by ? 'by ' + d.by : ''].filter(Boolean).join(' ');
         return '<tr><td>' + esc(GH.dateTime(e.performed_at)) + '</td><td>' + esc(words[e.event_type] || e.event_type) + '</td><td>' + esc(detail) + '</td></tr>';
       }).join('') || '<tr><td colspan="3" class="table-empty">Nothing yet.</td></tr>';
@@ -727,10 +679,10 @@
         '<div class="kv"><span>…switched on</span><b>' + n(s.active) + '</b></div>' +
         '<div class="kv"><span>With an active login</span><b>' + n(s.hospitals_with_login) + '</b></div>' +
         '<div class="kv"><span>Waiting for activation</span><b>' + n(s.logins_pending) + '</b></div>' +
-        '<div class="kv"><span>Location as listed</span><b>' + n(s.location_listed) + '</b></div>' +
-        '<div class="kv"><span>Location approximate (pincode / district)</span><b>' + n((s.location_pincode || 0) + (s.location_district || 0)) + '</b></div>' +
-        '<div class="kv"><span>States and UTs</span><b>' + n(s.states) + '</b></div>' +
-        '<div class="kv"><span>National list to add from</span><b>' + n(s.catalogue_records) + '</b></div>';
+        '<div class="kv"><span>Take emergencies</span><b>' + n(s.emergency_likely) + '</b></div>' +
+        '<div class="kv"><span>Location known</span><b>' + n(s.records - s.location_to_verify) + '</b></div>' +
+        '<div class="kv"><span>Location to verify</span><b>' + n(s.location_to_verify) + '</b></div>' +
+        '<div class="kv"><span>States and UTs</span><b>' + n(s.states) + '</b></div>';
     }).catch(function () {});
   }
 
@@ -741,11 +693,10 @@
     if (statesLoaded) return;
     statesLoaded = true;
     GH.api('/admin/directory/states').then(function (b) {
-      var keepA = $('#accState').value, keepD = $('#dirState').value;
-      $('#accState').innerHTML = options(b.states || []); $('#dirState').innerHTML = options(b.states || []);
-      $('#accState').value = keepA; $('#dirState').value = keepD;
+      var keepA = $('#accState').value;
+      $('#accState').innerHTML = options(b.states || []);
+      $('#accState').value = keepA;
     }).catch(function () { statesLoaded = false; });
-    GH.api('/admin/catalogue/states').then(function (b) { if ($('#catState').options.length < 2) $('#catState').innerHTML = options(b.states || []); }).catch(function () {});
   }
 
   function showTab(tab) {
@@ -754,7 +705,7 @@
     /* Coverage is about hospitals: only beside the hospital tabs, so the others get the full width. */
     var wrap = $('.admin-wrap'); if (wrap) wrap.dataset.tab = tab;
     if (tab === 'accounts') loadAccounts();
-    if (tab === 'directory') { loadDirectory(); loadCatalogue(); }
+    if (tab === 'directory') loadDirectory();
     if (tab === 'live') loadLive();
     if (tab === 'ambulances') loadAmbulances();
     if (tab === 'audit') loadAudit();
@@ -815,15 +766,15 @@
       $('#metRows').innerHTML = rows || '<tr><td colspan="9" class="table-empty">No cases in this period.</td></tr>';
     }).catch(function (e) { $('#metRows').innerHTML = '<tr><td colspan="9" class="table-empty">' + esc(e.message) + '</td></tr>'; });
   }
-  function downloadMetrics() {
-    var btn = $('#metCsv'), s = GH.session();
+  /* An export needs this session's token, so fetch it rather than link to it. */
+  function saveCsv(btn, path, fallbackName) {
+    var s = GH.session();
     if (!s) return;
     btn.disabled = true;
-    /* The export needs this session's token, so fetch it rather than link to it. */
-    fetch(location.origin + '/api/v1/admin/metrics.csv?' + metQuery(), { headers: { Authorization: 'Bearer ' + s.token }, cache: 'no-store' })
+    fetch(location.origin + '/api/v1/admin/' + path, { headers: { Authorization: 'Bearer ' + s.token }, cache: 'no-store' })
       .then(function (r) {
         if (!r.ok) throw new Error(r.status === 401 ? 'Sign in again to download.' : 'Download failed (' + r.status + ')');
-        var name = (/filename="([^"]+)"/.exec(r.headers.get('Content-Disposition') || '') || [])[1] || 'goldenhour-pilot-metrics.csv';
+        var name = (/filename="([^"]+)"/.exec(r.headers.get('Content-Disposition') || '') || [])[1] || fallbackName;
         return r.blob().then(function (blob) {
           var a = document.createElement('a');
           a.href = URL.createObjectURL(blob); a.download = name;
@@ -833,6 +784,14 @@
       })
       .catch(function (e) { GH.toast(e.message); })
       .then(function () { btn.disabled = false; });
+  }
+  function downloadMetrics() {
+    saveCsv($('#metCsv'), 'metrics.csv?' + metQuery(), 'goldenhour-pilot-metrics.csv');
+  }
+
+  function openCreate() {
+    $('#createBack').hidden = false; $('#createResult').hidden = true; $('#createError').hidden = true;
+    setTimeout(function () { $('#createHospital').focus(); }, 30);
   }
 
   function bindOnce() {
@@ -845,16 +804,12 @@
     /* Options box (and the Administrators list under Security) act from the sheet. */
     $('#sheetBody').addEventListener('click', function (e) { var b = e.target.closest('[data-do][data-acc]'); if (b) accountAction(b.dataset.acc, b.dataset.do, b); });
     /* Add a hospital login: a dialog, not a column. */
-    var openCreate = function () {
-      $('#createBack').hidden = false; $('#createResult').hidden = true; $('#createError').hidden = true;
-      setTimeout(function () { $('#createHospital').focus(); }, 30);
-    };
     var closeCreate = function () { $('#createBack').hidden = true; $('#addLoginBtn').focus(); };
     $('#addLoginBtn').addEventListener('click', openCreate);
     $('#createClose').addEventListener('click', closeCreate);
     $('#createBack').addEventListener('click', function (e) { if (e.target.id === 'createBack') closeCreate(); });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$('#createBack').hidden) closeCreate(); });
-    $('#bulkBtn').addEventListener('click', bulkCreate);
+    $('#bulkBtn').addEventListener('click', function () { $('#createBack').hidden = true; showTab('directory'); });
     $$('input[name="createMode"]').forEach(function (r) { r.addEventListener('change', syncMode); });
     $('#createHospital').addEventListener('input', searchPicker);
     $('#createHospital').addEventListener('keydown', function (e) { if (e.key === 'ArrowDown') { var f = $('#createPicker button'); if (f) { e.preventDefault(); f.focus(); } } });
@@ -870,20 +825,6 @@
       var t = $('#createSecret').textContent;
       if (navigator.clipboard) navigator.clipboard.writeText(t).then(function () { GH.toast('Copied'); }, function () { GH.toast('Copy failed — select it by hand'); });
     });
-    $('#dirSearch').addEventListener('input', loadDirectory);
-    $('#dirState').addEventListener('change', loadDirectory);
-    $('#dirRows').addEventListener('click', function (e) {
-      var on = e.target.closest('[data-on]'), off = e.target.closest('[data-off]');
-      if (on) return switchHospital(on.dataset.on, true, on);
-      if (off) return switchHospital(off.dataset.off, false, off);
-      var b = e.target.closest('[data-mk]'); if (!b) return;
-      var h = ($('#dirRows')._data || []).filter(function (x) { return x.hospital_id === Number(b.dataset.mk); })[0];
-      if (!h) return;
-      $('#createPicker')._data = [h]; pick(h.hospital_id);
-    });
-    $('#catSearch').addEventListener('input', loadCatalogue);
-    $('#catState').addEventListener('change', loadCatalogue);
-    $('#catRows').addEventListener('click', function (e) { var b = e.target.closest('[data-add]'); if (b) addHospital(b.dataset.add, b); });
     $('#liveRefresh').addEventListener('click', loadLive);
     $('#ambRefresh').addEventListener('click', loadAmbulances);
     $('#ambForm').addEventListener('submit', ambSubmit);
@@ -995,5 +936,7 @@
     if (live.map) { try { live.map.remove(); } catch (_) {} live.map = null; live.layer = null; live.fitted = false; }
   }
 
-  window.GHAdmin = { start: start, stop: stop };
+  window.GHAdmin = { start: start, stop: stop, bulkCreate: bulkCreate, loadCoverage: loadCoverage, saveCsv: saveCsv,
+    /* Open "Add hospital login" with this hospital already picked. */
+    createLoginFor: function (h) { openCreate(); $('#createPicker')._data = [h]; pick(h.hospital_id); } };
 })();
