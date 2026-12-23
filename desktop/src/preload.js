@@ -9,6 +9,9 @@ if (info) {
     product: info.product,
     version: info.version,
     server: info.server,
+    publicServer: info.publicServer,
+    privateOnly: info.privateOnly,
+    connection: () => ipcRenderer.invoke('gh:connection'),
     pcName: info.pcName,
     alert: a => ipcRenderer.send('gh:alert', {
       kind: String(a && a.kind || ''), title: String(a && a.title || '').slice(0, 120), body: String(a && a.body || '').slice(0, 300), urgent: !!(a && a.urgent) }),

@@ -3,7 +3,8 @@
 #   dist/backend.zip   Elastic Beanstalk source bundle (backend + its production
 #                      node_modules + hospital data + nginx/Procfile from infra/eb)
 #   dist/web/          the static front-ends for the S3 bucket:
-#                      /index.html  /hospital/  /admin/  /ambulance/  /vendor/
+#                      /index.html  /door/  /hospital/  /ambulance/  /vendor/
+#   (not /admin/: the server hands out the console itself)
 # Usage: infra/scripts/build.sh   (run from anywhere; needs node 22 or later (24 recommended), npm, zip)
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -24,14 +25,12 @@ git -C "$ROOT" rev-parse --short HEAD > "$B/backend/REVISION" 2>/dev/null || ech
 
 # ── static front-ends ────────────────────────────────────────────────────────
 W="$OUT/web"
-cp "$ROOT/backend/public/landing/index.html" "$ROOT/backend/public/landing/landing.js" "$W/"
+cp -R "$ROOT/backend/public/landing/." "$W/"
 cp -R "$ROOT/backend/public/hospital" "$W/hospital"
 cp -R "$ROOT/backend/public/corridor" "$W/corridor"
-# The admin console is its own site: its page and scripts, plus the files it
-# shares with the ER desk (the same list server.js serves under /admin/).
-mkdir -p "$W/admin"
-cp -R "$ROOT/backend/public/admin/." "$W/admin/"
-for f in common.js logo.js config.js desk.css theme.css security.js i18n.js i18n-kn.js i18n-hi.js i18n-ta.js i18n-te.js i18n-mr.js; do cp "$ROOT/backend/public/hospital/$f" "$W/admin/$f"; done
+# The admin console is NOT in the bucket: the server hands it out itself, so it
+# alone decides who may see it (backend/src/services/adminDoor.js). While the
+# server sleeps, CloudFront shows /door/starting.html there.
 cp -R "$ROOT/app/www" "$W/ambulance"
 mkdir -p "$W/vendor" && cp -R "$ROOT/app/www/vendor/." "$W/vendor/" && cp -R "$ROOT/backend/public/vendor/." "$W/vendor/"
 # The web ambulance app is served from the same origin as the API, so it finds

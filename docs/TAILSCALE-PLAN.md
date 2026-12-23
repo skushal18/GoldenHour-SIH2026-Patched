@@ -1,6 +1,6 @@
 # Plan: GoldenHour Admin only through Tailscale
 
-Status: **waiting for approval.** Nothing on the live server, on AWS or at Tailscale has been changed for this plan.
+Status: **approved; being carried out.** Step 1 (both doors, built and tested with the setting off) is done. Daily use, setup and the backup way in: [ADMIN-PRIVATE-ACCESS.md](ADMIN-PRIVATE-ACCESS.md).
 
 ## 1. Does the free plan fit?
 

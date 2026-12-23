@@ -20,20 +20,24 @@ const P = require('./package.json').goldenhour;
 const VERSION = require('./package.json').version;
 const ORIGIN = 'app://goldenhour';
 const WEB = path.join(__dirname, 'web');
-const SERVER = serverAddress();
+const SERVER = serverAddress('GOLDENHOUR_SERVER', P.server);
+/* Administration answers on a private address (Tailscale); waking the server
+   and the links given to hospitals use the public one. */
+const PUBLIC_SERVER = serverAddress('GOLDENHOUR_PUBLIC_SERVER', process.env.GOLDENHOUR_SERVER ? SERVER : P.publicServer || SERVER);
+const PRIVATE_ONLY = PUBLIC_SERVER !== SERVER;
 const HIDDEN_FLAG = '--hidden';
 
 /* The server is fixed when the program is built. GOLDENHOUR_SERVER points a
    test copy elsewhere: https anywhere, plain http only on this computer. */
-function serverAddress() {
-  const asked = process.env.GOLDENHOUR_SERVER;
+function serverAddress(name, fixed) {
+  const asked = process.env[name];
   if (asked) {
     try {
       const u = new URL(asked);
       if (u.protocol === 'https:' || (u.protocol === 'http:' && /^(localhost|127\.0\.0\.1)$/.test(u.hostname))) return u.origin;
     } catch (_) { /* fall through */ }
   }
-  return P.server;
+  return fixed;
 }
 
 app.setAppUserModelId(P.appId);
@@ -109,7 +113,7 @@ async function passToServer(request, url) {
   const init = { method: request.method, headers, cache: 'no-store', credentials: 'omit', redirect: 'error', signal: request.signal };
   if (request.method !== 'GET' && request.method !== 'HEAD') init.body = await request.arrayBuffer();
   try {
-    const r = await net.fetch(SERVER + url.pathname + url.search, init);
+    const r = await net.fetch((url.pathname === '/wake' ? PUBLIC_SERVER : SERVER) + url.pathname + url.search, init);
     const out = new Headers(r.headers);
     /* Already unpacked by the time it gets here. */
     out.delete('content-encoding'); out.delete('content-length'); out.delete('set-cookie');
@@ -229,16 +233,25 @@ function onAlert(a) {
   win.flashFrame(true);
 }
 
+/* ── can this PC reach administration? ───────────────────────────────────── */
+/* 'ok' | 'starting' (asleep: asked to wake) | 'tailscale' (the server is up,
+   but this PC is not on the private network) | 'offline'. */
+async function connection() {
+  const ask = async (base, ms) => { try { return (await net.fetch(base + '/health', { cache: 'no-store', signal: AbortSignal.timeout(ms) })).status; } catch (_) { return 0; } };
+  const here = await ask(SERVER, 6000);
+  if (here === 200) return 'ok';
+  const there = PRIVATE_ONLY ? await ask(PUBLIC_SERVER, 9000) : here;
+  if (there === 200) return 'tailscale';
+  if (!there) return 'offline';
+  net.fetch(PUBLIC_SERVER + '/wake', { cache: 'no-store' }).catch(() => {});
+  return 'starting';
+}
+
 /* ── menu and tray ───────────────────────────────────────────────────────── */
 async function checkConnection() {
-  const t = Date.now();
-  let text, ok = false;
-  try {
-    const r = await net.fetch(SERVER + '/health', { cache: 'no-store', signal: AbortSignal.timeout(12000) });
-    ok = r.ok;
-    text = ok ? 'Connected to the GoldenHour server (' + (Date.now() - t) + ' ms).' :
-      r.status >= 502 && r.status <= 504 ? 'The GoldenHour server is starting up. This takes a few minutes; the program reconnects by itself.' : 'The server answered with an error (' + r.status + ').';
-  } catch (_) { text = 'This PC cannot reach the GoldenHour server. Check its internet connection.'; }
+  const state = await connection(), ok = state === 'ok';
+  const text = { ok: 'Connected to the GoldenHour server.', starting: 'The GoldenHour server is starting up. This takes a few minutes; the program reconnects by itself.',
+    tailscale: 'This PC is online, but not connected to Tailscale. Open Tailscale next to the clock and choose Connect.', offline: 'This PC cannot reach the GoldenHour server. Check its internet connection.' }[state];
   const opts = { type: ok ? 'info' : 'warning', title: P.productName, message: text, buttons: ['OK'] };
   if (win) dialog.showMessageBox(win, opts); else dialog.showMessageBox(opts);
 }
@@ -275,13 +288,14 @@ function buildMenu() {
 
 /* ── the page's few requests ─────────────────────────────────────────────── */
 const fromPage = e => { const u = e.senderFrame && e.senderFrame.url; return !!u && u.startsWith(ORIGIN + '/') && e.senderFrame === e.sender.mainFrame; };
-ipcMain.on('gh:info', e => { e.returnValue = fromPage(e) || (e.senderFrame && String(e.senderFrame.url).startsWith(ORIGIN)) ? { product: P.product, version: VERSION, server: SERVER, pcName: os.hostname() } : null; });
+ipcMain.on('gh:info', e => { e.returnValue = fromPage(e) || (e.senderFrame && String(e.senderFrame.url).startsWith(ORIGIN)) ? { product: P.product, version: VERSION, server: SERVER, publicServer: PUBLIC_SERVER, privateOnly: PRIVATE_ONLY, pcName: os.hostname() } : null; });
 ipcMain.on('gh:alert', (e, a) => { if (fromPage(e)) onAlert(a); });
 ipcMain.on('gh:waiting', (e, n) => { if (fromPage(e) && n !== waiting) { waiting = n; buildMenu(); } });
 ipcMain.handle('gh:settings', e => (fromPage(e) ? publicSettings() : null));
 ipcMain.handle('gh:set', (e, key, on) => (fromPage(e) ? setSetting(key, on) : null));
 ipcMain.handle('gh:device-key', e => (fromPage(e) ? device.publicKey(app.getPath('userData'), safeStorage) : null));
 ipcMain.handle('gh:device-sign', (e, text) => (fromPage(e) ? device.sign(app.getPath('userData'), safeStorage, text) : null));
+ipcMain.handle('gh:connection', e => (fromPage(e) ? connection() : null));
 ipcMain.handle('gh:locate', e => (fromPage(e) ? locate() : null));
 
 /* ── start ───────────────────────────────────────────────────────────────── */

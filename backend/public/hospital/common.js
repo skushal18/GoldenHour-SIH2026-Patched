@@ -13,6 +13,9 @@
      channel. The Windows programs run from files on the PC (GHDesktop), so
      there it is the server's address; requests to /api go through the program. */
   var SERVER = (window.GHDesktop && window.GHDesktop.server) || location.origin;
+  /* What a hospital outside must open or call. The administrator console can
+     run on a private address nobody else reaches (Tailscale). */
+  var PUBLIC = (window.GHDesktop && window.GHDesktop.publicServer) || window.GH_PUBLIC_URL || SERVER;
   var API = location.origin.replace(/\/$/, '') + '/api/v1';
   var onSignedOut = null;
 
@@ -308,7 +311,7 @@
     onSignedOut: function (fn) { onSignedOut = fn; },
     timeOf: timeOf, dateTime: dateTime, ago: ago, secs: secs, ageBand: ageBand, SEX: SEX, initials: initials,
     toast: toast, openSheet: openSheet, closeSheet: closeSheet, applySecurity: applySecurity,
-    cfg: cfg, server: SERVER,
+    cfg: cfg, server: SERVER, publicUrl: PUBLIC,
     maps: { available: mapsAvailable, create: newMap, icons: ICONS },
     distanceKm: distanceKm, km: km, secondsAgo: secondsAgo,
   };

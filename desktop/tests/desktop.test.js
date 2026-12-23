@@ -48,6 +48,7 @@ async function connect(port) {
         ws.onmessage = m => { const d = JSON.parse(m.data); if (wait[d.id]) { wait[d.id](d); delete wait[d.id]; } };
         return {
           close: () => ws.close(),
+          shot: async () => { const id = ++n, d = await new Promise(ok => { wait[id] = ok; ws.send(JSON.stringify({ id, method: 'Page.captureScreenshot', params: { format: 'png' } })); }); return d.result.data; },
           run: async code => {
             const id = ++n, d = await new Promise(ok => { wait[id] = ok; ws.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression: `(async()=>{${code}})()`, awaitPromise: true, returnByValue: true } })); });
             if (d.result.exceptionDetails) throw new Error(d.result.exceptionDetails.exception.description);
@@ -61,12 +62,12 @@ async function connect(port) {
   throw new Error('the program did not open');
 }
 
-async function program(which, port, base) {
+async function program(which, port, base, publicBase) {
   console.log('\n' + which);
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'gh-desktop-'));
   const args = [path.join(__dirname, '..', 'build', which), '--remote-debugging-port=' + port, '--user-data-dir=' + home];
   if (process.platform === 'linux') args.push('--no-sandbox', '--disable-gpu');
-  const p = spawn(electron, args, { env: Object.assign({}, process.env, { GOLDENHOUR_SERVER: base }), stdio: ['ignore', 'pipe', 'pipe'] });
+  const p = spawn(electron, args, { env: Object.assign({}, process.env, { GOLDENHOUR_SERVER: base }, publicBase ? { GOLDENHOUR_PUBLIC_SERVER: publicBase } : {}), stdio: ['ignore', 'pipe', 'pipe'] });
   let log = ''; p.stdout.on('data', d => { log += d; }); p.stderr.on('data', d => { log += d; });
   try {
     const page = await connect(port);
@@ -88,7 +89,7 @@ async function program(which, port, base) {
     await check('the page has no Node and only the small bridge', async () => {
       const r = await page.run(`return { node: typeof require + typeof process, keys: Object.keys(GHDesktop).sort(), pc: GHDesktop.pcName, server: GH.server }`);
       assert.strictEqual(r.node, 'undefinedundefined');
-      assert.deepStrictEqual(r.keys, (which === 'desk' ? ['alert', 'deviceKey', 'deviceSign'] : ['alert']).concat(['locate', 'onSettings', 'pcName', 'product', 'server', 'setSetting', 'settings', 'version', 'waiting']));
+      assert.deepStrictEqual(r.keys, (which === 'desk' ? ['alert', 'deviceKey', 'deviceSign'] : ['alert']).concat(['connection', 'locate', 'onSettings', 'pcName', 'privateOnly', 'product', 'publicServer', 'server', 'setSetting', 'settings', 'version', 'waiting']).sort());
       assert.strictEqual(r.pc, os.hostname()); assert.strictEqual(r.server, base);
     });
     await check('it cannot be sent to another site, or read files outside its own', async () => {
@@ -120,6 +121,35 @@ async function program(which, port, base) {
   } finally { p.kill(); await sleep(300); fs.rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); if (failed) console.log(log.slice(-1500)); }
 }
 
+/* GoldenHour Admin with a private address: Tailscale off, then on; asleep; and
+   what it asks at the public address (only /health and /wake). */
+async function privateDoor(port) {
+  console.log('\nadmin through Tailscale');
+  let awake = true; const asked = [];
+  const pub = http.createServer((q, r) => { asked.push(q.url); r.writeHead(q.url === '/health' && !awake ? 504 : 200, { 'Content-Type': 'application/json' }); r.end('{"success":true}'); });
+  await new Promise(r => pub.listen(0, '127.0.0.1', r));
+  const priv = http.createServer((q, r) => { r.writeHead(200, { 'Content-Type': 'application/json' }); r.end('{"success":true}'); });
+  await new Promise(r => priv.listen(0, '127.0.0.1', r)); const privPort = priv.address().port;
+  const down = () => new Promise(r => { priv.close(r); priv.closeAllConnections(); });
+  await down();
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'gh-desktop-'));
+  const args = [path.join(__dirname, '..', 'build', 'admin'), '--remote-debugging-port=' + port, '--user-data-dir=' + home];
+  if (process.platform === 'linux') args.push('--no-sandbox', '--disable-gpu');
+  const p = spawn(electron, args, { env: Object.assign({}, process.env, { GOLDENHOUR_SERVER: 'http://127.0.0.1:' + privPort, GOLDENHOUR_PUBLIC_SERVER: 'http://127.0.0.1:' + pub.address().port }), stdio: 'ignore' });
+  const until = async (page, title) => { let t; for (let i = 0; i < 40; i++) { t = await page.run(`const g = document.querySelector('.gh-gate'); return g && !g.hidden ? g.querySelector('h1').textContent : null`); if (t === title) return; await sleep(250); } assert.strictEqual(t, title); };
+  const again = page => page.run(`document.querySelector('.gh-gate button').click()`);
+  try {
+    const page = await connect(port);
+    await check('Tailscale off: it says "Connect to Tailscale"', () => until(page, 'Connect to Tailscale'));
+    if (process.env.SHOT_DIR) { const shot = await page.shot(); fs.writeFileSync(path.join(process.env.SHOT_DIR, 'admin-connect.png'), Buffer.from(shot, 'base64')); }
+    await check('asleep: it wakes the server at the public address and says so', async () => { awake = false; await again(page); await until(page, 'GoldenHour is starting'); assert.ok(asked.includes('/wake')); });
+    await check('connected: the sign-in opens by itself', async () => { await new Promise(r => priv.listen(privPort, '127.0.0.1', r)); await again(page); await until(page, null); assert.ok(await page.run(`return !!document.querySelector('#loginUser')`)); });
+    await check('nothing of administration is asked at the public address', () => assert.deepStrictEqual([...new Set(asked)].sort(), ['/health', '/wake']));
+    await check('links for hospitals use the public address', async () => assert.strictEqual(await page.run('return GH.publicUrl'), 'http://127.0.0.1:' + pub.address().port));
+    page.close();
+  } finally { p.kill(); pub.close(); pub.closeAllConnections(); await down(); await sleep(300); fs.rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }
+}
+
 (async () => {
   await new Promise(r => server.listen(0, '127.0.0.1', r));
   const base = 'http://127.0.0.1:' + server.address().port;
@@ -132,6 +162,7 @@ async function program(which, port, base) {
   await program('desk', 9331, base);
   seen.length = 0;
   await program('admin', 9332, base);
+  await privateDoor(9333);
   server.close();
   console.log(`\n${passed} ok / ${failed} fail`);
   process.exit(failed ? 1 : 0);

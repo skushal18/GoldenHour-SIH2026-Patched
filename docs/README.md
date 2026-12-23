@@ -1,5 +1,7 @@
 # Documentation
 
+**Admin through Tailscale** (setup, adding or removing a PC, the backup way in): [ADMIN-PRIVATE-ACCESS.md](ADMIN-PRIVATE-ACCESS.md)
+
 ## Current
 
 | file | what it covers |

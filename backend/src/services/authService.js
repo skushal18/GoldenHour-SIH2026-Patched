@@ -23,6 +23,7 @@
 'use strict';
 
 const crypto = require('crypto');
+const adminDoor = require('./adminDoor');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { getAccounts } = require('../store');
@@ -217,7 +218,11 @@ async function login(username, password, site, meta) {
   const name = normaliseUsername(username);
   if (!name || !password) return { ok: false, status: 400, reason: 'MISSING', message: 'Enter your username and password.' };
 
-  const account = await accounts.findByUsername(name);
+  /* Where administrators may not sign in (adminDoor), an administrator's name
+     is answered exactly like a name that does not exist, and wrong passwords
+     there cannot lock the login. */
+  const found = await accounts.findByUsername(name);
+  const account = found && found.role === 'SUPER_ADMIN' && meta && meta.admins === false ? null : found;
   const ok = await bcrypt.compare(String(password), account && account.password_hash ? account.password_hash : DUMMY_HASH)
     && !!(account && account.password_hash);
   const now = Date.now();
@@ -295,6 +300,7 @@ async function verifyMfa(ticket, code, meta) {
   if (!account || (account.token_version || 0) !== (claims.tv || 0) || !account.mfa_enabled_at) {
     return { ok: false, status: 401, reason: 'MFA_TICKET', message: 'Sign in again.' };
   }
+  if (account.role === 'SUPER_ADMIN' && meta && meta.admins === false) return { ok: false, status: 403, reason: adminDoor.REFUSED.reason, message: adminDoor.REFUSED.message };
   if (account.status !== 'ACTIVE') return { ok: false, status: 403, reason: 'DISABLED', message: 'This login has been disabled.' };
   const now = Date.now();
   if (account.locked_until && new Date(account.locked_until).getTime() > now) {

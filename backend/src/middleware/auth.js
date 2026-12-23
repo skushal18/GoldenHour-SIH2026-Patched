@@ -10,6 +10,7 @@
    ========================================================================== */
 'use strict';
 const auth = require('../services/authService');
+const adminDoor = require('../services/adminDoor');
 
 function requireAuth(roles, options) {
   const allowed = roles && roles.length ? roles : null;
@@ -19,6 +20,8 @@ function requireAuth(roles, options) {
       const result = await auth.verify(auth.bearer(req), req.get('x-goldenhour-device'));
       if (!result.ok) return res.status(result.status).json({ success: false, reason: result.reason, message: result.message, now: result.now });
       const account = result.account;
+      /* An administrator's session works only where administration does. */
+      if (account.role === 'SUPER_ADMIN' && !adminDoor.allows(req)) return res.status(403).json(adminDoor.REFUSED);
       if (allowed && allowed.indexOf(account.role) === -1) {
         return res.status(403).json({ success: false, reason: 'FORBIDDEN', message: 'This login cannot open that page.' });
       }

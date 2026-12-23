@@ -69,6 +69,13 @@ Parameters:
     Default: t4g.micro
     AllowedValues: [t4g.micro, t4g.small, t9g.micro, t9g.small]
     Description: The video-call relay (coturn, arm64). A free-plan project can only launch free-tier types; t4g.micro carries several calls at once.
+  TurnImageId:
+    Type: AWS::EC2::Image::Id
+    Default: ami-0b9d3a33ecc553e31
+    Description: >-
+      The relay's Amazon Linux 2023 arm64 image. Fixed, so that an unrelated update never rebuilds the
+      relay. To move to the newest, take it from the public parameter
+      /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64 when nobody is on a video call.
   IdleStopMinutes:
     Type: Number
     Default: 120
@@ -88,6 +95,14 @@ Parameters:
   GitHubBranch:
     Type: String
     Default: Patch-2
+
+  AdminPrivate:
+    Type: String
+    Default: 'off'
+    AllowedValues: ['on', 'off']
+    Description: >-
+      "on": administration only through Tailscale (and the goldenhour-admin-emergency
+      document). "off": also at the public address. See docs/ADMIN-PRIVATE-ACCESS.md.
 
 Conditions:
   WantDeployRole: !Not [!Equals [!Ref GitHubOidc, none]]
@@ -345,6 +360,14 @@ Resources:
               - Effect: Allow
                 Action: geo-routes:CalculateRoutes
                 Resource: !Sub 'arn:aws:geo-routes:${AWS::Region}::provider/default'
+        # The server's own Tailscale identity and certificate, kept between machines.
+        - PolicyName: tailscale-identity
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [ssm:GetParameter, ssm:PutParameter]
+                Resource: !Sub 'arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/goldenhour/tailscale/*'
       Tags: [{ Key: Project, Value: GoldenHour }]
 
   EbInstanceProfile:
@@ -419,9 +442,43 @@ Resources:
         - { Namespace: 'aws:elasticbeanstalk:application:environment', OptionName: TRUST_PROXY, Value: '2' }
         - { Namespace: 'aws:elasticbeanstalk:application:environment', OptionName: DB_WAIT_SECONDS, Value: '1800' }
         - { Namespace: 'aws:elasticbeanstalk:application:environment', OptionName: HOSPITAL_SEED_ON_BOOT, Value: !Ref HospitalSeedOnBoot }
+        # Administration's private door (adminDoor.js, infra/eb/tailscale).
+        - { Namespace: 'aws:elasticbeanstalk:application:environment', OptionName: ADMIN_PRIVATE, Value: !Ref AdminPrivate }
+        - { Namespace: 'aws:elasticbeanstalk:application:environment', OptionName: ADMIN_PRIVATE_PORT, Value: '8081' }
+        - { Namespace: 'aws:elasticbeanstalk:application:environment', OptionName: PUBLIC_URL, Value: !Sub 'https://${Distribution.DomainName}' }
         # Video calls: the TURN relay's address (its shared secret is TURN_SECRET in goldenhour/app).
         - { Namespace: 'aws:elasticbeanstalk:application:environment', OptionName: TURN_HOST, Value: !Ref TurnAddress }
         - { Namespace: 'aws:elasticbeanstalk:application:environment', OptionName: TURN_PORT, Value: '3478' }
+
+  # The backup way in when Tailscale is not available: Systems Manager > Run
+  # Command > goldenhour-admin-emergency > instance goldenhour-prod > Run.
+  # Administrator sign-in opens at the public address for 60 minutes, still with
+  # password and authenticator code, and closes by itself.
+  AdminEmergencyDocument:
+    Type: AWS::SSM::Document
+    Properties:
+      Name: goldenhour-admin-emergency
+      DocumentType: Command
+      TargetType: /AWS::EC2::Instance
+      UpdateMethod: NewVersion
+      Tags: [{ Key: Project, Value: GoldenHour }]
+      Content:
+        schemaVersion: '2.2'
+        description: Opens GoldenHour administrator sign-in at the public address for 60 minutes, or closes it at once.
+        parameters:
+          Door: { type: String, default: open, allowedValues: [open, close], description: 'open = 60 minutes, close = now' }
+        mainSteps:
+          - action: aws:runShellScript
+            name: door
+            inputs:
+              runCommand:
+                - set -eu
+                - test -d /var/app/current || { echo 'This is not the GoldenHour server. Choose goldenhour-prod.'; exit 1; }
+                - install -d -m 755 /run/goldenhour
+                - f=/run/goldenhour/admin-open-until
+                - if [ '{{ Door }}' = close ]; then rm -f $f; echo 'Closed.'; exit 0; fi
+                - echo $(( $(date +%s) + 3600 )) > $f.new && chmod 644 $f.new && mv $f.new $f
+                - echo "Open until $(date -u -d @$(cat $f) '+%H:%M UTC'). Go to /admin/ at the public address and sign in."
 
   # ==========================================================================
   # Video calls: a TURN relay (coturn) so a phone on a mobile network and an
@@ -470,7 +527,7 @@ Resources:
     Type: AWS::EC2::Instance
     DependsOn: AppSecretValues
     Properties:
-      ImageId: '{{resolve:ssm:/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64}}'
+      ImageId: !Ref TurnImageId
       InstanceType: !Ref TurnInstanceType
       IamInstanceProfile: !Ref TurnInstanceProfile
       SubnetId: !Select [0, !Ref PublicSubnetIds]
@@ -593,7 +650,7 @@ Resources:
       FunctionCode: |
         function handler(event) {
           var req = event.request, uri = req.uri;
-          if (uri === '/hospital' || uri === '/admin' || uri === '/ambulance') {
+          if (uri === '/hospital' || uri === '/ambulance') {
             return { statusCode: 301, statusDescription: 'Moved Permanently', headers: { location: { value: uri + '/' } } };
           }
           if (uri.charAt(uri.length - 1) === '/') req.uri = uri + 'index.html';
@@ -654,7 +711,9 @@ Resources:
         CustomErrorResponses:
           - { ErrorCode: 502, ErrorCachingMinTTL: 0 }
           - { ErrorCode: 503, ErrorCachingMinTTL: 0 }
-          - { ErrorCode: 504, ErrorCachingMinTTL: 0 }
+          # Asleep: a page that wakes it and waits (/admin/ is the only page the
+          # server itself hands out). The status stays 504 for the programs.
+          - { ErrorCode: 504, ErrorCachingMinTTL: 0, ResponseCode: 504, ResponsePagePath: /door/starting.html }
         DefaultCacheBehavior:
           TargetOriginId: web
           ViewerProtocolPolicy: redirect-to-https
@@ -679,6 +738,15 @@ Resources:
             AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
             CachedMethods: [GET, HEAD]
             Compress: false
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
+            OriginRequestPolicyId: 216adef6-5c7f-47e4-b989-5492eafa07d3
+          # The server alone decides who sees the administration console.
+          - PathPattern: /admin*
+            TargetOriginId: api
+            ViewerProtocolPolicy: redirect-to-https
+            AllowedMethods: [GET, HEAD]
+            CachedMethods: [GET, HEAD]
+            Compress: true
             CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
             OriginRequestPolicyId: 216adef6-5c7f-47e4-b989-5492eafa07d3
           - PathPattern: /wake

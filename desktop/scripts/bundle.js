@@ -32,6 +32,7 @@ function bundle(which) {
   if (which === 'admin') {
     for (const f of ['index.html', 'board.js', 'main.js', 'push.js', 'rtc-call.js', 'device.js']) fs.rmSync(path.join(dir, f));
     fs.cpSync(path.join(PUBLIC, 'admin'), dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'address.js'), '/* The program itself knows its addresses (preload.js). */\n');
   } else {
     /* Windows notifications replace the browser's push service. */
     fs.renameSync(path.join(web, 'desktop', 'alerts.js'), path.join(dir, 'push.js'));

@@ -32,7 +32,7 @@
     return '"' + s.replace(/"/g, '""') + '"';
   }
   function downloadCsv(rows) {
-    var activateAt = GH.server + '/hospital/#activate';
+    var activateAt = GH.publicUrl + '/hospital/#activate';
     var lines = [['hospital_id', 'hospital', 'district', 'state', 'phone', 'activation_code', 'expires_at', 'activate_at'].join(',')];
     rows.forEach(function (r) {
       lines.push([r.hospital_id, r.hospital, r.district, r.state, r.phone, r.activation_code, r.expires_at, activateAt].map(csvCell).join(','));
@@ -49,7 +49,7 @@
     GH.openSheet(title,
       '<p>Give this code to <b>' + esc(h.name || 'the hospital') + '</b> privately. It is shown only now, works once and expires ' + esc(GH.dateTime(b.expires_at)) + '.</p>' +
       '<div class="secret"><code>' + esc(b.activation_code) + '</code></div>' +
-      '<p class="sub">They open <b>' + esc(GH.server) + '/hospital/#activate</b>, enter the code and choose their own username and password.</p>');
+      '<p class="sub">They open <b>' + esc(GH.publicUrl) + '/hospital/#activate</b>, enter the code and choose their own username and password.</p>');
   }
 
   /* ── accounts ────────────────────────────────────────────────────────── */
@@ -411,7 +411,7 @@
         : 'Login created for ' + b.hospital.name + ': ' + b.account.username;
       $('#createSecretLabel').textContent = m === 'activation' ? 'Activation code' : 'Temporary password';
       $('#createSecretHint').textContent = m === 'activation'
-        ? 'Shown once; works once; expires ' + GH.dateTime(b.expires_at) + '. The hospital opens ' + GH.server + '/hospital/#activate and chooses its own username and password.'
+        ? 'Shown once; works once; expires ' + GH.dateTime(b.expires_at) + '. The hospital opens ' + GH.publicUrl + '/hospital/#activate and chooses its own username and password.'
         : 'Shown once. Give it to the hospital privately; they must change it at first sign-in.';
       $('#createSecret').textContent = m === 'activation' ? b.activation_code : b.temporary_password;
       $('#createResult').hidden = false;

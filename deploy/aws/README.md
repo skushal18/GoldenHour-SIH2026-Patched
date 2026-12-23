@@ -16,7 +16,7 @@ Account `109933871250`, region **ap-southeast-2 (Sydney)** only. Everything is o
    PRESENTATION  │                                         APPLICATION    │ HTTP :80 (CloudFront prefix list only)
                  ▼                                                         ▼
    S3 goldenhour-web-109933871250 (private)      Elastic Beanstalk goldenhour-prod (Node.js 24, AL2023, arm64)
-   /index.html /hospital/ /admin/                 t4g.micro single instance · nginx (WebSocket upgrade) → Node :8080
+   /index.html /hospital/ /door/                  t4g.micro single instance · nginx (WebSocket upgrade) → Node :8080
    /ambulance/ /vendor/                           reads secrets with its instance role ──► Secrets Manager
                                                                 │ MySQL :3306, TLS (RDS CA), from the app SG only
                                                    DATA         ▼

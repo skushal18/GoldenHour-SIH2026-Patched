@@ -29,11 +29,12 @@ const { createRateLimiter } = require('../middleware/protect');
 const { publicView } = require('../store/accountStore');
 const audit = require('../services/auditService');
 const devices = require('../services/deviceService');
+const adminDoor = require('../services/adminDoor');
 
 /* What a session records about where it was signed in (sessionService). */
 /* `device`: what the PC says about itself at sign-in; `did`: the device of a
    session that is already open (a new password keeps the same PC). */
-const meta = req => ({ userAgent: req.get('user-agent') || '', ip: req.ip, device: (req.body || {}).device, did: req.deviceId || undefined });
+const meta = req => ({ userAgent: req.get('user-agent') || '', ip: req.ip, device: (req.body || {}).device, did: req.deviceId || undefined, admins: adminDoor.allows(req) });
 
 /* What the audit log says about the PC, at any kind of sign-in. */
 function noteDevice(result) {
@@ -61,6 +62,8 @@ const activationLimiter = createRateLimiter({ windowMs: 15 * 60_000, max: 20, na
 router.post('/login', loginLimiter, async (req, res, next) => {
   try {
     const { username, password, site } = req.body || {};
+    /* The same answer whatever name or password was typed. */
+    if (site === 'admin' && !adminDoor.allows(req)) return res.status(403).json(adminDoor.REFUSED);
     const result = await auth.login(username, password, site === 'admin' || site === 'desk' ? site : null, meta(req));
     if (result.ok && result.mfa) {
       audit.record('AUTH', 'PASSWORD_OK_MFA_PENDING', { username: result.mfa.username }, { kind: 'auth' });
