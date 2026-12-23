@@ -30,6 +30,13 @@ if [ "${1:-all}" != web ]; then
   aws elasticbeanstalk update-environment --environment-name "$ENVNAME" --version-label "$LABEL" >/dev/null
   echo "deploying $LABEL to $ENVNAME…"
   aws elasticbeanstalk wait environment-updated --environment-names "$ENVNAME"
+  # The wait also ends when the update failed: stop before the front-ends change.
+  LIVE=$(aws elasticbeanstalk describe-environments --environment-names "$ENVNAME" --query 'Environments[0].VersionLabel' --output text)
+  if [ "$LIVE" != "$LABEL" ]; then
+    echo "The server update failed: $ENVNAME still runs $LIVE." >&2
+    aws elasticbeanstalk describe-events --environment-name "$ENVNAME" --severity ERROR --max-items 3 --query 'Events[].Message' --output text >&2
+    exit 1
+  fi
 fi
 
 aws s3 sync "$ROOT/dist/web" "s3://$SITE" --delete --exclude 'vendor/*' --cache-control 'no-cache'

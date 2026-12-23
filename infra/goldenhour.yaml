@@ -1361,9 +1361,14 @@ Resources:
                 Effect: Allow
                 Action: [autoscaling:SuspendProcesses, autoscaling:ResumeProcesses, autoscaling:UpdateAutoScalingGroup]
                 Resource: !Sub 'arn:aws:autoscaling:${AWS::Region}:${AWS::AccountId}:autoScalingGroup:*:autoScalingGroupName/awseb-*'
+              - Sid: BeanstalkLogs
+                Effect: Allow
+                Action: [logs:DescribeLogStreams, logs:PutRetentionPolicy]
+                Resource: !Sub 'arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/elasticbeanstalk/goldenhour-*'
               - Sid: BeanstalkBucket
                 Effect: Allow
-                Action: [s3:GetObject, s3:PutObject, s3:ListBucket, s3:GetBucketLocation, s3:GetBucketPolicy, s3:PutBucketPolicy, s3:GetObjectAcl, s3:PutObjectAcl]
+                # Delete: it clears its own copies of old versions on each deploy.
+                Action: [s3:GetObject, s3:PutObject, s3:DeleteObject, s3:ListBucket, s3:GetBucketLocation, s3:GetBucketPolicy, s3:PutBucketPolicy, s3:GetObjectAcl, s3:PutObjectAcl]
                 Resource: [!Sub 'arn:aws:s3:::elasticbeanstalk-${AWS::Region}-${AWS::AccountId}', !Sub 'arn:aws:s3:::elasticbeanstalk-${AWS::Region}-${AWS::AccountId}/*']
       Tags: [{ Key: Project, Value: GoldenHour }]
 
