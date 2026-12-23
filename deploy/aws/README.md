@@ -74,8 +74,9 @@ No secret value is in the code, git, the template, stack outputs, environment va
 
 ## How deploys work
 
-- **GitHub Actions** — `.github/workflows/deploy-aws.yml` runs on every push to `Patch-2`: tests (including MySQL 8.4), `infra/scripts/build.sh`, upload the bundle, new Beanstalk version, S3 sync, CloudFront invalidation, smoke test of `/health`. It authenticates with GitHub OIDC (role `goldenhour-github-deploy`, trusted only for `repo:skushal18/GoldenHour:ref:refs/heads/Patch-2`) — no AWS keys in GitHub.
-  **Blocked today:** this account's organisation SCP (`p-8ptlsm3g`) denies every `iam:*OpenIDConnectProvider*` action, so the OIDC provider cannot be created. Until the organisation owner allows it, the deploy job skips with a notice. Once allowed: update the stack with `GitHubOidc=create`, then set the repository variable `AWS_DEPLOY_ROLE_ARN` to the `DeployRoleArn` output.
+- **GitHub Actions** — `.github/workflows/deploy-aws.yml` runs on every push to `Patch-2` that changes more than documents, the website or the Windows programs: tests (including MySQL 8.4), then `infra/scripts/deploy.sh`, then a check that this very version is live. It wakes GoldenHour if it is asleep. If a test fails, nothing is deployed.
+  It signs in with GitHub OIDC, so no AWS keys are in GitHub. The role `goldenhour-github-deploy` trusts only the `Patch-2` branch of this repository (named with its permanent IDs, `GitHubRepo` in `infra/goldenhour.yaml`), and can only deploy GoldenHour. **Anyone who can push to `Patch-2` can change the live server.** To switch it off: update the stack with `GitHubOidc=none`.
+  Changes to `infra/goldenhour.yaml` are never applied by it; update the stack by hand.
 - **From a laptop** with the AWS CLI signed in: `infra/scripts/deploy.sh` (backend + front-ends) or `infra/scripts/deploy.sh web`.
 - **The APK** reads `app/www/config.js` (`SERVER_BASE: "https://d1k7k7ahunvfhc.cloudfront.net"`, `CORS_ORIGIN=https://localhost` on the server). GitHub → Actions → **Build GoldenHour APK** builds it; it also runs on pushes to `Patch-2` that touch `app/`. The web copy at `/ambulance` uses the page's own origin.
 
