@@ -101,10 +101,14 @@ join() {
       fetch join-key || { say "Tailscale no longer accepts this server: make a new one-use key and save it as $PREFIX/join-key"; return 1; }
       tr -d '[:space:]' <"$WORK/value" >"$WORK/key"
       # This server only answers; it takes no routes or DNS from Tailscale.
-      # The key normally carries the tag already; asking for it too also covers a
-      # key made without it.
-      local up=(up --reset --auth-key="file:$WORK/key" --hostname="$NAME" --accept-dns=false --accept-routes=false --timeout=60s ${GH_TS_UP:-})
-      $TS "${up[@]}" --advertise-tags="$TAG" 2>"$WORK/up.log" || $TS "${up[@]}" || { say "$(tail -c 300 "$WORK/up.log")"; return 1; }
+      # Always asked for with the tag, never again without: refused, the one-use
+      # key stays unused and still works once the access rule is saved.
+      local up=(up --reset --auth-key="file:$WORK/key" --hostname="$NAME" --accept-dns=false --accept-routes=false --timeout=60s --advertise-tags="${GH_TS_ASK-$TAG}" ${GH_TS_UP:-})
+      if ! $TS "${up[@]}" 2>"$WORK/up.log"; then
+        say "$(tail -c 300 "$WORK/up.log")"
+        grep -q "not permitted" "$WORK/up.log" && say "save the access rule (guide, step B) and use a key with the tag $TAG"
+        return 1
+      fi
       wait_for Running 30 || return 1
       # Without the tag it would be a person's computer: other access rules, and
       # an identity that expires.

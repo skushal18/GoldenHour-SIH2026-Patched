@@ -31,13 +31,15 @@ Open [DNS](https://login.tailscale.com/admin/dns). Check that **MagicDNS** is on
 
 ### D. The one-use key
 1. Open [Settings > Keys](https://login.tailscale.com/admin/settings/keys) and choose **Generate auth key**.
-2. **Reusable:** off. **Expiration:** 7 days. **Ephemeral:** off. **Tags:** on, and choose `tag:goldenhour`.
+2. **Reusable:** off. **Expiration:** 7 days. **Ephemeral:** off. **Tags:** on, and choose `tag:goldenhour`. If that tag is not in the list, the rule in step B is not saved yet.
 3. Choose **Generate key** and copy it. Do not send it to anyone, and do not paste it in a chat.
 
 ### E. Save the key in AWS
 1. Open [Parameter Store, Create parameter](https://ap-southeast-2.console.aws.amazon.com/systems-manager/parameters/create?region=ap-southeast-2). At the top right the Region must be **Sydney**.
 2. **Name:** `/goldenhour/tailscale/join-key` · **Tier:** Standard · **Type:** SecureString · **KMS key source:** My current account, `alias/aws/ssm` · **Value:** paste the key.
 3. **Create parameter.** This is free.
+
+**Saving a second key** (the first one was refused, used or expired): open [the saved parameter](https://ap-southeast-2.console.aws.amazon.com/systems-manager/parameters/goldenhour/tailscale/join-key/description?region=ap-southeast-2), choose **Edit**, replace the value and **Save changes**. If [Machines](https://login.tailscale.com/admin/machines) already lists a **gh** that is not connected, remove it first (**⋯ > Remove**), or the server gets the name `gh-1`.
 
 The server uses the key once. From then on its identity is kept in AWS, so each new machine comes back as the same server and the used key is worthless.
 
