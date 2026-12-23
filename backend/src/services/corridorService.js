@@ -18,6 +18,7 @@
 const crypto = require('crypto');
 const { getStore } = require('../store');
 const { haversine } = require('./hospitalIndex');
+const { currentPriority } = require('./triage');
 
 const LINK_HOURS = 6;
 const AFTER_ARRIVAL_MIN = 15;
@@ -103,7 +104,7 @@ async function request(caseCode, by, deps) {
   const eta = deps && deps.eta ? deps.eta(after) : null;
   const near = contactsNear(at || after.origin);
   return { ok: true, token, path: '/corridor/?t=' + token, contacts: near, record: after,
-    message: 'GREEN CORRIDOR please: ambulance ' + unit + ' with a ' + after.priority + ' patient heading to ' + (dest ? dest.name : 'hospital') +
+    message: 'GREEN CORRIDOR please: ambulance ' + unit + ' with a ' + currentPriority(after) + ' patient heading to ' + (dest ? dest.name : 'hospital') +
       (eta != null ? ', about ' + eta + ' min away' : '') + '. Live location: ' };
 }
 
@@ -121,7 +122,7 @@ async function view(token, deps) {
   const active = rec.status === 'ACCEPTED';
   const out = {
     status: active ? 'EN_ROUTE' : arrived ? 'ARRIVED' : 'ENDED',
-    priority: rec.priority,
+    priority: currentPriority(rec),
     ambulance: rec.ambulance ? { registration: rec.ambulance.registration, unit_name: rec.ambulance.unit_name || null, vehicle_type: rec.ambulance.vehicle_type || null } : { registration: rec.ambulance_id || null },
     requested_at: rec.corridor.requested_at,
     destination: deps && deps.destination ? deps.destination(rec) : null,

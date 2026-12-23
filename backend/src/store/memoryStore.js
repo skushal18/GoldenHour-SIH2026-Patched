@@ -51,7 +51,9 @@ function createMemoryStore() {
       return { ok:true, record:r };
     },
     async cancel(code){ const r=broadcasts.get(code); if (!r) return { ok:false, reason:'NOT_FOUND', record:null };
-      if (r.status==='PENDING'){ r.status='CANCELLED'; r.targets.forEach(x=>{ if(x.status==='PENDING') x.status='CANCELLED'; }); }
+      if (r.status==='CANCELLED') return { ok:true, record:r, already:true };
+      if (r.status!=='PENDING') return { ok:false, reason:r.status==='ACCEPTED'?'ALREADY_ACCEPTED':r.status, record:r };
+      r.status='CANCELLED'; r.targets.forEach(x=>{ if(x.status==='PENDING') x.status='CANCELLED'; });
       return { ok:true, record:r };
     },
     async expireOverdue(){ const now=Date.now(); const out=[];

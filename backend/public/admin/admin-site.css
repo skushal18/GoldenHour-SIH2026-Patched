@@ -529,3 +529,33 @@ button.mind-centre:hover { box-shadow: 0 18px 40px -18px rgba(16, 36, 58, .85), 
 .dv-grid .dir-search { display: block; flex: none; }
 /* Thirteen tabs on a laptop screen: closer together before the account card falls off. */
 @media (min-width: 981px) and (max-height: 960px) { .site-admin .adminnav { gap: 2px; margin-top: 22px; } .site-admin .adminnav button { min-height: 42px; padding-block: 8px; } }
+
+/* ── narrower screens ──────────────────────────────────────────────────── */
+.acc-more { grid-template-columns: minmax(0, 1fr); }
+[data-pane="accounts"] .table { min-width: 0; }
+[data-pane="accounts"] .table td.mono { overflow-wrap: anywhere; }
+@media (max-width: 1180px) { [data-pane="accounts"] .table th, [data-pane="accounts"] .table td { padding-left: 11px; padding-right: 11px; } }
+/* Eleven columns need their room: below it the table scrolls in its own box. */
+.site-admin .bench-table { min-width: 1010px; }
+.site-admin .bench-table th { letter-spacing: .02em; overflow-wrap: normal; hyphens: none; }
+.site-admin .bench-table th:first-child { width: 18%; }
+.site-admin .bench-table th:first-child, .site-admin .bench-table td:first-child { position: sticky; left: 0; background: #fff; z-index: 1; }
+.site-admin .bench-table th:first-child { background: #F7F9FC; }
+@media (max-width: 999px) {
+  /* One line of tabs that slides sideways, instead of half a screen of menu. */
+  .site-admin .adminnav { flex-wrap: nowrap; width: 100%; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); padding-right: 28px; }
+  .site-admin .adminnav::-webkit-scrollbar { display: none; }
+  .site-admin .adminnav button { flex: none; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; }
+  .site-admin .adminbar .who, .site-admin .who-actions { flex-wrap: wrap; min-width: 0; }
+}
+@media (max-width: 640px) {
+  .site-admin .adminbar .who { width: 100%; } .site-admin .who-actions { flex: 1; flex-wrap: nowrap; } .site-admin .who-actions button { padding: 8px; white-space: nowrap; font-size: 13px; }
+  .site-admin .who-card { padding: 6px; } .site-admin .who-card b { display: none; }
+  /* Each hospital login reads as a card. */
+  [data-pane="accounts"] .table, [data-pane="accounts"] .table tbody, [data-pane="accounts"] .table td { display: block; }
+  [data-pane="accounts"] .table thead { display: none; }
+  [data-pane="accounts"] .table tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; padding: 14px 4px; border-bottom: 1px solid #E3E9F0; }
+  [data-pane="accounts"] .table td { border: 0; padding: 0 10px; font-size: 13.5px; }
+  [data-pane="accounts"] .table td:first-child, [data-pane="accounts"] .table td.table-empty { grid-column: 1 / -1; padding-bottom: 6px; }
+  [data-pane="accounts"] .table td.actions { grid-column: 2; grid-row: 2 / span 2; }
+}

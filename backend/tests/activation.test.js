@@ -83,6 +83,20 @@ async function main() {
   });
 
   group('The administrator creates logins for every hospital at once');
+  /* No login where the place on the map is only an estimate: an ambulance
+     would be sent by a wrong distance. The pin comes first. */
+  const estimates = directory.list().filter(h => !directory.locationOk(h));
+  await check('a hospital whose place is an estimate gets no login', async () => {
+    assert.ok(estimates.length, 'the network list has none to test with');
+    for (const body of [{ mode: 'activation' }, { username: 'er.unplaced' }]) {
+      const r = await call('POST', '/api/v1/admin/accounts', Object.assign({ hospital_id: estimates[0].hospital_id }, body), admin);
+      assert.strictEqual(r.status, 409); assert.strictEqual(r.body.reason, 'LOCATION_NOT_CONFIRMED');
+    }
+  });
+  for (const h of estimates) {
+    const r = await call('PUT', '/api/v1/admin/directory/' + h.hospital_id, { lat: h.lat + 0.0001, lng: h.lng + 0.0001 }, admin);
+    assert.strictEqual(r.status, 200, JSON.stringify(r.body));
+  }
   const bulk = await call('POST', '/api/v1/admin/accounts/activation-codes', {}, admin);
   const codes = new Map((bulk.body.created || []).map(c => [c.hospital_id, c]));
   await check('one PENDING login per network hospital — all 100', () => {

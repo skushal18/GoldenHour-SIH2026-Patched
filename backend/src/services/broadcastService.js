@@ -15,7 +15,7 @@ const hospitalsConfig = require('../config/hospitals');
 const security = require('../config/security');
 const { getStore, getAccounts } = require('../store');
 const { CASE_TYPES, labelFor, categoryFor } = require('../data/caseTypes');
-const { haversine, roundKm, computePriority, criticalFlags } = require('./triage');
+const { haversine, roundKm, casePriority, currentPriority, RANK, criticalFlags } = require('./triage');
 const capacity = require('./capacityService');
 const match = require('./matchService');
 const audit = require('./auditService');
@@ -25,6 +25,7 @@ const screens = require('./screenService');
 const profile = require('./profileService');
 const extras = require('./caseExtrasService');
 const incidents = require('./incidentService');
+const { suitsCase } = require('./fallbackService');
 
 const num = v => (v === null || v === undefined || v === '' || isNaN(Number(v)) ? null : Number(v));
 const text = v => {
@@ -90,14 +91,14 @@ async function resolveInRange(origin, radiusKm) {
   }
 
   const ids = await getAccounts().activeHospitalIds();
-  const onBoard = ids.map(id => directory.getActive(id)).filter(Boolean).map(h => targetFrom(h, lat, lng));
+  const onBoard = ids.map(id => directory.getActive(id)).filter(Boolean).map(h => targetFrom(deskLocation.placed(h), lat, lng));
   const sorted = onBoard.sort((a, b) => (a.distance_km == null ? 1e9 : a.distance_km) - (b.distance_km == null ? 1e9 : b.distance_km));
   if (hospitalsConfig.HACKATHON_MODE) return sorted;
   return sorted.filter(h => h.distance_km !== null && h.distance_km <= radius);
 }
 
 /** Nearest emergency-capable hospitals that have no GoldenHour login. */
-async function callAheadOptions(origin, radiusKm, excludeIds) {
+async function callAheadOptions(origin, radiusKm, excludeIds, about) {
   const lat = origin ? num(origin.lat) : null;
   const lng = origin ? num(origin.lng) : null;
   if (lat === null || lng === null) return [];
@@ -106,7 +107,7 @@ async function callAheadOptions(origin, radiusKm, excludeIds) {
     const onBoard = new Set(await getAccounts().activeHospitalIds());
     return directory.nearbyReliable(lat, lng, Math.max(num(radiusKm) || 15, 10), {
       emergencyOnly: true, limit: 5,
-      filter: h => !onBoard.has(h.hospital_id) && !exclude.has(h.hospital_id) && !!h.contact,
+      filter: h => !onBoard.has(h.hospital_id) && !exclude.has(h.hospital_id) && !!h.contact && suitsCase(h, about),
     }).map(h => ({ hospital_id: h.hospital_id, name: h.name, distance_km: h.distance_km, phone: h.contact,
       lat: h.lat, lng: h.lng, district: h.district, location_quality: directory.locationOk(h) ? 'listed' : 'approximate' }));
   } catch (_) { return []; }
@@ -129,7 +130,7 @@ function pushAlert(hospitalId, message) {
   } catch (e) { console.warn('push unavailable: ' + (e && e.message)); }
 }
 function alertText(record) {
-  const prio = { RED: 'RED · critical', AMBER: 'AMBER · urgent', GREEN: 'GREEN · stable' }[record.priority_now || record.priority] || '';
+  const prio = { RED: 'RED · critical', AMBER: 'AMBER · urgent', GREEN: 'GREEN · stable' }[currentPriority(record)] || '';
   const eta = record.eta_minutes != null ? ' · ETA ' + record.eta_minutes + ' min' : '';
   return { title: (prio ? prio + ' — ' : '') + (record.chief_complaint || 'Emergency'), body: record.case_code + eta + ' · Open the ER desk to accept.' };
 }
@@ -145,7 +146,7 @@ function toDashboardCard(record, hospitalId) {
   const score = mine ? match.scoreFor(record, mine, myCap) : null;
   const reasons = mine ? match.reasonsFor(record, mine, myCap) : [];
   return {
-    case_code: record.case_code, status: record.status, priority: record.priority,
+    case_code: record.case_code, status: record.status, priority: currentPriority(record), priority_at_alert: record.priority,
     created_at: record.created_at, expires_at: record.expires_at,
     chief_complaint: record.chief_complaint, case_category: record.case_category,
     patient: record.patient, critical_flags: record.critical_flags,
@@ -197,7 +198,7 @@ function toAmbulanceStatus(record) {
   const body = {
     id: record.case_code, status: record.status,
     hospitals_notified: record.targets.length,
-    accepted_by: winner ? winner.name : null, priority: record.priority,
+    accepted_by: winner ? winner.name : null, priority: currentPriority(record),
   };
   if (winner) {
     body.accepted_hospital = {
@@ -346,13 +347,13 @@ async function createBroadcast(body, io, opts) {
      field-triage colour the crew gave; it can raise the priority, never
      lower what the vitals say. */
   const incident = incidents.tagFor(payload.incident_id, payload.mci_triage);
-  const RANK = { GREEN: 1, AMBER: 2, RED: 3 };
-  const computed = computePriority(vitals, payload.consciousness, payload.case_type_id);
-  const priority = incident && incident.triage_priority && RANK[incident.triage_priority] > (RANK[computed] || 0) ? incident.triage_priority : computed;
   const screenEval = screens.evaluate(payload.screen, { age: num(payload.age), category: categoryFor(payload.case_type_id) });
+  const priority = casePriority({ vitals, consciousness: payload.consciousness, case_type_id: payload.case_type_id,
+    screen: screenEval, stroke_assessment: payload.stroke_assessment, incident });
   const resolved = await resolveTargets(payload.origin, payload.broadcast_radius_km, screenEval);
   const targets = resolved.targets;
-  const callAhead = await callAheadOptions(payload.origin, payload.broadcast_radius_km, targets.map(t => t.hospital_id));
+  const callAhead = await callAheadOptions(payload.origin, payload.broadcast_radius_km, targets.map(t => t.hospital_id),
+    { case_category: categoryFor(payload.case_type_id), patient: { age: payload.age } });
   const crewToken = newCrewToken();
   const createdAt = new Date();
   /* Nobody on GoldenHour within range: expire at once, so the crew is told
@@ -456,11 +457,7 @@ async function acceptBroadcast(caseCode, hospitalId, io, by) {
       const c = capacity.get(Number(hospitalId));
       if (!c) return null;
       const needs = match.needsFromCase(record);
-      return !(needs.needs_ventilator && (c.ventilators_available|0)===0)
-          && !(needs.needs_blood && !c.blood_available)
-          && !(needs.needs_imaging && !c.ct_available)
-          && !(needs.needs_ot && !c.ot_available)
-          && !(needs.needs_cathlab && !c.cathlab_available);
+      return match.missing(needs, c).length === 0;
     })(),
     by: by && by.username ? by.username : undefined,
   }, by || { kind: 'desk', hospital_id: Number(hospitalId) });
@@ -506,7 +503,7 @@ async function declineBroadcast(caseCode, hospitalId, io, by) {
 async function cancelBroadcast(caseCode, io) {
   const store = getStore();
   const result = await store.cancel(caseCode);
-  if (!result.ok) return result;
+  if (!result.ok || result.already) return result;
   audit.record(caseCode, 'CANCELLED', {}, { kind: 'crew' });
   if (io) {
     for (const t of result.record.targets) {
@@ -590,9 +587,8 @@ async function updatePatient(caseCode, patch, io) {
 
   /* v9.8 — the patient got worse: the priority went up, or a critical sign
      appeared that was not there. The receiving desk is alerted at once. */
-  const RANK = { GREEN: 0, AMBER: 1, RED: 2 };
-  const prevPriority = record.priority_now || record.priority;
-  const nowPriority = computePriority(cleanPatient.vitals, cleanPatient.consciousness, record.case_type_id);
+  const prevPriority = currentPriority(record);
+  const nowPriority = casePriority(Object.assign({}, record, { patient: cleanPatient }));
   const prevFlags = criticalFlags((before && before.vitals) || {}, before && before.consciousness, record.case_type_id);
   const nowFlags = criticalFlags(cleanPatient.vitals || {}, cleanPatient.consciousness, record.case_type_id);
   const newFlags = Object.keys(nowFlags).filter(k => nowFlags[k] && !prevFlags[k]);
@@ -619,6 +615,7 @@ async function updatePatient(caseCode, patch, io) {
     io.to(`hospital_${accepted}`).emit('patient:updated', {
       case_code: caseCode, patient: card.patient, notes: card.notes,
       updated_at: updatedAt, patient_history: card.patient_history,
+      priority: card.priority, priority_now: card.priority_now, critical_flags: card.critical_flags,
     });
   }
   if (io) io.to(`case_${caseCode}`).emit('case:status', toAmbulanceStatus(result.record));
@@ -733,7 +730,7 @@ async function transferOptions(caseCode, fromHospitalId) {
   const at = ambulancePoint(record);
   const ids = (await getAccounts().activeHospitalIds()).filter(id => Number(id) !== Number(fromHospitalId));
   const hospitals = ids.map(id => directory.getActive(id)).filter(Boolean).map(h => {
-    const t = targetFrom(h, at ? at.lat : null, at ? at.lng : null);
+    const t = targetFrom(deskLocation.placed(h), at ? at.lat : null, at ? at.lng : null);
     const c = capacity.get(h.hospital_id);
     return { hospital_id: h.hospital_id, name: h.name, district: h.district || null, state: h.state || null, distance_km: t.distance_km,
       capacity: c ? { resus_bays_available: c.resus_bays_available, ventilators_available: c.ventilators_available, diversion_active: !!c.diversion_active, updated_at: c.updated_at } : null };
@@ -762,7 +759,7 @@ async function transferBroadcast(caseCode, fromHospitalId, body, io, by) {
     if (hospitalsConfig.HACKATHON_MODE) chosen = opts.hospitals;
     if (!chosen.length) return { ok: false, status: 409, reason: 'NO_TARGETS', message: 'No other GoldenHour hospital within ' + radius + ' km. Pick one from the list, or phone a hospital directly.' };
   } else return { ok: false, status: 400, reason: 'BAD_MODE', message: 'Send it to one hospital, or offer it to every nearby hospital.' };
-  const targets = chosen.map(h => targetFrom(directory.get(h.hospital_id), at ? at.lat : null, at ? at.lng : null));
+  const targets = chosen.map(h => targetFrom(deskLocation.placed(directory.get(h.hospital_id)), at ? at.lat : null, at ? at.lng : null));
   const from = record.targets.find(t => Number(t.hospital_id) === Number(fromHospitalId)) || {};
   const entry = { from_hospital_id: Number(fromHospitalId), from_name: from.name || ('Hospital #' + fromHospitalId), reason, reason_label: REASONS[reason], note, by: crew ? 'crew' : 'hospital',
     mode: b.mode, to_hospital_id: b.mode === 'hospital' ? targets[0].hospital_id : null, to_name: b.mode === 'hospital' ? targets[0].name : null,

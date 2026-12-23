@@ -39,6 +39,8 @@ function boot(opts) {
     const status = r.status || 200;
     return { ok: status < 400, status, json: async () => r.body || {} };
   };
+  /* This PC's own key (device.js) needs browser cryptography; devices.test.js covers it. */
+  if (!admin) w.GHDevice = { identity: async () => null, proof: async () => null, setClock() {} };
   if (opts.before) opts.before(w);
   if (admin) ADMIN_SCRIPTS.forEach(([dir, f]) => w.eval(fs.readFileSync(path.join(dir, f), 'utf8')));
   else SCRIPTS.forEach(f => w.eval(fs.readFileSync(path.join(root, f), 'utf8')));

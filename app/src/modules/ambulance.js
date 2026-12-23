@@ -116,7 +116,7 @@ async function call(fetcher, url, opts) {
   try { body = await res.json(); } catch (_) {}
   if (!res.ok || body.success === false) {
     const e = new Error(body.message || 'Request failed (' + res.status + ')');
-    e.status = res.status; e.reason = body.reason; throw e;
+    e.status = res.status; e.reason = body.reason; e.body = body; throw e;
   }
   return body;
 }
@@ -151,6 +151,10 @@ export function fetchNearbyCapacity(fetcher, apiRoot, token, here, radiusKm) {
 const crewPost = (fetcher, url, crewToken, body) => call(fetcher, url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Crew-Token': crewToken || '' }, body: JSON.stringify(body) });
 export function sendCaseMessage(fetcher, apiRoot, caseCode, crewToken, text) {
   return crewPost(fetcher, apiRoot + '/requests/' + encodeURIComponent(caseCode) + '/message', crewToken, { text });
+}
+/** The crew takes back an alert no hospital has accepted yet. */
+export function cancelAlert(fetcher, apiRoot, caseCode, crewToken) {
+  return crewPost(fetcher, apiRoot + '/requests/' + encodeURIComponent(caseCode) + '/cancel', crewToken, {});
 }
 /** v10: short-lived video-call relay credentials for this case's crew. */
 export function fetchIce(fetcher, apiRoot, caseCode, crewToken) {

@@ -309,11 +309,24 @@
       if (!o.keepView) map.setView([point.lat, point.lng], Math.max(map.getZoom(), o.zoom || 15));
     }
   }
+  /* A login needs a confirmed place: the pin first, then `next(hospital)`. */
+  var afterPlace = null;
+  function placeFirst(id, next) {
+    opener = document.activeElement;
+    GH.api('/admin/directory/' + id).then(function (b) {
+      showForm(b.hospital, b.desk_location); afterPlace = next;
+      $('#dfWhere').textContent = 'Before this hospital gets a login, put the pin on the building and tick the box below. Its present place is an estimate.';
+      $('#dfLogin').hidden = true;
+    }).catch(function (e) { GH.toast(e.message); });
+  }
   function showForm(h, desk) {
-    editing = h; opener = opener || document.activeElement;
+    editing = h; afterPlace = null; opener = opener || document.activeElement;
     $('#dirFormTitle').textContent = h ? h.name : 'Add a hospital';
     $('#dirFormSub').textContent = h ? 'ID ' + h.hospital_id + (h.address ? ' · ' + h.address : '') : 'All 29,844 hospitals in the national list are here already. Add one only if it is missing.';
-    var states = tree.map(function (s) { return s.name; }).concat(extraStates).sort();
+    var states = tree.map(function (s) { return s.name; }).concat(extraStates);
+    /* Opened from another screen, the list of states may not be here yet. */
+    if (h && h.state && states.indexOf(h.state) === -1) states.push(h.state);
+    states.sort();
     $('#dfState').innerHTML = '<option value="">Pick a state</option>' + states.map(function (s) { return '<option>' + esc(s) + '</option>'; }).join('');
     var v = h || { state: view.state, district: view.district, emergency_likely: true };
     $('#dfName').value = v.name || ''; $('#dfState').value = v.state || ''; $('#dfDistrict').value = v.district || ''; $('#dfPhone').value = v.contact || '';
@@ -351,7 +364,7 @@
     GH.api('/admin/directory/' + id).then(function (b) { showForm(b.hospital, b.desk_location); }).catch(function (e) { GH.toast(e.message); });
   }
   function closeForm() {
-    $('#dirBack').hidden = true; editing = null;
+    $('#dirBack').hidden = true; editing = null; afterPlace = null;
     if (opener && document.contains(opener)) opener.focus();
     opener = null;
   }
@@ -371,13 +384,16 @@
     if ($('#dfLat').value.trim() && !point) return fail('That latitude or longitude is not a number.');
     if (moved && !$('#dfConfirm').checked && !(h && h.coord_source === 'confirmed')) return fail('Tick that you have checked the pin, or put it back.');
     if (point && (moved || $('#dfConfirm').checked)) { body.lat = point.lat; body.lng = point.lng; }
+    if (afterPlace && !(body.lat != null)) return fail('Put the pin on the hospital and tick that you have checked it.');
     if (h && !Object.keys(body).length) { closeForm(); return; }
+    var next = afterPlace;
     $('#dfSave').disabled = true;
     GH.api('/admin/directory' + (h ? '/' + h.hospital_id : ''), { method: h ? 'PUT' : 'POST', body: body }).then(function (b) {
       GH.toast(b.hospital.name + (h ? ' saved' : ' added'));
       closeForm();
       if (!h) { view.state = b.hospital.state; view.district = b.hospital.district; view.chip = ''; $('#dirSearch').value = b.hospital.name; view.page = 1; }
       reload(); window.GHAdmin.loadCoverage();
+      if (next && b.hospital) next(b.hospital);
     }).catch(function (e2) { fail(e2.message); $('#dfSave').disabled = false; });
   }
   function switchOne(h) {
@@ -492,5 +508,5 @@
     });
   });
 
-  window.GHDirectory = { reload: reload, openPop: openPop, item: item };
+  window.GHDirectory = { reload: reload, placeFirst: placeFirst, openPop: openPop, item: item };
 })();

@@ -84,7 +84,8 @@ function securityHeaders(req, res, next) {
     "script-src 'self'",
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob: " + TILE_HOSTS.join(' '),
-    "connect-src 'self' ws: wss:",
+    /* The app saves map tiles for driving without a signal, so it fetches them too. */
+    "connect-src 'self' ws: wss: " + TILE_HOSTS.join(' '),
     "font-src 'self'",
     "object-src 'none'",
     "base-uri 'self'",

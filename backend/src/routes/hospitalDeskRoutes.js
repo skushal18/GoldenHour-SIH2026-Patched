@@ -14,6 +14,7 @@ const capacity = require('../services/capacityService');
 const tracking = require('../services/trackingService');
 const audit = require('../services/auditService');
 const match = require('../services/matchService');
+const { currentPriority } = require('../services/triage');
 
 router.use(deskGuard);
 
@@ -190,7 +191,7 @@ router.get('/incidents', async (req, res, next) => {
     res.json({ success: true, incidents: open.map(i => {
       const cases = all.filter(r => r.incident && r.incident.incident_id === i.incident_id);
       const mine = cases.filter(r => Number(r.accepted_hospital_id) === hid);
-      return Object.assign(i, { patients: cases.length, red: cases.filter(r => r.priority === 'RED').length,
+      return Object.assign(i, { patients: cases.length, red: cases.filter(r => currentPriority(r) === 'RED').length,
         coming_here: mine.filter(r => r.status === 'ACCEPTED').length, arrived_here: mine.filter(r => r.status === 'ARRIVED').length,
         waiting: cases.filter(r => r.status === 'PENDING').length });
     }) });
@@ -307,7 +308,7 @@ router.get('/handover/:caseCode', async (req, res) => {
     };
     const h = directory.get(Number(req.hospital.hospital_id)) || {};
     res.json({
-      case_code: record.case_code, priority: record.priority, status: record.status,
+      case_code: record.case_code, priority: currentPriority(record), priority_at_alert: record.priority, status: record.status,
       hospital: Object.assign({}, req.hospital, { address: h.address || null, phone: h.contact || req.hospital.contact || null }),
       ambulance_id: record.ambulance_id,
       created_at: record.created_at, accepted_at: record.accepted_at, arrived_at: record.arrived_at,

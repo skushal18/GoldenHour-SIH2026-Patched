@@ -88,6 +88,12 @@ function activeHospital(id) {
   return h && h.active !== false ? h : null;
 }
 
+/* A login makes a hospital receive cases, chosen by distance. Where its
+   position is only an estimate (a pincode or district centre can be tens of
+   kilometres off), an administrator puts the pin on the hospital first. */
+const UNPLACED = { ok: false, status: 409, reason: 'LOCATION_NOT_CONFIRMED',
+  message: 'Its place on the map is only an estimate. Put the pin on the hospital first, then create the login.' };
+
 function hospitalFor(account) {
   if (!account || account.hospital_id == null) return null;
   const h = directory.get(account.hospital_id);
@@ -489,6 +495,7 @@ async function createHospitalAccount({ hospital_id, username }, actor) {
   const accounts = getAccounts();
   const h = activeHospital(hospital_id);
   if (!h) return { ok: false, status: 400, reason: 'NO_HOSPITAL', message: 'Pick a hospital from the GoldenHour directory.' };
+  if (!directory.locationOk(h)) return Object.assign({}, UNPLACED);
   const name = normaliseUsername(username) || suggestUsername(h);
   if (!USERNAME_RE.test(name)) return { ok: false, status: 400, reason: 'BAD_USERNAME', message: USERNAME_RULE };
   const temp = generatePassword();
@@ -597,6 +604,7 @@ function issued(account, code) {
 async function createPendingAccount({ hospital_id }, actor) {
   const h = activeHospital(hospital_id);
   if (!h) return { ok: false, status: 400, reason: 'NO_HOSPITAL', message: 'Pick a hospital from the GoldenHour directory.' };
+  if (!directory.locationOk(h)) return Object.assign({}, UNPLACED);
   const code = generateActivationCode();
   const account = await getAccounts().create({ username: null, password_hash: null, role: 'HOSPITAL_STAFF', hospital_id: h.hospital_id,
     status: 'PENDING', must_change_password: false, activation_code_hash: hashCode(code), activation_expires_at: activationExpiry(),
@@ -617,11 +625,11 @@ async function createPendingForAll(actor, hospitals) {
   /* A login retired from the old seed file does not count: that hospital still needs one. */
   const have = new Set((await accounts.list()).filter(a => a.role === 'HOSPITAL_STAFF' && a.created_by !== 'seed-file').map(a => a.hospital_id));
   const created = [];
-  let skipped = 0;
+  let skipped = 0, unplaced = 0;
   const todo = [];
   for (const h of hospitals || directory.list()) {
     if (h.active === false) continue;
-    if (have.has(h.hospital_id)) skipped++; else todo.push(h);
+    if (have.has(h.hospital_id)) skipped++; else if (!directory.locationOk(h)) unplaced++; else todo.push(h);
   }
   if (todo.length > BULK_LOGINS_MAX) {
     return { ok: false, status: 400, reason: 'TOO_MANY', message: todo.length.toLocaleString('en-IN') + ' hospitals would get a login. Do at most ' + BULK_LOGINS_MAX + ' at a time: pick a district, or narrow the list first.' };
@@ -630,7 +638,7 @@ async function createPendingForAll(actor, hospitals) {
     const r = await createPendingAccount({ hospital_id: h.hospital_id }, actor);
     if (r.ok) { created.push(r); have.add(h.hospital_id); }
   }
-  return { ok: true, created, skipped };
+  return { ok: true, created, skipped, unplaced };
 }
 
 /**
@@ -762,7 +770,9 @@ async function bootstrap(log) {
     for (const [username, id] of demoHospitals()) {
       if (!activeHospital(id)) continue;
       const pw = process.env.DEMO_PASSWORD || generatePassword();
-      await accounts.create({ username, password_hash: await hashPassword(pw), role: 'HOSPITAL_STAFF', hospital_id: id, must_change_password: false, created_by: 'demo-seed' });
+      const made = await accounts.create({ username, password_hash: await hashPassword(pw), role: 'HOSPITAL_STAFF', hospital_id: id, must_change_password: false, created_by: 'demo-seed' });
+      /* Counted as used, so the demo's first alert already has somewhere to go. */
+      await accounts.update(made.account_id, { last_login_at: new Date().toISOString() });
       printed.push([username, pw, directory.get(id).name]);
     }
   }

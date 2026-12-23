@@ -21,7 +21,7 @@ import {
   readAuth, writeAuth, describeDevice, signIn as ambSignIn, heartbeat as ambHeartbeat, saveCrew as ambSaveCrew,
   signOut as ambSignOut, fetchRoute, isSignedOut, nextStep, formatDistance, metres,
   fetchFallback, sendDivert, mapsUrl, fetchNearbyCapacity, sendCaseMessage, setCrewCheck,
-  signHandover, handoverPdfLink, fetchIncidents, requestCorridor, fetchIce,
+  signHandover, handoverPdfLink, fetchIncidents, requestCorridor, fetchIce, cancelAlert,
 } from './modules/ambulance.js';
 import {
   fastEdScore, strokeVerdict, cardiacVerdict, traumaVerdict, buildScreen, parseSpokenVitals, atmistRows,
@@ -171,7 +171,7 @@ function boot(win, doc) {
     /* v9.8 */
     fastEd: { armGrade: 1, speechGrade: 1, eye: 0, neglect: 0 },
     cardiac: { stemi: 'unknown', rosc: false, chestPain: false },
-    trauma: { criteria: [] },
+    trauma: { criteria: [] }, autoCrit: {},
     handover: { ago: null, treatment: [] },
     imageTags: [],
     extras: null,
@@ -592,6 +592,7 @@ function boot(win, doc) {
     const field = $('age');
     if (field) field.value = band.value === null ? '' : String(band.value);
     paintAgeBands('ageChips', band.id);
+    syncTraumaSigns();
     markAnswered();
     refreshNeeds();
   }
@@ -674,6 +675,26 @@ function boot(win, doc) {
     chip.textContent = prefix ? prefix + BAND_WORD[band].toLowerCase() : BAND_WORD[band];
   }
 
+  /* Vitals that are a major-trauma sign tick it by themselves. The crew can
+     still untick it: it is only touched again when the vital sign changes sides. */
+  function syncTraumaSigns() {
+    const num = id => ($(id) && !isOutOfRange(id, $(id).value) ? toNumberOrNull($(id).value) : null);
+    const sbp = num('systolicBp'), rr = num('respRate'), age = num('age');
+    /* Under 90 is ordinary for a small child, so it is left to the crew there. */
+    const now = { sbp_under_90: sbp !== null && sbp < 90 && !(age !== null && age < 10), rr_abnormal: rr !== null && (rr < 10 || rr > 29) };
+    let changed = false;
+    Object.keys(now).forEach(k => {
+      if (now[k] === !!state.autoCrit[k]) return;
+      state.autoCrit[k] = now[k];
+      const list = state.trauma.criteria, i = list.indexOf(k);
+      if (now[k] && i === -1) { list.push(k); changed = true; }
+      if (!now[k] && i !== -1) { list.splice(i, 1); changed = true; }
+      const chip = $('traumaChips') && $('traumaChips').querySelector('[data-crit="' + k + '"]');
+      if (chip) chip.classList.toggle('is-on', list.indexOf(k) !== -1);
+    });
+    if (changed) paintScreens();
+  }
+
   function readVitals() {
     const out = {};
     VITAL_FIELDS.forEach(([inputId]) => {
@@ -684,10 +705,10 @@ function boot(win, doc) {
   }
 
   VITAL_FIELDS.forEach(([inputId, chipId]) => {
-    on($(inputId), 'input', () => { paintVital(inputId, chipId); paintBpSummary(); refreshNeeds(); });
+    on($(inputId), 'input', () => { paintVital(inputId, chipId); paintBpSummary(); syncTraumaSigns(); refreshNeeds(); });
   });
 
-  function repaintAllVitals() { VITAL_FIELDS.forEach(([i, c]) => paintVital(i, c)); paintBpSummary(); }
+  function repaintAllVitals() { VITAL_FIELDS.forEach(([i, c]) => paintVital(i, c)); paintBpSummary(); syncTraumaSigns(); }
 
   /* The two readings stay separate everywhere that matters; this is the one
      chip that speaks for the pair, because a clinician reads 82/50 as a
@@ -1180,7 +1201,42 @@ function boot(win, doc) {
     outbox.clear(); renderOutbox(); closeOverlay('outboxOverlay'); renderHome();
   });
 
+  /* ── Cancel an alert that is still waiting ───────────────────────────── */
+  function paintCancel(status) {
+    const waiting = status === 'PENDING' && !!state.activeCaseCode;
+    if ($('cancelAlertBtn')) $('cancelAlertBtn').hidden = !waiting || !$('cancelAsk').hidden;
+    if (!waiting && $('cancelAsk')) $('cancelAsk').hidden = true;
+  }
+  function askCancel(open) {
+    $('cancelAsk').hidden = !open; $('cancelAlertBtn').hidden = open; $('cancelAskState').hidden = true;
+    $(open ? 'cancelNoBtn' : 'cancelAlertBtn').focus();
+    if (open) $('cancelAsk').scrollIntoView({ block: 'nearest' });
+  }
+  on($('cancelAlertBtn'), 'click', () => askCancel(true));
+  on($('cancelNoBtn'), 'click', () => askCancel(false));
+  on($('cancelYesBtn'), 'click', async () => {
+    const code = state.activeCaseCode, btn = $('cancelYesBtn'), say = $('cancelAskState');
+    if (!code) return;
+    btn.disabled = true; say.hidden = true;
+    try {
+      const body = await cancelAlert(fetcher, env.apiRoot, code, crewTokenFor(code));
+      if (code === state.activeCaseCode) { applyStatus(body); renderHome(); }
+      toast('Alert cancelled');
+    } catch (e) {
+      /* Too late: a hospital accepted first. Show that instead. */
+      const now = e && e.body && e.body.case;
+      if (e && e.status === 409 && now) {
+        if (code === state.activeCaseCode) applyStatus(now);
+        toast(now.status === 'ACCEPTED' ? 'Not cancelled: a hospital has already accepted this patient' : 'This alert has already ended');
+      } else {
+        say.textContent = e && e.network ? 'No signal. The alert is NOT cancelled. Try again.' : 'The alert is NOT cancelled. Try again.';
+        say.hidden = false;
+      }
+    } finally { btn.disabled = false; }
+  });
+
   function updateStatusChip(body) {
+    paintCancel(body && body.status);
     const chip = $('statusChip');
     const text = $('statusChipText');
     const accepted = $('acceptedBox');
@@ -1477,6 +1533,10 @@ function boot(win, doc) {
     return TURN[step.modifier] || '↑';
   }
   function hereFor(d) { return state.lastFix || (d && d.from) || null; }
+  /* Before the first GPS fix the only position known is where the alert was
+     sent from. That is good enough to draw the map, but it is not where the
+     ambulance is: no "you are X away" and no arrival from it. */
+  function measuredHere(d) { return state.lastFix || (d && d.from && d.from.source === 'gps' ? d.from : null); }
   function paintNav() {
     const d = nav.data; if (!d) return;
     const r = d.route, here = hereFor(d);
@@ -1485,8 +1545,9 @@ function boot(win, doc) {
     let etaMin = d.live && d.live.live_eta_minutes != null ? d.live.live_eta_minutes : (r ? Math.max(1, Math.round(r.duration_s / 60)) : (d.live ? d.live.est_eta_minutes : null));
     /* No road route and nobody tracking us (a fallback hospital): a city-speed guess beats a dash. */
     if (etaMin == null && remainingM != null) etaMin = Math.max(1, Math.round(remainingM * 1.3 / 1000 / 25 * 60));
-    setT('navRemain', formatDistance(remainingM) + (r ? ' by road' : ''));
-    setT('navEta', etaMin != null ? etaMin + ' min' : '—');
+    const placed = !!measuredHere(d);
+    setT('navRemain', (placed || remainingM == null ? '' : '≈ ') + formatDistance(remainingM) + (r ? ' by road' : ''));
+    setT('navEta', etaMin != null ? (placed ? '' : '≈ ') + etaMin + ' min' : '—');
     /* Keep the status tile in step with the route: the crew's typed ETA is only a first guess. */
     if (etaMin != null) setT('activeEta', etaMin + ' min');
     setT('navArrive', etaMin != null ? new Date(Date.now() + etaMin * 60000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—');
@@ -1494,7 +1555,7 @@ function boot(win, doc) {
     if (steps) steps.innerHTML = r && r.steps ? r.steps.map(st => '<li><span class="nav-glyph" aria-hidden="true">' + turnGlyph(st) + '</span><span>' + escapeHtml(st.instruction) + '</span><small>' + escapeHtml(formatDistance(st.distance_m)) + '</small></li>').join('') : '';
     const box = $('navStepsBox'); if (box) box.hidden = !(r && r.steps && r.steps.length);
     const note = $('navNote');
-    if (note) note.textContent = r ? 'Route on OpenStreetMap roads, updated as you drive. ' + (d.hospital && d.hospital.source === 'desk' ? 'Ends at the ER desk’s location.' : 'Ends at the hospital’s address.')
+    if (note) note.textContent = !placed ? 'No GPS yet. Distance and time are counted from where the alert was sent.' : r ? 'Route on OpenStreetMap roads, updated as you drive. ' + (d.hospital && d.hospital.source === 'desk' ? 'Ends at the ER desk’s location.' : 'Ends at the hospital’s address.')
       : 'Road route unavailable — the line shows the direction to the hospital.';
     const hh = d.hospital || {};
     if (hh.lat != null && hh.lng != null) { const n = $('navBtn'); if (n) { n.setAttribute('href', mapsUrl(hh.lat, hh.lng)); n.hidden = false; } }
@@ -1506,12 +1567,12 @@ function boot(win, doc) {
   }
   function paintNavPosition() {
     const d = nav.data; if (!d) return;
-    const here = hereFor(d), r = d.route;
-    maybeArriving(d, here);
-    const nx = r ? nextStep(r.steps, here) : null;
+    const here = hereFor(d), r = d.route, placed = measuredHere(d);
+    maybeArriving(d, placed);
+    const nx = r && placed ? nextStep(r.steps, here) : null;
     const setT = (id, v) => { const el = $(id); if (el) el.textContent = v; };
     if (nx) { setT('navNextDist', formatDistance(nx.metres)); setT('navNextText', nx.step.instruction); setT('navTurnIcon', turnGlyph(nx.step)); }
-    else { setT('navNextDist', here && d.hospital ? formatDistance(metres(here, d.hospital)) : '—'); setT('navNextText', 'Head to ' + ((d.hospital && d.hospital.name) || 'the hospital')); setT('navTurnIcon', '↑'); }
+    else { setT('navNextDist', placed && d.hospital ? formatDistance(metres(placed, d.hospital)) : placed ? '—' : 'Waiting for GPS'); setT('navNextText', 'Head to ' + ((d.hospital && d.hospital.name) || 'the hospital')); setT('navTurnIcon', '↑'); }
     if (nav.map && nav.layers && here) {
       nav.layers.me.setLatLng([here.lat, here.lng]);
       /* Follow the ambulance, unless the crew has just moved the map by hand. */
@@ -1678,6 +1739,7 @@ function boot(win, doc) {
     }
     paintFamily();
     paintHandover();
+    if ($('arrivingOverlay') && !$('arrivingOverlay').hidden) paintArriving();
   }
   function takeExtras(ex, fromSocket) {
     if (!ex) return;
@@ -1902,16 +1964,21 @@ function boot(win, doc) {
     const m = metres(here, d.hospital);
     if (m == null || m > 300) return;
     state.arrivingShown[code] = true;
+    const title = $('arrTitle'); if (title) title.textContent = d.hospital.name || 'the hospital';
+    paintArriving();
+    openOverlay('arrivingOverlay');
+    if (win.navigator && win.navigator.vibrate) { try { win.navigator.vibrate([300, 100, 300]); } catch (_) {} }
+  }
+  /* Where to go inside. The ER often assigns the bay in the last minute, so
+     this is painted again whenever the shared details change. */
+  function paintArriving() {
     const x = state.extras || {};
     const setT = (id, v) => { const el = $(id); if (el) el.textContent = v; };
-    setT('arrTitle', d.hospital.name || 'the hospital');
     setT('arrBay', x.bay || 'ER entrance');
     setT('arrTeams', (x.teams || []).length ? 'Waiting: ' + x.teams.map(t => t.label).join(' · ') : '');
     const PREPL = { resus: 'Resus bay', ct: 'CT warned', blood: 'Blood', cath: 'Cath lab', ventilator: 'Ventilator', theatre: 'Theatre', specialist: 'Specialist' };
     const prep = Object.keys(x.prep || {}).map(k => PREPL[k] || k);
     setT('arrPrep', prep.length ? 'Ready: ' + prep.join(' · ') : '');
-    openOverlay('arrivingOverlay');
-    if (win.navigator && win.navigator.vibrate) { try { win.navigator.vibrate([300, 100, 300]); } catch (_) {} }
   }
 
   /* v9.8 — voice. The phone's own speech recogniser (Android, through the
@@ -2817,6 +2884,10 @@ function boot(win, doc) {
         recordCase(last.response, last.entry.payload, 'PENDING');
         startPolling(last.response.id);
         followCase(last.response.id);
+        /* Show the case that just went out, unless the crew has already begun
+           the next patient: then it waits on the Home screen. */
+        const busy = state.view === 'new' && (state.selected.caseTypeId !== null || state.touched.age || state.touched.gender);
+        if (!busy) { if (state.view === 'new') showView('home'); closeOverlay('outboxOverlay'); openSuccess(last.response, last.entry.payload); }
       }
     } catch (_) { /* still no signal */ }
     renderOutbox();
@@ -3033,7 +3104,7 @@ function boot(win, doc) {
     state.lastClientRequestId = null;
     state.fastEd = { armGrade: 1, speechGrade: 1, eye: 0, neglect: 0 };
     state.cardiac = { stemi: 'unknown', rosc: false, chestPain: false };
-    state.trauma = { criteria: [] };
+    state.trauma = { criteria: [] }; state.autoCrit = {};
     state.handover = { ago: null, treatment: [] };
     ['mechanism', 'injuries', 'burnsPct', 'familyPhone'].forEach(id => { const el = $(id); if (el) el.value = ''; });
     $$('#agoChips .chip, #treatChips .chip, #traumaChips .chip').forEach(c => c.classList.remove('is-on'));

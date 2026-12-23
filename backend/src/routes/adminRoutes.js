@@ -35,6 +35,7 @@ const tracking = require('../services/trackingService');
 const deskLocation = require('../services/deskLocationService');
 const { hospitalEnd } = require('../services/broadcastService');
 const ambulances = require('../services/ambulanceService');
+const { currentPriority } = require('../services/triage');
 
 router.use(requireAuth(['SUPER_ADMIN']));
 
@@ -71,8 +72,8 @@ router.post('/accounts/activation-codes', async (req, res, next) => {
     if (chosen.error) return res.status(chosen.error.status).json(chosen.error.body);
     const result = await auth.createPendingForAll(req.account, chosen.hospitals);
     if (!result.ok) return send(res, result);
-    audit.record('ADMIN', 'ACTIVATION_CODES_ISSUED', { count: result.created.length, skipped: result.skipped, by: req.account.username }, { kind: 'admin' });
-    res.status(201).json({ success: true, skipped: result.skipped, created: result.created.map(r => ({
+    audit.record('ADMIN', 'ACTIVATION_CODES_ISSUED', { count: result.created.length, skipped: result.skipped, unplaced: result.unplaced, by: req.account.username }, { kind: 'admin' });
+    res.status(201).json({ success: true, skipped: result.skipped, unplaced: result.unplaced, created: result.created.map(r => ({
       account_id: r.account.account_id, hospital_id: r.account.hospital_id, hospital: r.hospital ? r.hospital.name : null,
       district: r.hospital ? r.hospital.district : null, state: r.hospital ? r.hospital.state : null,
       phone: r.hospital ? r.hospital.contact : null, activation_code: r.activation_code, expires_at: r.expires_at })) });
@@ -156,7 +157,7 @@ router.get('/capacity-map', async (req, res, next) => {
     const hospitals = ids.map(id => directory.get(id)).filter(Boolean).map(h => {
       const c = capacity.get(h.hospital_id);
       const age = c ? capacity.minutesSince(c.updated_at) : null;
-      const stale = !c || age == null || age > 120;
+      const stale = !c || age == null || age > 120 || c.resus_bays_available == null;
       const state = c && c.diversion_active ? 'diversion' : (stale ? 'unknown' : ((c.resus_bays_available | 0) > 0 ? 'open' : 'full'));
       return { hospital_id: h.hospital_id, name: h.name, district: h.district || null, lat: h.lat, lng: h.lng, state,
         capacity: c || null, minutes_since_update: age, capabilities: profile.capabilitiesOf(h.hospital_id) };
@@ -182,7 +183,7 @@ async function dataQuality() {
   }
   const week = 7 * 86400000, now = Date.now();
   for (const a of accounts) {
-    if (a.role === 'HOSPITAL' && a.status === 'PENDING' && a.created_at && now - new Date(a.created_at).getTime() > week) {
+    if (a.role === 'HOSPITAL_STAFF' && a.status === 'PENDING' && a.created_at && now - new Date(a.created_at).getTime() > week) {
       const h = directory.get(a.hospital_id); add('info', 'activation', (h ? h.name : 'Hospital #' + a.hospital_id) + ': login not activated after 7 days.', { hospital_id: a.hospital_id });
     }
   }
@@ -202,7 +203,7 @@ router.get('/arrivals', async (req, res, next) => {
     const records = typeof store.listRange === 'function' ? await store.listRange(new Date(from - 86400000), new Date(Date.now() + 60000)) : await store.listAll(2000);
     const rows = records.filter(r => r.arrived_at && Date.parse(r.arrived_at) >= from).map(r => {
       const w = (r.targets || []).find(t => Number(t.hospital_id) === Number(r.accepted_hospital_id)) || {};
-      return { case_code: r.case_code, chief_complaint: r.chief_complaint, priority: r.priority_now || r.priority, hospital: w.name || null,
+      return { case_code: r.case_code, chief_complaint: r.chief_complaint, priority: currentPriority(r), hospital: w.name || null,
         ambulance: (r.ambulance && r.ambulance.registration) || r.ambulance_id || null, arrived_at: r.arrived_at,
         offload_minutes: r.handover_at ? Math.round((Date.parse(r.handover_at) - Date.parse(r.arrived_at)) / 6000) / 10 : null };
     }).sort((a, b) => Date.parse(b.arrived_at) - Date.parse(a.arrived_at));
@@ -389,6 +390,7 @@ router.post('/directory/bulk', async (req, res, next) => {
 router.post('/directory', async (req, res, next) => {
   try {
     const r = await directory.createHospital(req.body);
+    if (r.ok) r.hospital = directoryRow(r.hospital, await loginStates());
     if (r.ok) audit.record('ADMIN', 'HOSPITAL_ADDED', { hospital_id: r.hospital.hospital_id, name: r.hospital.name, by: req.account.username }, { kind: 'admin' });
     send(res.status(r.ok ? 201 : r.status), r);
   } catch (err) { next(err); }
@@ -407,6 +409,7 @@ router.get('/directory/:id', async (req, res, next) => {
 router.put('/directory/:id', async (req, res, next) => {
   try {
     const r = await directory.updateHospital(req.params.id, req.body);
+    if (r.ok) r.hospital = directoryRow(r.hospital, await loginStates());
     if (r.ok && r.changed.length) audit.record('ADMIN', 'HOSPITAL_EDITED', { hospital_id: r.hospital.hospital_id, name: r.hospital.name, changed: r.changed, by: req.account.username }, { kind: 'admin' });
     send(res, r);
   } catch (err) { next(err); }
@@ -447,6 +450,7 @@ router.get('/catalogue/states', (req, res) => res.json({ success: true, states: 
    from, where each accepted ambulance is now and where it is going, and the
    hospitals that can receive cases. Patient details stay with the hospitals. */
 /* ── v10: mass-casualty incidents, fleet, accountability, surge forecast ── */
+const changes = require('../services/changeFeed');
 const incidents = require('../services/incidentService');
 const network = require('../services/networkService');
 const pushSvc = require('../services/pushService');
@@ -486,6 +490,11 @@ router.post('/incidents/:id/close', async (req, res, next) => {
     if (r.ok) audit.record('ADMIN', 'INCIDENT_CLOSED', { incident_id: req.params.id, by: req.account.username }, { kind: 'admin' });
     answer(res, r);
   } catch (e) { next(e); }
+});
+/* Waits (up to 25 s) until something changes in any case, bed count or
+   incident, so the open board repaints at once instead of on a timer. */
+router.get('/incidents/changes', async (req, res, next) => {
+  try { res.json(Object.assign({ success: true }, await changes.wait(req.query.since, req))); } catch (e) { next(e); }
 });
 router.get('/incidents/:id/board', async (req, res, next) => {
   try {
@@ -562,7 +571,7 @@ router.get('/live', async (req, res, next) => {
     const cases = recent.map(r => {
       const winner = r.accepted_hospital_id ? r.targets.find(t => t.hospital_id === r.accepted_hospital_id) || null : null;
       const row = {
-        case_code: r.case_code, status: r.status, priority: r.priority, chief_complaint: r.chief_complaint,
+        case_code: r.case_code, status: r.status, priority: currentPriority(r), chief_complaint: r.chief_complaint,
         created_at: r.created_at, accepted_at: r.accepted_at, arrived_at: r.arrived_at,
         hospitals_notified: r.targets.length,
         accepted_by: winner ? winner.name : null,
@@ -606,7 +615,7 @@ router.get('/ambulances', async (req, res, next) => {
       if (!c) { u.current_case = null; continue; }
       const winner = c.accepted_hospital_id ? c.targets.find(t => t.hospital_id === c.accepted_hospital_id) : null;
       const live = c.status === 'ACCEPTED' ? tracking.snapshot(c.case_code) : {};
-      u.current_case = { case_code: c.case_code, status: c.status, priority: c.priority, chief_complaint: c.chief_complaint,
+      u.current_case = { case_code: c.case_code, status: c.status, priority: currentPriority(c), chief_complaint: c.chief_complaint,
         hospital: winner ? winner.name : null, remaining_distance_km: live.distance_km == null ? null : Math.round(live.distance_km * 10) / 10 };
     }
     res.json({ success: true, ambulances: units, vehicle_types: ambulances.VEHICLE_TYPES,

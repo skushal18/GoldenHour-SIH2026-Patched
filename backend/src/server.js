@@ -172,7 +172,8 @@ app.get('/health', async (req, res) => {
     env: security.envName(),
     store,
     store_healthy: storeHealthy,
-    database: pool && pool.settings ? { host: pool.settings.host, name: pool.settings.database } : null,
+    /* Public page: say that a database is in use, never where it is. */
+    database: !!(pool && pool.settings),
     desk_auth: security.deskAuthMode(),
     hackathon_mode: hospitalsConfig.HACKATHON_MODE,
     directory_hospitals: directory.count(),

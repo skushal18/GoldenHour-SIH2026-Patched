@@ -83,9 +83,11 @@ function createMemoryAccounts() {
       return out;
     },
     async list() { return Array.from(rows.values()).map(clone).sort((a, b) => a.account_id - b.account_id); },
+    /* Hospitals somebody can answer for: a login that is on AND has been used.
+       One nobody ever signed in to would only make a crew wait. */
     async activeHospitalIds() {
       const ids = new Set();
-      for (const a of rows.values()) if (a.role === 'HOSPITAL_STAFF' && a.status === 'ACTIVE' && a.hospital_id) ids.add(a.hospital_id);
+      for (const a of rows.values()) if (a.role === 'HOSPITAL_STAFF' && a.status === 'ACTIVE' && a.last_login_at && a.hospital_id) ids.add(a.hospital_id);
       return Array.from(ids);
     },
     async create(fields) {
@@ -185,7 +187,7 @@ function createMysqlAccounts(pool) {
     },
     async list() { const [r] = await pool.query('SELECT * FROM accounts ORDER BY account_id'); return r.map(hydrate); },
     async activeHospitalIds() {
-      const [r] = await pool.query("SELECT DISTINCT hospital_id FROM accounts WHERE role='HOSPITAL_STAFF' AND status='ACTIVE' AND hospital_id IS NOT NULL");
+      const [r] = await pool.query("SELECT DISTINCT hospital_id FROM accounts WHERE role='HOSPITAL_STAFF' AND status='ACTIVE' AND last_login_at IS NOT NULL AND hospital_id IS NOT NULL");
       return r.map(x => Number(x.hospital_id));
     },
     async create(f) {

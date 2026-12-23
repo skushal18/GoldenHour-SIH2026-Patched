@@ -92,12 +92,12 @@ const TABLES = {
   )`,
   hospital_capacity: `CREATE TABLE IF NOT EXISTS hospital_capacity (
     hospital_id INT PRIMARY KEY,
-    resus_bays_available INT NOT NULL DEFAULT 0,
-    ventilators_available INT NOT NULL DEFAULT 0,
-    ct_available TINYINT(1) NOT NULL DEFAULT 1,
-    ot_available TINYINT(1) NOT NULL DEFAULT 1,
-    blood_available TINYINT(1) NOT NULL DEFAULT 1,
-    cathlab_available TINYINT(1) NOT NULL DEFAULT 1,
+    resus_bays_available INT NULL,
+    ventilators_available INT NULL,
+    ct_available TINYINT(1) NULL,
+    ot_available TINYINT(1) NULL,
+    blood_available TINYINT(1) NULL,
+    cathlab_available TINYINT(1) NULL,
     diversion_active TINYINT(1) NOT NULL DEFAULT 0,
     updated_at DATETIME NOT NULL
   )`,
@@ -280,6 +280,13 @@ const ADDED_COLUMNS = [
 const CHANGED_COLUMNS = [
   ['accounts', 'username', 'VARCHAR(64) NULL', c => c.IS_NULLABLE === 'YES'],
   ['accounts', 'password_hash', 'VARCHAR(100) NULL', c => c.IS_NULLABLE === 'YES'],
+  /* What a desk has not reported is NULL, not "0 beds" or "CT available". */
+  ['hospital_capacity', 'resus_bays_available', 'INT NULL', c => c.IS_NULLABLE === 'YES'],
+  ['hospital_capacity', 'ventilators_available', 'INT NULL', c => c.IS_NULLABLE === 'YES'],
+  ['hospital_capacity', 'ct_available', 'TINYINT(1) NULL', c => c.IS_NULLABLE === 'YES'],
+  ['hospital_capacity', 'ot_available', 'TINYINT(1) NULL', c => c.IS_NULLABLE === 'YES'],
+  ['hospital_capacity', 'blood_available', 'TINYINT(1) NULL', c => c.IS_NULLABLE === 'YES'],
+  ['hospital_capacity', 'cathlab_available', 'TINYINT(1) NULL', c => c.IS_NULLABLE === 'YES'],
   ['accounts', 'status', "ENUM('PENDING','ACTIVE','DISABLED') NOT NULL DEFAULT 'ACTIVE'", c => /'PENDING'/.test(c.COLUMN_TYPE)],
 ];
 

@@ -94,6 +94,14 @@ check("a browser served by the backend auto-detects it", function () {
   assert.strictEqual(r.demo, false);
 });
 
+check("a browser served by a local server talks to it, not to the APK's built-in address", async function () {
+  var env = await import("../src/modules/env.js");
+  var at = function (url, capacitor) { return env.resolveEnvironment({ config: { SERVER_BASE: "https://live.example.org" }, location: new URL(url), capacitor: capacitor }).apiRoot; };
+  assert.strictEqual(at("http://192.168.1.100:5000/ambulance/"), "http://192.168.1.100:5000/api/v1");
+  assert.strictEqual(at("https://localhost/", true), "https://live.example.org/api/v1");
+  assert.strictEqual(at("https://localhost/ambulance/", true), "https://live.example.org/api/v1");
+});
+
 check("index.html opened straight off disk runs in demo mode", function () {
   var r = boot({ url: "file:///tmp/index.html" });
   assert.strictEqual(r.demo, true);

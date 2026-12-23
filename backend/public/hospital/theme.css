@@ -838,3 +838,11 @@ h1, h2, h3 { font-family: var(--font-head); }
 .dev-card { text-align: center; } .dev-facts { display: grid; margin: 0; text-align: left; border-top: 1px solid var(--line); }
 .dev-facts div { display: flex; justify-content: space-between; gap: 16px; padding: 10px 2px; border-bottom: 1px solid var(--line); font-size: 14.5px; } .dev-facts dt { color: var(--slate); } .dev-facts dd { margin: 0; font-weight: 600; color: var(--navy); text-align: right; overflow-wrap: anywhere; }
 @media (prefers-reduced-motion: reduce) { .dev-wait i { animation: none; opacity: .5; } }
+
+/* A video call sits above the hospital panel and moves it down, so the bed
+   counts stay in view and in reach while the desk talks to the crew. */
+@media (min-width: 1100px) {
+  .call-panel { top: 92px; bottom: auto; right: 24px; width: 336px; }
+  .call-panel:not([hidden]) ~ .board .board-side { margin-top: 90px; top: 384px; max-height: calc(100vh - 400px); }
+}
+@media (max-width: 1099px) { .call-panel:not([hidden]) ~ .board { padding-bottom: 340px; } }

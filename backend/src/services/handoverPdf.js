@@ -74,7 +74,7 @@ function build(c, ex, sigs, meta) {
     const human = k => String(k).replace(/_/g, ' ');
 
     /* Case */
-    const prio = c.priority || '—', now = (c.extras_priority_now || c.priority_now || prio);
+    const prio = c.priority || '—', now = (c.priority_now || prio);
     doc.font('Helvetica-Bold').fontSize(15).fill(NAVY).text(t(c.chief_complaint || 'Emergency'), 42, doc.y);
     doc.font('Helvetica-Bold').fontSize(10).fill(PRIO[prio] || NAVY).text('Priority at alert: ' + prio + (now !== prio ? '   ·   at handover: ' + now : ''));
     section('Who and when');
@@ -94,7 +94,7 @@ function build(c, ex, sigs, meta) {
       ['Age', p.age == null ? 'Unknown' : p.age], ['Sex', sex || 'Unknown'],
       ['Consciousness', p.consciousness], ['Blood pressure', v.systolic_bp ? v.systolic_bp + '/' + (v.diastolic_bp || '?') + ' mmHg' : '—'],
       ['Heart rate', v.heart_rate ? v.heart_rate + ' /min' : '—'], ['SpO2', v.spo2 ? v.spo2 + ' %' : '—'],
-      ['Respiratory rate', v.respiratory_rate ? v.respiratory_rate + ' /min' : '—'], ['Blood glucose', v.blood_glucose ? v.blood_glucose + ' mg/dL' : '—'],
+      ['Respiratory rate', v.resp_rate ? v.resp_rate + ' /min' : '—'], ['Blood glucose', v.glucose ? v.glucose + ' mg/dL' : '—'],
     ]);
     const flags = Object.keys(c.critical_flags || {}).filter(k => c.critical_flags[k]);
     if (flags.length) line('Critical signs: ' + t(flags.map(human).join(', ')), RED);

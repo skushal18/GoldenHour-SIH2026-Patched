@@ -87,6 +87,7 @@ async function main() {
   });
   await check('an ER desk signs in at the public door', async () => {
     const id = (await call(PRIV, 'GET', '/api/v1/admin/directory?q=victoria%20hospital&state=Karnataka', null, token)).body.hospitals[0].hospital_id;
+    assert.strictEqual((await call(PRIV, 'PUT', '/api/v1/admin/directory/' + id, { lat: 12.9634, lng: 77.5743 }, token)).status, 200);
     const made = await call(PRIV, 'POST', '/api/v1/admin/accounts', { hospital_id: id, username: 'desk.one' }, token);
     assert.ok(made.status < 300, JSON.stringify(made.body));
     const p = await login(PUB, 'desk.one', made.body.temporary_password || made.body.password);

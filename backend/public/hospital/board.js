@@ -26,7 +26,9 @@
          reported location), the last fix this screen sent, and which cases
          have already been announced as arriving. */
       here: null, sentFix: null, geoWatch: null, geoError: null, near: {},
-      capacity: { resus_bays_available: 0, ventilators_available: 0, ct_available: true, ot_available: true, blood_available: true, cathlab_available: true, diversion_active: false, updated_at: null },
+      declining: {},
+      /* Unknown until this hospital says so: never announced as free. */
+      capacity: { resus_bays_available: null, ventilators_available: null, ct_available: null, ot_available: null, blood_available: null, cathlab_available: null, diversion_active: false, updated_at: null },
       sound: cfg.ENABLE_SOUND !== false, audio: null, started: false,
       /* The central live map (v9): one map for every case, fed by the same
          data as the cards; `selected` is the case the desk is looking at. */
@@ -73,15 +75,17 @@
     }).join('') + '</div>';
   }
 
+  /* true, false, or null where the hospital has not said. */
+  function known(c, k) { return c && c[k] != null ? !!c[k] : null; }
   function needsHtml(card) {
     var n = card.needs, c = card.capacity;
     if (!n) return '';
     var items = [
-      ['Ventilator', n.needs_ventilator, c ? (c.ventilators_available | 0) > 0 : null, c ? (c.ventilators_available | 0) + ' free' : ''],
-      ['Blood', n.needs_blood, c ? !!c.blood_available : null, ''],
-      ['CT', n.needs_imaging, c ? !!c.ct_available : null, ''],
-      ['Theatre', n.needs_ot, c ? !!c.ot_available : null, ''],
-      ['Cath lab', n.needs_cathlab, c ? !!c.cathlab_available : null, ''],
+      ['Ventilator', n.needs_ventilator, c && c.ventilators_available != null ? c.ventilators_available > 0 : null],
+      ['Blood', n.needs_blood, known(c, 'blood_available')],
+      ['CT', n.needs_imaging, known(c, 'ct_available')],
+      ['Theatre', n.needs_ot, known(c, 'ot_available')],
+      ['Cath lab', n.needs_cathlab, known(c, 'cathlab_available')],
     ].filter(function (x) { return x[1]; });
     if (!items.length) return '';
     return '<div class="chips"><span class="lead">Will need</span>' + items.map(function (x) {
@@ -95,11 +99,11 @@
     var n = card.needs || {}, c = card.capacity;
     if (!c) return [];
     var out = [];
-    if (n.needs_ventilator && (c.ventilators_available | 0) === 0) out.push('ventilator');
-    if (n.needs_blood && !c.blood_available) out.push('blood');
-    if (n.needs_imaging && !c.ct_available) out.push('CT');
-    if (n.needs_ot && !c.ot_available) out.push('theatre');
-    if (n.needs_cathlab && !c.cathlab_available) out.push('cath lab');
+    if (n.needs_ventilator && c.ventilators_available === 0) out.push('ventilator');
+    if (n.needs_blood && known(c, 'blood_available') === false) out.push('blood');
+    if (n.needs_imaging && known(c, 'ct_available') === false) out.push('CT');
+    if (n.needs_ot && known(c, 'ot_available') === false) out.push('theatre');
+    if (n.needs_cathlab && known(c, 'cathlab_available') === false) out.push('cath lab');
     return out;
   }
 
@@ -150,8 +154,14 @@
     var i = card && card.incident; if (!i) return '';
     return '<span class="mci-tag" title="Mass-casualty incident ' + esc(i.incident_id) + '">MCI · ' + esc(i.name) + (i.triage ? ' · ' + esc(TRIAGE_WORD[i.triage] || i.triage) : '') + '</span>';
   }
-  function prioPill(p) {
-    var word = { RED: 'RED · CRITICAL', AMBER: 'AMBER · URGENT', GREEN: 'GREEN · STABLE' }[p || 'GREEN'];
+  /* "Stable" is a finding: without a single vital sign nobody has found it yet. */
+  function noVitals(card) {
+    var v = card && card.patient && card.patient.vitals || {};
+    return !['systolic_bp', 'heart_rate', 'resp_rate', 'spo2'].some(function (k) { return v[k] != null && v[k] !== ''; });
+  }
+  function prioPill(card) {
+    var p = card.priority;
+    var word = { RED: 'RED · CRITICAL', AMBER: 'AMBER · URGENT', GREEN: noVitals(card) ? 'GREEN · NO VITALS YET' : 'GREEN · STABLE' }[p || 'GREEN'];
     return '<span class="prio prio-' + esc(p || 'GREEN') + '">' + word + '</span>';
   }
 
@@ -296,7 +306,7 @@
     var eta = card.eta_minutes != null ? card.eta_minutes + ' min' : '—';
     var dist = card.distance_km != null ? card.distance_km.toFixed(1) + ' km' : '';
     return '' +
-      '<div class="case-top">' + prioPill(card.priority) + incidentTag(card) +
+      '<div class="case-top">' + prioPill(card) + incidentTag(card) +
         '<div class="titles"><h3>' + esc(card.chief_complaint || 'Emergency') + '</h3><span class="sub">' + subline(card) + '</span></div>' +
         '<div class="eta"><b>' + esc(eta) + '</b><span>' + esc(dist) + (dist ? ' · ' : '') + '<span class="countdown" data-expires="' + esc(card.expires_at || '') + '">' + esc(countdown(card.expires_at)) + '</span></span></div>' +
       '</div>' +
@@ -428,7 +438,7 @@
     var end = hospitalPoint(card);
     var distNote = end && end.source === 'desk' ? 'straight line to this screen' : 'straight line to hospital address';
     return '' +
-      '<div class="case-top">' + prioPill(card.priority) + incidentTag(card) +
+      '<div class="case-top">' + prioPill(card) + incidentTag(card) +
         '<div class="titles"><h3>' + esc(card.chief_complaint || 'Emergency') + '</h3><span class="sub">' + subline(card, 'accepted ' + esc(GH.timeOf(card.accepted_at))) + '</span></div>' +
       '</div>' +
       stepperHtml(card) +
@@ -484,7 +494,13 @@
 
     var keep = {};
     var pl = $('#pendingList'), al = $('#activeList');
-    pend.forEach(function (c) { var el = ensureEl(c, 'pending'); $('.body', el).innerHTML = pendingBody(c); pl.appendChild(el); keep[c.case_code] = 1; updateMap(c, 'pending'); });
+    pend.forEach(function (c) {
+      var el = ensureEl(c, 'pending'), going = state.declining[c.case_code];
+      el.classList.toggle('is-declined', !!going); pl.appendChild(el); keep[c.case_code] = 1;
+      /* Left alone while the undo bar runs, so it neither restarts nor loses the focus. */
+      if (going) { if (!$('.declined', el)) $('.body', el).innerHTML = declinedBody(c); return; }
+      $('.body', el).innerHTML = pendingBody(c); updateMap(c, 'pending');
+    });
     act.forEach(function (c) {
       var el = ensureEl(c, 'active');
       el.classList.toggle('case-arrived', c.status === 'ARRIVED');
@@ -802,8 +818,8 @@
 
   function loadCapacity() {
     return GH.api('/desk/capacity').then(function (b) {
+      /* Nothing reported yet stays that way until someone here enters it. */
       if (b.capacity) state.capacity = Object.assign(state.capacity, b.capacity);
-      else publishCapacity();      // first time: tell the network what we have
       paintCapacity();
     }).catch(function () {});
   }
@@ -990,32 +1006,35 @@
   function paintCapacity() {
     var c = state.capacity;
     $$('.stepper').forEach(function (s) {
-      var k = s.dataset.cap, n = c[k] | 0;
-      $('b', s).textContent = n;
+      var k = s.dataset.cap, n = c[k];
+      $('b', s).textContent = n == null ? '—' : n;
+      s.classList.toggle('is-unset', n == null);
       s.classList.toggle('is-zero', n === 0);
     });
-    $$('.toggle[data-flag]').forEach(function (t) { t.setAttribute('aria-pressed', c[t.dataset.flag] ? 'true' : 'false'); });
+    $$('.toggle[data-flag]').forEach(function (t) {
+      var v = c[t.dataset.flag];
+      t.setAttribute('aria-pressed', v ? 'true' : 'false'); t.classList.toggle('is-unset', v == null); t.classList.toggle('is-none', v === false);
+      if (v == null) t.title = 'Not reported yet'; else t.removeAttribute('title');
+    });
     var d = $('#divertBtn');
     d.classList.toggle('is-on', !!c.diversion_active);
     d.setAttribute('aria-pressed', c.diversion_active ? 'true' : 'false');
     d.textContent = c.diversion_active ? 'On diversion — end' : 'Go on diversion';
     $('#diversionBand').hidden = !c.diversion_active;
     $('#capUpdated').textContent = c.updated_at ? capSource(c) + 'updated ' + GH.ago(c.updated_at) : 'not reported yet';
-    setOps('statResus', c.updated_at ? (c.resus_bays_available | 0) : '—', c.updated_at && !(c.resus_bays_available | 0) ? 'is-warn' : '');
-    setOps('statVents', c.updated_at ? (c.ventilators_available | 0) : '—', c.updated_at && !(c.ventilators_available | 0) ? 'is-warn' : '');
+    setOps('statResus', c.resus_bays_available == null ? '—' : c.resus_bays_available, c.resus_bays_available === 0 ? 'is-warn' : '');
+    setOps('statVents', c.ventilators_available == null ? '—' : c.ventilators_available, c.ventilators_available === 0 ? 'is-warn' : '');
   }
-  var capTimer = null;
-  function publishCapacity(patch) {
+  /* Only what was touched is sent: the rest is still "not reported". */
+  var capTimer = null, capPatch = {};
+  function publishCapacity(field) {
+    capPatch[field] = state.capacity[field];
     clearTimeout(capTimer);
     capTimer = setTimeout(function () {
-      var body = patch || {
-        resus_bays_available: state.capacity.resus_bays_available | 0, ventilators_available: state.capacity.ventilators_available | 0,
-        ct_available: !!state.capacity.ct_available, ot_available: !!state.capacity.ot_available, blood_available: !!state.capacity.blood_available,
-        cathlab_available: !!state.capacity.cathlab_available, diversion_active: !!state.capacity.diversion_active,
-      };
+      var body = capPatch; capPatch = {};
       GH.api('/desk/capacity', { method: 'PUT', body: body })
-        .then(function (b) { if (b.capacity) { state.capacity = Object.assign(state.capacity, b.capacity); paintCapacity(); } })
-        .catch(function (e) { GH.toast('Capacity not saved — ' + e.message); });
+        .then(function (b) { if (b.capacity) { state.capacity = Object.assign(state.capacity, b.capacity, capPatch); paintCapacity(); } })
+        .catch(function (e) { GH.toast('Capacity not saved — ' + e.message); loadCapacity(); });
     }, 250);
   }
 
@@ -1026,10 +1045,10 @@
     if (step) {
       var k = step.closest('.stepper').dataset.cap;
       state.capacity[k] = Math.max(0, (state.capacity[k] | 0) + Number(step.dataset.delta));
-      paintCapacity(); publishCapacity(); return;
+      paintCapacity(); publishCapacity(k); return;
     }
     var tog = t.closest && t.closest('.toggle[data-flag]');
-    if (tog) { var f = tog.dataset.flag; state.capacity[f] = !state.capacity[f]; paintCapacity(); publishCapacity(); return; }
+    if (tog) { var f = tog.dataset.flag; state.capacity[f] = !state.capacity[f]; paintCapacity(); publishCapacity(f); return; }
     var shot = t.closest && t.closest('.shot');
     if (shot) { var img = $('img', shot); $('#lightboxImg').src = img.src; $('#lightboxImg').alt = img.alt; $('#lightbox').hidden = false; $('#lightboxClose').focus(); return; }
     var btn = t.closest && t.closest('[data-act]');
@@ -1040,7 +1059,8 @@
     }
     var code = btn.dataset.cc, act = btn.dataset.act;
     if (act === 'accept') return accept(code, btn);
-    if (act === 'decline') return decline(code, btn);
+    if (act === 'decline') return decline(code);
+    if (act === 'undo-decline') return undoDecline(code);
     if (act === 'arrived') return arrived(code);
     if (act === 'handover') return handover(code);
     if (act === 'timeline') return timeline(code);
@@ -1296,7 +1316,7 @@
       var capLine = function (h) {
         var c = h.capacity;
         if (!c) return 'capacity not reported';
-        return (c.diversion_active ? 'on diversion · ' : '') + (c.resus_bays_available | 0) + ' resus · ' + (c.ventilators_available | 0) + ' vent.';
+        return (c.diversion_active ? 'on diversion · ' : '') + (c.resus_bays_available == null ? '—' : c.resus_bays_available) + ' resus · ' + (c.ventilators_available == null ? '—' : c.ventilators_available) + ' vent.';
       };
       GH.openSheet('Transfer ' + code,
         '<p class="sub">Use this when your hospital accepted ' + esc(card ? (card.chief_complaint || 'this case') : 'this case') +
@@ -1348,11 +1368,32 @@
       refreshQueue();
     });
   }
-  function decline(code, btn) {
-    btn.disabled = true;
-    GH.api('/desk/decline/' + encodeURIComponent(code), { method: 'POST', body: {} })
-      .then(function () { delete state.pending[code]; paint(); })
-      .catch(function (e) { GH.toast('Could not decline: ' + e.message); btn.disabled = false; });
+  /* Declining cannot be taken back once the crew has been told, so the desk
+     gets a few seconds to undo a slip before it is sent. */
+  var UNDO_MS = 6000;
+  function decline(code) {
+    if (state.declining[code]) return;
+    state.declining[code] = { until: Date.now() + UNDO_MS, timer: setTimeout(function () { sendDecline(code); }, UNDO_MS) };
+    paint();
+    var undo = $('[data-act="undo-decline"][data-cc="' + code + '"]'); if (undo) undo.focus();
+  }
+  function undoDecline(code) {
+    var d = state.declining[code]; if (!d) return;
+    clearTimeout(d.timer); delete state.declining[code]; paint();
+  }
+  function sendDecline(code, leaving) {
+    var d = state && state.declining[code]; if (!d) return;
+    clearTimeout(d.timer);
+    GH.api('/desk/decline/' + encodeURIComponent(code), { method: 'POST', body: {}, keepalive: !!leaving })
+      .then(function () { delete state.declining[code]; delete state.pending[code]; paint(); })
+      .catch(function (e) { delete state.declining[code]; paint(); if (state.pending[code]) GH.toast('Could not decline: ' + e.message); });
+  }
+  /* Closing the page in those seconds: try to send it. If that fails the case
+     simply stays on offer, which is the safe way round. */
+  window.addEventListener('pagehide', function () { if (state) Object.keys(state.declining).forEach(function (code) { sendDecline(code, true); }); });
+  function declinedBody(card) {
+    return '<div class="declined"><span><b>Declined</b> <span class="mono">' + esc(card.case_code) + '</span> · ' + esc(card.chief_complaint || 'Emergency') + '</span>' +
+      '<button type="button" class="g-btn" data-act="undo-decline" data-cc="' + esc(card.case_code) + '">Undo</button><i class="declined-bar" aria-hidden="true"></i></div>';
   }
   function arrived(code) {
     var card = state.active[code];
@@ -1504,9 +1545,8 @@
 
   function timeline(code) {
     GH.api('/desk/timeline/' + encodeURIComponent(code)).then(function (d) {
-      var words = { BROADCAST_CREATED: 'Broadcast sent', ACCEPTED: 'Accepted', PATIENT_UPDATED: 'Crew updated the patient', POSITION: 'GPS position', DELAY_REPORTED: 'Delay reported', ARRIVED: 'Arrived', DECLINED: 'Declined', EXPIRED: 'Expired', CANCELLED: 'Cancelled' };
       var rows = (d.events || []).filter(function (e) { return e.event_type !== 'POSITION'; }).map(function (e) {
-        return '<div class="net-row"><span class="n">' + esc(words[e.event_type] || e.event_type) + '</span><span class="st st-off">' + esc(GH.timeOf(e.performed_at)) + '</span></div>';
+        return '<div class="net-row"><span class="n">' + esc(GH.eventWord(e.event_type)) + '</span><span class="st st-off">' + esc(GH.timeOf(e.performed_at)) + '</span></div>';
       }).join('');
       GH.openSheet('Timeline · ' + code, rows || '<p class="map-readout">No events recorded.</p>');
     }).catch(function (e) { GH.toast('Timeline unavailable — ' + e.message); });
@@ -1597,6 +1637,9 @@
     s.on('patient:updated', function (d) {
       var c = state.active[d.case_code] || state.pending[d.case_code];
       if (!c) return;
+      if (d.priority) c.priority = d.priority;
+      if (d.priority_now) c.priority_now = d.priority_now;
+      if (d.critical_flags) c.critical_flags = d.critical_flags;
       c.patient = d.patient; c.notes = d.notes; c.patient_history = d.patient_history || c.patient_history;
       paint(); GH.toast('Crew updated ' + d.case_code);
     });
@@ -1702,7 +1745,7 @@
       if (!state) return;
       var on = !state.capacity.diversion_active;
       if (on && !window.confirm('Put your hospital on diversion? Crews will still see your cases, marked as diverting.')) return;
-      state.capacity.diversion_active = on; paintCapacity(); publishCapacity();
+      state.capacity.diversion_active = on; paintCapacity(); publishCapacity('diversion_active');
     });
     $('#soundBtn').addEventListener('click', function () {
       if (!state) return;

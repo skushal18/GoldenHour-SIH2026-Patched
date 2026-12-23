@@ -140,10 +140,10 @@ npm run setup            # backend + app dependencies
 npm run demo             # in-memory server on http://localhost:5000
 ```
 
-The demo prints sign-ins for an administrator and two Bengaluru ER desks (`DEMO_PASSWORD` fixes them). Open `/admin` → **Ambulances** → register a vehicle, then open `/ambulance` and sign in with its code. `/hospital` is the ER desk.
+The demo prints sign-ins for an administrator and two Bengaluru ER desks (`DEMO_PASSWORD` fixes them). Open `/admin` → **Ambulances** → register a vehicle, then open `/ambulance` and sign in with its code. `/hospital` is the ER desk. Opened this way the app talks to your local server; the address in `app/www/config.js` is only for the Android app.
 
 ```bash
-npm test                 # design contrast · app (12 suites) · backend (32 suites)
+npm test                 # design contrast · app (12 suites) · backend (37 suites)
 ```
 
 Set `TEST_MYSQL_URL=mysql://user:pass@host/<db named *test*>` to run the MySQL suite too (CI runs MySQL 8.4).

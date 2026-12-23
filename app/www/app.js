@@ -1291,6 +1291,7 @@
 			const e = new Error(body.message || "Request failed (" + res.status + ")");
 			e.status = res.status;
 			e.reason = body.reason;
+			e.body = body;
 			throw e;
 		}
 		return body;
@@ -1352,6 +1353,10 @@
 	});
 	function sendCaseMessage(fetcher, apiRoot, caseCode, crewToken, text) {
 		return crewPost(fetcher, apiRoot + "/requests/" + encodeURIComponent(caseCode) + "/message", crewToken, { text });
+	}
+	/** The crew takes back an alert no hospital has accepted yet. */
+	function cancelAlert(fetcher, apiRoot, caseCode, crewToken) {
+		return crewPost(fetcher, apiRoot + "/requests/" + encodeURIComponent(caseCode) + "/cancel", crewToken, {});
 	}
 	/** v10: short-lived video-call relay credentials for this case's crew. */
 	function fetchIce(fetcher, apiRoot, caseCode, crewToken) {
@@ -3479,8 +3484,8 @@
 		const protocol = String(loc.protocol || "").toLowerCase();
 		const origin = loc.origin && loc.origin !== "null" ? String(loc.origin).replace(/\/+$/, "") : null;
 		const apiPath = cfg.API_PATH || "/api/v1";
-		const base = usableServerBase(cfg.SERVER_BASE);
 		const capacitor = !!opts.capacitor;
+		const base = !capacitor && !!origin && /^https?:$/.test(protocol) && /^\/ambulance(\/|$)/.test(String(loc.pathname || "")) ? null : usableServerBase(cfg.SERVER_BASE);
 		let demo;
 		let reason;
 		if (typeof opts.forceDemo === "boolean") {
@@ -4090,6 +4095,7 @@
 				chestPain: false
 			},
 			trauma: { criteria: [] },
+			autoCrit: {},
 			handover: {
 				ago: null,
 				treatment: []
@@ -4571,6 +4577,7 @@
 			const field = $("age");
 			if (field) field.value = band.value === null ? "" : String(band.value);
 			paintAgeBands("ageChips", band.id);
+			syncTraumaSigns();
 			markAnswered();
 			refreshNeeds();
 		}
@@ -4659,6 +4666,31 @@
 			chip.className = "chip-state state-" + band;
 			chip.textContent = prefix ? prefix + BAND_WORD[band].toLowerCase() : BAND_WORD[band];
 		}
+		function syncTraumaSigns() {
+			const num = (id) => $(id) && !isOutOfRange(id, $(id).value) ? toNumberOrNull($(id).value) : null;
+			const sbp = num("systolicBp"), rr = num("respRate"), age = num("age");
+			const now = {
+				sbp_under_90: sbp !== null && sbp < 90 && !(age !== null && age < 10),
+				rr_abnormal: rr !== null && (rr < 10 || rr > 29)
+			};
+			let changed = false;
+			Object.keys(now).forEach((k) => {
+				if (now[k] === !!state.autoCrit[k]) return;
+				state.autoCrit[k] = now[k];
+				const list = state.trauma.criteria, i = list.indexOf(k);
+				if (now[k] && i === -1) {
+					list.push(k);
+					changed = true;
+				}
+				if (!now[k] && i !== -1) {
+					list.splice(i, 1);
+					changed = true;
+				}
+				const chip = $("traumaChips") && $("traumaChips").querySelector("[data-crit=\"" + k + "\"]");
+				if (chip) chip.classList.toggle("is-on", list.indexOf(k) !== -1);
+			});
+			if (changed) paintScreens();
+		}
 		function readVitals() {
 			const out = {};
 			VITAL_FIELDS.forEach(([inputId]) => {
@@ -4671,12 +4703,14 @@
 			on($(inputId), "input", () => {
 				paintVital(inputId, chipId);
 				paintBpSummary();
+				syncTraumaSigns();
 				refreshNeeds();
 			});
 		});
 		function repaintAllVitals() {
 			VITAL_FIELDS.forEach(([i, c]) => paintVital(i, c));
 			paintBpSummary();
+			syncTraumaSigns();
 		}
 		function paintBpSummary() {
 			const chip = $("bpChip");
@@ -5213,7 +5247,47 @@
 			closeOverlay("outboxOverlay");
 			renderHome();
 		});
+		function paintCancel(status) {
+			const waiting = status === "PENDING" && !!state.activeCaseCode;
+			if ($("cancelAlertBtn")) $("cancelAlertBtn").hidden = !waiting || !$("cancelAsk").hidden;
+			if (!waiting && $("cancelAsk")) $("cancelAsk").hidden = true;
+		}
+		function askCancel(open) {
+			$("cancelAsk").hidden = !open;
+			$("cancelAlertBtn").hidden = open;
+			$("cancelAskState").hidden = true;
+			$(open ? "cancelNoBtn" : "cancelAlertBtn").focus();
+			if (open) $("cancelAsk").scrollIntoView({ block: "nearest" });
+		}
+		on($("cancelAlertBtn"), "click", () => askCancel(true));
+		on($("cancelNoBtn"), "click", () => askCancel(false));
+		on($("cancelYesBtn"), "click", async () => {
+			const code = state.activeCaseCode, btn = $("cancelYesBtn"), say = $("cancelAskState");
+			if (!code) return;
+			btn.disabled = true;
+			say.hidden = true;
+			try {
+				const body = await cancelAlert(fetcher, env.apiRoot, code, crewTokenFor(code));
+				if (code === state.activeCaseCode) {
+					applyStatus(body);
+					renderHome();
+				}
+				toast("Alert cancelled");
+			} catch (e) {
+				const now = e && e.body && e.body.case;
+				if (e && e.status === 409 && now) {
+					if (code === state.activeCaseCode) applyStatus(now);
+					toast(now.status === "ACCEPTED" ? "Not cancelled: a hospital has already accepted this patient" : "This alert has already ended");
+				} else {
+					say.textContent = e && e.network ? "No signal. The alert is NOT cancelled. Try again." : "The alert is NOT cancelled. Try again.";
+					say.hidden = false;
+				}
+			} finally {
+				btn.disabled = false;
+			}
+		});
 		function updateStatusChip(body) {
+			paintCancel(body && body.status);
 			const chip = $("statusChip");
 			const text = $("statusChipText");
 			const accepted = $("acceptedBox");
@@ -5657,6 +5731,9 @@
 		function hereFor(d) {
 			return state.lastFix || d && d.from || null;
 		}
+		function measuredHere(d) {
+			return state.lastFix || (d && d.from && d.from.source === "gps" ? d.from : null);
+		}
 		function paintNav() {
 			const d = nav.data;
 			if (!d) return;
@@ -5668,8 +5745,9 @@
 			const remainingM = r ? r.distance_m : d.live && d.live.distance_km != null ? d.live.distance_km * 1e3 : here && d.hospital ? metres(here, d.hospital) : null;
 			let etaMin = d.live && d.live.live_eta_minutes != null ? d.live.live_eta_minutes : r ? Math.max(1, Math.round(r.duration_s / 60)) : d.live ? d.live.est_eta_minutes : null;
 			if (etaMin == null && remainingM != null) etaMin = Math.max(1, Math.round(remainingM * 1.3 / 1e3 / 25 * 60));
-			setT("navRemain", formatDistance(remainingM) + (r ? " by road" : ""));
-			setT("navEta", etaMin != null ? etaMin + " min" : "—");
+			const placed = !!measuredHere(d);
+			setT("navRemain", (placed || remainingM == null ? "" : "≈ ") + formatDistance(remainingM) + (r ? " by road" : ""));
+			setT("navEta", etaMin != null ? (placed ? "" : "≈ ") + etaMin + " min" : "—");
 			if (etaMin != null) setT("activeEta", etaMin + " min");
 			setT("navArrive", etaMin != null ? new Date(Date.now() + etaMin * 6e4).toLocaleTimeString([], {
 				hour: "2-digit",
@@ -5680,7 +5758,7 @@
 			const box = $("navStepsBox");
 			if (box) box.hidden = !(r && r.steps && r.steps.length);
 			const note = $("navNote");
-			if (note) note.textContent = r ? "Route on OpenStreetMap roads, updated as you drive. " + (d.hospital && d.hospital.source === "desk" ? "Ends at the ER desk’s location." : "Ends at the hospital’s address.") : "Road route unavailable — the line shows the direction to the hospital.";
+			if (note) note.textContent = !placed ? "No GPS yet. Distance and time are counted from where the alert was sent." : r ? "Route on OpenStreetMap roads, updated as you drive. " + (d.hospital && d.hospital.source === "desk" ? "Ends at the ER desk’s location." : "Ends at the hospital’s address.") : "Road route unavailable — the line shows the direction to the hospital.";
 			const hh = d.hospital || {};
 			if (hh.lat != null && hh.lng != null) {
 				const n = $("navBtn");
@@ -5715,9 +5793,9 @@
 		function paintNavPosition() {
 			const d = nav.data;
 			if (!d) return;
-			const here = hereFor(d), r = d.route;
-			maybeArriving(d, here);
-			const nx = r ? nextStep(r.steps, here) : null;
+			const here = hereFor(d), r = d.route, placed = measuredHere(d);
+			maybeArriving(d, placed);
+			const nx = r && placed ? nextStep(r.steps, here) : null;
 			const setT = (id, v) => {
 				const el = $(id);
 				if (el) el.textContent = v;
@@ -5727,7 +5805,7 @@
 				setT("navNextText", nx.step.instruction);
 				setT("navTurnIcon", turnGlyph(nx.step));
 			} else {
-				setT("navNextDist", here && d.hospital ? formatDistance(metres(here, d.hospital)) : "—");
+				setT("navNextDist", placed && d.hospital ? formatDistance(metres(placed, d.hospital)) : placed ? "—" : "Waiting for GPS");
 				setT("navNextText", "Head to " + (d.hospital && d.hospital.name || "the hospital"));
 				setT("navTurnIcon", "↑");
 			}
@@ -5982,6 +6060,7 @@
 			}
 			paintFamily();
 			paintHandover();
+			if ($("arrivingOverlay") && !$("arrivingOverlay").hidden) paintArriving();
 		}
 		function takeExtras(ex, fromSocket) {
 			if (!ex) return;
@@ -6319,12 +6398,24 @@
 			const m = metres(here, d.hospital);
 			if (m == null || m > 300) return;
 			state.arrivingShown[code] = true;
+			const title = $("arrTitle");
+			if (title) title.textContent = d.hospital.name || "the hospital";
+			paintArriving();
+			openOverlay("arrivingOverlay");
+			if (win.navigator && win.navigator.vibrate) try {
+				win.navigator.vibrate([
+					300,
+					100,
+					300
+				]);
+			} catch (_) {}
+		}
+		function paintArriving() {
 			const x = state.extras || {};
 			const setT = (id, v) => {
 				const el = $(id);
 				if (el) el.textContent = v;
 			};
-			setT("arrTitle", d.hospital.name || "the hospital");
 			setT("arrBay", x.bay || "ER entrance");
 			setT("arrTeams", (x.teams || []).length ? "Waiting: " + x.teams.map((t) => t.label).join(" · ") : "");
 			const PREPL = {
@@ -6338,14 +6429,6 @@
 			};
 			const prep = Object.keys(x.prep || {}).map((k) => PREPL[k] || k);
 			setT("arrPrep", prep.length ? "Ready: " + prep.join(" · ") : "");
-			openOverlay("arrivingOverlay");
-			if (win.navigator && win.navigator.vibrate) try {
-				win.navigator.vibrate([
-					300,
-					100,
-					300
-				]);
-			} catch (_) {}
 		}
 		function speechLang() {
 			return (doc.documentElement.lang || "").indexOf("kn") === 0 ? "kn-IN" : "en-IN";
@@ -7642,6 +7725,11 @@
 					recordCase(last.response, last.entry.payload, "PENDING");
 					startPolling(last.response.id);
 					followCase(last.response.id);
+					if (!(state.view === "new" && (state.selected.caseTypeId !== null || state.touched.age || state.touched.gender))) {
+						if (state.view === "new") showView("home");
+						closeOverlay("outboxOverlay");
+						openSuccess(last.response, last.entry.payload);
+					}
 				}
 			} catch (_) {}
 			renderOutbox();
@@ -7906,6 +7994,7 @@
 				chestPain: false
 			};
 			state.trauma = { criteria: [] };
+			state.autoCrit = {};
 			state.handover = {
 				ago: null,
 				treatment: []

@@ -902,6 +902,16 @@
 
     <p class="sheet-note" id="sheetNote">You can close this and keep working. The case stays on the Home screen.</p>
     <button type="button" class="btn-primary" id="newRequestBtn"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg><span>Start new request</span></button>
+    <button type="button" class="btn-cancel-alert" id="cancelAlertBtn" hidden><span>Cancel this alert</span></button>
+    <div class="cancel-ask" id="cancelAsk" role="group" aria-labelledby="cancelAskTitle" hidden>
+      <b id="cancelAskTitle">Cancel this alert?</b>
+      <p>Hospitals stop seeing the case. Use this for a wrong or repeated alert.</p>
+      <p class="cancel-ask-state" id="cancelAskState" role="alert" hidden></p>
+      <div class="cancel-ask-acts">
+        <button type="button" class="btn-cancel-yes" id="cancelYesBtn">Yes, cancel it</button>
+        <button type="button" class="btn-cancel-no" id="cancelNoBtn">Keep waiting</button>
+      </div>
+    </div>
   </div>
 </div>
 

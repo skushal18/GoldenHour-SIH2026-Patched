@@ -80,7 +80,9 @@
       var all = (b.accounts || []).filter(function (a) { return a.role === 'HOSPITAL_STAFF'; });
       accById = {};
       all.forEach(function (a) { accById[a.account_id] = a; });
-      var active = all.filter(function (a) { return a.state === 'ACTIVE' || a.state === 'LOCKED'; });
+      var on = all.filter(function (a) { return a.state === 'ACTIVE' || a.state === 'LOCKED'; });
+      /* Only a login somebody has used can answer an ambulance. */
+      var active = on.filter(function (a) { return a.last_login_at; }), unused = on.filter(function (a) { return !a.last_login_at; });
       var waiting = all.filter(function (a) { return a.state === 'PENDING' || a.state === 'EXPIRED'; });
       var off = all.filter(function (a) { return a.state === 'DISABLED'; });
       $('#accRows').innerHTML = active.length ? active.map(accRow).join('')
@@ -88,6 +90,8 @@
       $('#accMore').innerHTML =
         (waiting.length ? '<details class="acc-group"' + (waiting.length <= 5 ? ' open' : '') + '><summary>Waiting for activation <span class="count">' + waiting.length + '</span></summary>' +
           '<p class="sub">Added, with a one-time activation code. Each moves to the list above once the hospital activates it.</p>' + accTable(waiting, '') + '</details>' : '') +
+        (unused.length ? '<details class="acc-group" open><summary>Never signed in <span class="count">' + unused.length + '</span></summary>' +
+          '<p class="sub">These have a login nobody has used yet. They get no cases until the ER desk signs in once.</p>' + accTable(unused, '') + '</details>' : '') +
         (off.length ? '<details class="acc-group"><summary>Disabled <span class="count">' + off.length + '</span></summary>' + accTable(off, '') + '</details>' : '');
     }).catch(function (e) { $('#accRows').innerHTML = '<tr><td colspan="5" class="table-empty">' + esc(e.message) + '</td></tr>'; });
   }
@@ -166,7 +170,7 @@
         var c = h.capacity || {};
         var upd = h.minutes_since_update != null ? 'updated ' + GH.ago(new Date(Date.now() - h.minutes_since_update * 60000).toISOString()) : 'never updated';
         return '<tr><td><b>' + esc(h.name) + '</b><div class="sub">' + esc(h.district || '') + '</div></td><td><span class="cap-state cap-' + h.state + '">' + STATE_WORDS[h.state] + '</span><div class="sub">' + esc(upd) + '</div></td>' +
-          '<td>' + (h.capacity ? (c.resus_bays_available | 0) : '—') + '</td><td>' + (h.capacity ? (c.ventilators_available | 0) : '—') + '</td>' +
+          '<td>' + told(c.resus_bays_available) + '</td><td>' + told(c.ventilators_available) + '</td>' +
           '<td class="cap-cell">' + (h.capabilities.length ? h.capabilities.map(function (t) { return '<span class="mini-tag" title="' + esc(labels[t] || t) + '">' + esc((labels[t] || t).split(/[:(]/)[0]) + '</span>'; }).join('') : '<span class="sub">none set</span>') + '</td></tr>';
       }).join('') || '<tr><td colspan="5" class="table-empty">No hospital has a live login yet.</td></tr>';
       $('#dqCount').textContent = issues.length ? issues.length + ' item' + (issues.length === 1 ? '' : 's') : 'all clear';
@@ -174,6 +178,8 @@
       paintCapMap(hs);
     }).catch(function (e) { GH.toast('Network view unavailable — ' + e.message); });
   }
+  /* A number a hospital has not given is a dash, never 0. */
+  function told(v) { return v == null ? '—' : String(Number(v)); }
   function paintCapMap(hs) {
     var box = $('#capMap'); if (!box || !GH.maps.available()) return;
     if (!capMap.map) { capMap.map = GH.maps.create(box, { zoom: 11, scrollWheelZoom: true }); capMap.layer = L.layerGroup().addTo(capMap.map); }
@@ -184,7 +190,7 @@
       if (h.lat == null) return;
       var c = h.capacity || {};
       L.circleMarker([h.lat, h.lng], { radius: 11, weight: 3, color: '#fff', fillOpacity: 1, fillColor: { open: '#16A34A', full: '#F59E0B', diversion: '#DC2626', unknown: '#94A3B8' }[h.state] })
-        .bindTooltip('<b>' + esc(h.name) + '</b><br>' + STATE_WORDS[h.state] + (h.capacity ? ' · ' + (c.resus_bays_available | 0) + ' beds · ' + (c.ventilators_available | 0) + ' ventilators' : ''))
+        .bindTooltip('<b>' + esc(h.name) + '</b><br>' + STATE_WORDS[h.state] + (h.capacity ? ' · ' + told(c.resus_bays_available) + ' beds · ' + told(c.ventilators_available) + ' ventilators' : ''))
         .addTo(capMap.layer);
       pts.push([h.lat, h.lng]);
     });
@@ -344,6 +350,9 @@
 
   /* Logins for the hospitals chosen in the directory: body is { ids } or
      { filter, expect }. Resolves when the codes have been handed over. */
+  function unplacedNote(n) {
+    return n ? '<p><b>' + n + '</b> hospital' + (n === 1 ? ' was' : 's were') + ' left out: ' + (n === 1 ? 'its place' : 'their places') + ' on the map ' + (n === 1 ? 'is' : 'are') + ' only an estimate. In the directory, choose “Location to verify” and put the pin on each hospital first.</p>' : '';
+  }
   function bulkCreate(body, label) {
     if (!window.confirm('Create a login, waiting for activation, for ' + label + ' that ' + ((body.ids ? body.ids.length : body.expect) === 1 ? 'has' : 'have') + ' none yet?\n\nThe activation codes are downloaded once, as a CSV. Keep that file safe and delete it once the hospitals have activated.')) return Promise.resolve(false);
     return GH.api('/admin/accounts/activation-codes', { method: 'POST', body: body, timeoutMs: 120000 }).then(function (b) {
@@ -352,10 +361,10 @@
       GH.openSheet(rows.length ? 'Logins created' : 'Nothing to create',
         rows.length
           ? '<p><b>' + rows.length + '</b> hospital login' + (rows.length === 1 ? '' : 's') + ' created, waiting for activation. The codes were downloaded as a CSV' +
-            (b.skipped ? '; ' + b.skipped + ' hospital' + (b.skipped === 1 ? ' already has' : 's already have') + ' a login and kept it' : '') + '.</p>' +
+            (b.skipped ? '; ' + b.skipped + ' hospital' + (b.skipped === 1 ? ' already has' : 's already have') + ' a login and kept it' : '') + '.</p>' + unplacedNote(b.unplaced) +
             '<p>The codes are not stored anywhere else and cannot be shown again. If the download did not start, download it now — after you close this, a lost code can only be replaced by re-issuing it.</p>' +
             '<button type="button" class="c-btn c-btn-primary" id="bulkAgain">Download the CSV</button>'
-          : '<p>Every hospital in this list already has a login (' + b.skipped + ') or is switched off.</p>');
+          : (b.unplaced ? unplacedNote(b.unplaced) : '<p>Every hospital in this list already has a login (' + b.skipped + ') or is switched off.</p>'));
       var again = $('#bulkAgain');
       if (again) again.addEventListener('click', function () { downloadCsv(rows); });
       loadAccounts(); loadCoverage();
@@ -392,7 +401,7 @@
     picked = h; list.hidden = true;
     $('#createHospital').value = h.name;
     $('#createHospitalHint').textContent = [h.district, h.state].filter(Boolean).join(', ') + ' · directory ID ' + h.hospital_id +
-      (h.location_ok ? ' · location known' : ' · location not verified — set it in Directory, or distances to this hospital are estimates') + (h.has_login ? ' · already has a login' : '');
+      (h.location_ok ? ' · location known' : ' · its place on the map must be confirmed first') + (h.has_login ? ' · already has a login' : '');
     var words = h.name.toLowerCase().replace(/\(.*?\)/g, ' ').replace(/[^a-z0-9 ]/g, ' ').split(/\s+/)
       .filter(function (w) { return w && ['the', 'and', 'of', 'hospital', 'hospitals', 'pvt', 'ltd', 'private', 'limited', 'centre', 'center', 'st', 'dr', 'shri', 'sri'].indexOf(w) === -1; });
     $('#createUser').value = 'er.' + (words.slice(0, 2).join('-') || 'hospital') + '.' + h.hospital_id;
@@ -403,6 +412,7 @@
     var err = $('#createError'), btn = $('#createBtn'), m = mode();
     err.hidden = true; $('#createResult').hidden = true;
     if (!picked) { err.textContent = 'Pick a hospital from the list first.'; err.hidden = false; $('#createHospital').focus(); return; }
+    if (!picked.location_ok && picked.coord_source !== 'confirmed') return createLoginFor(picked);
     btn.disabled = true; btn.textContent = 'Creating…';
     var body = m === 'activation' ? { hospital_id: picked.hospital_id, mode: 'activation' } : { hospital_id: picked.hospital_id, username: $('#createUser').value.trim() };
     GH.api('/admin/accounts', { method: 'POST', body: body }).then(function (b) {
@@ -507,10 +517,6 @@
     return out.join(', ');
   }
   function loadAudit() {
-    var words = { SIGNED_IN: 'Signed in', SIGN_IN_FAILED: 'Sign-in failed', PASSWORD_CHANGED: 'Password changed', ACCOUNT_CREATED: 'Login created',
-      PASSWORD_RESET: 'Password reset', ACCOUNT_DISABLED: 'Login disabled', ACCOUNT_ENABLED: 'Login enabled',
-      ACTIVATION_CODES_ISSUED: 'Activation codes issued', ACTIVATION_REISSUED: 'Activation code re-issued', ACCOUNT_ACTIVATED: 'Login activated',
-      ACTIVATION_FAILED: 'Activation failed', HOSPITALS_IMPORTED: 'Hospital added', HOSPITAL_ADDED: 'Hospital added', HOSPITAL_EDITED: 'Hospital edited', HOSPITALS_ENABLED: 'Hospitals switched on', HOSPITALS_DISABLED: 'Hospitals switched off', DIRECTORY_EXPORTED: 'Directory downloaded', DEVICE_SEEN: 'New PC signed in', DEVICE_WAITING: 'PC waiting for approval', DEVICE_APPROVED: 'PC approved', DEVICE_REFUSED: 'PC refused', DEVICE_REMOVED: 'PC removed', DEVICE_BLOCKED: 'Blocked PC tried to sign in', DEVICE_RENAMED: 'PC renamed', DEVICES_ONLY_ON: 'Approved PCs only: on', DEVICES_ONLY_OFF: 'Approved PCs only: off', HOSPITAL_ENABLED: 'Hospital switched on', HOSPITAL_DISABLED: 'Hospital switched off' };
     GH.api('/admin/audit?limit=200').then(function (b) {
       $('#auditRows').innerHTML = (b.events || []).map(function (e) {
         var d = e.event_data || {};
@@ -519,7 +525,7 @@
           d.count != null ? d.count + (/^HOSPITALS_/.test(e.event_type) ? ' hospital' + (d.count === 1 ? '' : 's') : ' created') : '', where ? 'in ' + where : '',
           d.changed && d.changed.length ? '(' + changedWords(d.changed) + ')' : '',
           d.method ? '(' + d.method + ')' : '', d.reason ? '(' + d.reason.toLowerCase() + ')' : '', d.by ? 'by ' + d.by : ''].filter(Boolean).join(' ');
-        return '<tr><td>' + esc(GH.dateTime(e.performed_at)) + '</td><td>' + esc(words[e.event_type] || e.event_type) + '</td><td>' + esc(detail) + '</td></tr>';
+        return '<tr><td>' + esc(GH.dateTime(e.performed_at)) + '</td><td>' + esc(GH.eventWord(e.event_type)) + '</td><td>' + esc(detail) + '</td></tr>';
       }).join('') || '<tr><td colspan="3" class="table-empty">Nothing yet.</td></tr>';
     }).catch(function (e) { $('#auditRows').innerHTML = '<tr><td colspan="3" class="table-empty">' + esc(e.message) + '</td></tr>'; });
   }
@@ -948,7 +954,12 @@
     }).catch(function (e) { GH.toast(e.message); });
   }
 
+  function createLoginFor(h) {
+    if (!h.location_ok && h.coord_source !== 'confirmed') return window.GHDirectory.placeFirst(h.hospital_id, createLoginFor);
+    openCreate(); $('#createPicker')._data = [h]; pick(h.hospital_id);
+  }
+
   window.GHAdmin = { openLogin: openLogin, start: start, stop: stop, bulkCreate: bulkCreate, loadCoverage: loadCoverage, saveCsv: saveCsv,
     /* Open "Add hospital login" with this hospital already picked. */
-    createLoginFor: function (h) { openCreate(); $('#createPicker')._data = [h]; pick(h.hospital_id); } };
+    createLoginFor: createLoginFor };
 })();

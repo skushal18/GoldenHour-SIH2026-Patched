@@ -17,8 +17,10 @@
        expected to report again whenever it opens.
    The reason is returned so the desk can say which one it is using and why.
 
-   Matching (which hospitals a broadcast reaches) still uses the directory
-   address: it must not depend on whether a desk happens to be open.
+   Matching (which hospitals an alert reaches) uses placed(): the pin once an
+   administrator has confirmed it, else the desk's own fix, else the directory
+   address. So a hospital listed kilometres from where it stands is matched
+   from its real place as soon as its desk opens.
 
    Held in memory. A restart forgets the fixes; every open desk reports again
    when its socket reconnects.
@@ -95,7 +97,14 @@ function effective(hospitalId) {
     desk_accuracy_m: fix ? fix.accuracy_m : null };
 }
 
+/** The hospital as matching sees it: with the best known lat and lng. */
+function placed(h) {
+  if (!h || h.coord_source === 'confirmed') return h;
+  const at = effective(h.hospital_id);
+  return at && at.source === 'desk' ? Object.assign({}, h, { lat: at.lat, lng: at.lng, coord_source: 'desk' }) : h;
+}
+
 function clear(hospitalId) { fixes.delete(Number(hospitalId)); }
 function _reset() { fixes.clear(); }
 
-module.exports = { report, effective, clear, _reset, MAX_ACCURACY_M, MAX_DRIFT_KM };
+module.exports = { report, effective, placed, clear, _reset, MAX_ACCURACY_M, MAX_DRIFT_KM };

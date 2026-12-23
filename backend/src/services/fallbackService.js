@@ -8,7 +8,9 @@
 
    * A general hospital, or a specialty one that fits the patient (a
      children's hospital for a child, a maternity hospital for a delivery) —
-     never a mental health institute or a cancer centre for a stroke.
+     never a mental health institute, an endocrinology institute or a cancer
+     centre for a road accident. One-organ hospitals (heart, bone, nerve) are
+     suggested only for their own kind of patient.
    * Never one of the hospitals already asked — they said no, or did not
      answer in time.
    * Nearest by road where a road route is available (the closest few by
@@ -48,6 +50,15 @@ function isGovernment(h) {
    health institute, a cancer centre, an eye hospital…), and AYUSH-only ones.
    Children's and maternity hospitals are fine for their own patients. */
 const NOT_GENERAL = /mental|psychiatr|nimhans|neuro ?psych|cancer|oncolog|kidwai|\beye\b|ophthalm|dental|tuberculosis|\btb\b|chest diseases|leprosy|\bskin\b|dermat|ayurved|homo?eopath|unani|siddha|naturopath|\byoga\b|ayush|rehabilitat|de-?addiction|dispensary|cghs|veterinary|infectious disease|epidemic diseases/i;
+/* Hospitals for one organ or one disease. With no list of patients they never
+   suit an ambulance; with one, only those. "… and General Hospital" is general. */
+const GENERAL = /\bgeneral\b|multi[- ]?special|medical college|district hospital|taluk/i;
+const ONE_SPECIALITY = [
+  [/endocrin|diabet|thyroid|metabolic|kidney|nephro|\brenal\b|urolog|dialysis|gastro|\bliver\b|hepat|fertility|\bivf\b|\bent\b|rheumat|arthrit|allerg|sickle|thalass|h(a)?ematolog|blood bank|laborator|diagnostic|plastic surg|cosmetic|palliative|hospice|fistula|piles/i, null],
+  [/card(i)?olog|card(i)?o[- ]?(vascular|thoracic)|cardi?ac|jayadeva|\bheart (institute|cent(re|er)|hospital|care|foundation|clinic)/i, ['CARDIAC']],
+  [/neuro|\bbrain\b|\bstroke\b/i, ['STROKE', 'NEURO']],
+  [/ortho(?!dox)|\bspin(e|al)\b|\bbones?\b|\bjoints?\b|\btrauma\b|accident|\bburns?\b/i, ['TRAUMA']],
+];
 const CHILDREN = /child|children|paediatric|pediatric|\bkids\b|sishu|shishu|bal(a)? /i;
 const MATERNITY = /maternity|women|\bgyn|obstet|\bmch\b|mother/i;
 
@@ -57,6 +68,11 @@ function suitsCase(h, record) {
   const system = String(h.system || '');
   if (system && !/allopath/i.test(system)) return false;
   if (NOT_GENERAL.test(name)) return false;
+  /* The directory's own list of specialities counts when it names just one. */
+  const listed = String(h.specialties || '').split(/[,;/]/).map(s => s.trim()).filter(Boolean);
+  const about = name + (listed.length === 1 ? ' ' + listed[0] : '');
+  const only = GENERAL.test(about) ? null : ONE_SPECIALITY.find(([re]) => re.test(about));
+  if (only && !(only[1] && record && only[1].includes(record.case_category))) return false;
   const age = record && record.patient ? num(record.patient.age) : null;
   const cat = record ? String(record.case_category || '') : '';
   if (CHILDREN.test(name)) return cat === 'PAEDIATRIC' || (age !== null && age < 14);

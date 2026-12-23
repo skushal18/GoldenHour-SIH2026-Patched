@@ -147,8 +147,9 @@ async function main() {
     assert.strictEqual((await call('POST', '/admin/accounts/activation-codes', {})).status, 400);
     const small = tree.find(s => s.name === 'Karnataka').districts.slice().sort((a, b) => a.total - b.total)[0];
     const r = await call('POST', '/admin/accounts/activation-codes', { filter: { state: 'Karnataka', district: small.name }, expect: small.total });
-    assert.strictEqual(r.body.created.length, small.total, r.text);
-    assert.strictEqual((await list({ state: 'Karnataka', district: small.name, login: 'any' })).body.total, small.total);
+    /* Those whose place is only an estimate are left out, and counted. */
+    assert.strictEqual(r.body.created.length + r.body.unplaced, small.total, r.text);
+    assert.strictEqual((await list({ state: 'Karnataka', district: small.name, login: 'any' })).body.total, r.body.created.length);
   });
 
   console.log('\nSafety');
