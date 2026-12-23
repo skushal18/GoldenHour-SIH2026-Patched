@@ -1,0 +1,17 @@
+{
+  "name": "goldenhour-desktop",
+  "private": true,
+  "version": "1.0.0",
+  "description": "GoldenHour ER Desk and GoldenHour Admin for Windows",
+  "scripts": {
+    "bundle": "node scripts/bundle.js desk && node scripts/bundle.js admin",
+    "start:desk": "node scripts/bundle.js desk && electron build/desk",
+    "start:admin": "node scripts/bundle.js admin && electron build/admin",
+    "test": "node scripts/bundle.js desk && node scripts/bundle.js admin && node tests/desktop.test.js",
+    "dist": "node scripts/build.js desk && node scripts/build.js admin"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  }
+}

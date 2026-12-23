@@ -12,6 +12,7 @@
    ========================================================================== */
 'use strict';
 
+const changes = require('./changeFeed');
 const POSITION_INTERVAL_MS = Number(process.env.AUDIT_POSITION_INTERVAL_MS || 60000);
 const RETENTION_DAYS = Number(process.env.ANALYTICS_RETENTION_DAYS || 90);
 const MAX_IN_MEMORY = 50000;
@@ -42,6 +43,7 @@ function record(caseCode, eventType, data, actor) {
     events.push(evt);
     if (events.length > MAX_IN_MEMORY) events.splice(0, events.length - MAX_IN_MEMORY);
     prune();
+    if (caseCode !== 'AUTH') changes.bump();
     if (pool) {
       pool.query('INSERT INTO case_events (case_code, event_type, event_data, actor, performed_at) VALUES (?,?,?,?,?)',
         [String(caseCode).slice(0, 20), String(eventType).slice(0, 40), JSON.stringify(evt.event_data), evt.performed_by.slice(0, 64), new Date(evt.performed_at)])

@@ -25,6 +25,23 @@ const NETWORK_FILE = path.join(DATA_DIR, 'network_hospitals.csv');
 const index = createIndex();
 let loadedFrom = null;
 
+/* Places the source files under the wrong state, or spells two ways, so that a
+   State → District list shows each district once. [state, district, state, district]
+   Also applied to rows already in the hospitals table (directoryService). */
+const PLACE_FIXES = [
+  ['Andhra Pradesh', 'Hyderabad', 'Telangana', 'Hyderabad'],
+  ['Andhra Pradesh', 'Y.s.r.', 'Andhra Pradesh', 'YSR Kadapa'],
+  ['North Twenty Four Parganas', 'Kolkata', 'West Bengal', 'North 24 Parganas'],
+  ['West Bengal', '24 Pargs (N)', 'West Bengal', 'North 24 Parganas'],
+  ['Madhya Pradesh', '', 'Madhya Pradesh', 'Chhindwara'],              // one row, PIN 480001
+  ['Madhya Pradesh', 'Burahanpur', 'Madhya Pradesh', 'Burhanpur'],
+  ['Madhya Pradesh', 'Shadol', 'Madhya Pradesh', 'Shahdol'],
+  ['Bihar', 'Muzzffarpur', 'Bihar', 'Muzaffarpur'],
+  ['Kerala', 'Perintalmanna', 'Kerala', 'Malappuram'],                 // a taluk of it
+  ['Karnataka', 'Gulbarga', 'Karnataka', 'Kalaburagi'],
+];
+const placeFix = new Map(PLACE_FIXES.map(f => [f[0] + '|' + f[1], f]));
+
 /* RFC 4180 CSV, quoted fields with embedded commas, quotes and newlines. */
 function parseCsv(text) {
   const rows = [];
@@ -53,6 +70,8 @@ function toRecord(cols, values) {
   cols.forEach((c, i) => { r[c] = values[i] === undefined ? '' : values[i]; });
   const lat = r.lat === '' ? null : Number(r.lat);
   const lng = r.lng === '' ? null : Number(r.lng);
+  const fix = placeFix.get(r.state + '|' + r.district);
+  if (fix) { r.state = fix[2]; r.district = fix[3]; }
   return {
     hospital_id: Number(r.id),
     source_id: r.source_id,
@@ -122,5 +141,9 @@ module.exports = {
   states() { ensureLoaded(); return index.states(); },
   summary() { ensureLoaded(); return Object.assign(index.summary(), { file: loadedFrom ? path.basename(loadedFrom) : null }); },
   count() { ensureLoaded(); return index.count(); },
-  networkIds, networkSeed, parseCsv,
+  all() { ensureLoaded(); return index.all(); },
+  locationOk(h) { return index.locationOk(h); },
+  /** Forget the list; it is read again if it is ever needed. */
+  release() { index.replace([]); loadedFrom = null; },
+  networkIds, networkSeed, parseCsv, PLACE_FIXES,
 };

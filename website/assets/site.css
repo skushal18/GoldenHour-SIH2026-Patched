@@ -554,3 +554,5 @@ body { background: var(--bg); color: var(--text); }
 .lead-person { background: linear-gradient(160deg, #ffe9c7, #ffffff 60%); box-shadow: 0 0 0 1.5px rgba(194, 106, 0, .35), var(--soft); }
 @media (max-width: 1000px) { .team { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 560px) { .team { grid-template-columns: minmax(0, 1fr); } }
+.tile button, .tile figcaption { font-family: inherit; }
+@media (max-width: 480px) { .ptabs { display: flex; flex-wrap: nowrap; } .ptabs button { flex: 1 1 auto; padding-inline: 10px; font-size: 14px; white-space: nowrap; } }

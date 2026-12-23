@@ -23,6 +23,7 @@
 'use strict';
 
 const crypto = require('crypto');
+const adminDoor = require('./adminDoor');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { getAccounts } = require('../store');
@@ -30,6 +31,7 @@ const { publicView } = require('../store/accountStore');
 const directory = require('./directoryService');
 const mfa = require('./mfaService');
 const sessions = require('./sessionService');
+const devices = require('./deviceService');
 
 const BCRYPT_ROUNDS = Number(process.env.BCRYPT_ROUNDS) || 11;
 const MIN_PASSWORD = 10;
@@ -86,6 +88,12 @@ function activeHospital(id) {
   return h && h.active !== false ? h : null;
 }
 
+/* A login makes a hospital receive cases, chosen by distance. Where its
+   position is only an estimate (a pincode or district centre can be tens of
+   kilometres off), an administrator puts the pin on the hospital first. */
+const UNPLACED = { ok: false, status: 409, reason: 'LOCATION_NOT_CONFIRMED',
+  message: 'Its place on the map is only an estimate. Put the pin on the hospital first, then create the login.' };
+
 function hospitalFor(account) {
   if (!account || account.hospital_id == null) return null;
   const h = directory.get(account.hospital_id);
@@ -103,6 +111,7 @@ function hospitalFor(account) {
 function issueToken(account, withMfa, meta) {
   const claims = { sub: String(account.account_id), role: account.role, hospital_id: account.hospital_id, tv: account.token_version || 0 };
   if (withMfa) claims.mf = 1;
+  if (meta && meta.did) claims.did = meta.did;   // the approved device this session belongs to (deviceService)
   if (meta) claims.sid = sessions.create(account, Object.assign({}, meta, { mfa: !!withMfa })).session_id;
   return jwt.sign(claims, secret(), { expiresIn: TOKEN_TTL, algorithm: 'HS256' });
 }
@@ -171,7 +180,37 @@ async function setReloginMinutes(accountId, minutes) {
 }
 
 function sessionBody(account, token) {
-  return { token, expires_in: TOKEN_TTL, account: publicView(account), hospital: hospitalFor(account), security: securityView(account) };
+  return { token, device_id: (jwt.decode(token) || {}).did || null, expires_in: TOKEN_TTL, account: publicView(account), hospital: hospitalFor(account), security: securityView(account) };
+}
+
+/* The last step of every sign-in: which PC is this, and may it open this
+   hospital's desk? A PC nobody has decided about gets no session but a
+   ticket, with which it asks again (waitForDevice) until it is approved. */
+async function admit(account, withMfa, meta) {
+  if (account.role !== 'HOSPITAL_STAFF' || !meta) return { ok: true, meta };
+  const r = await devices.admit(account, meta.device, { agent: sessions.describeAgent(meta.userAgent), ip: sessions.shortIp(meta.ip) });
+  if (r.ok) return { ok: true, meta: Object.assign({}, meta, { did: r.device_id }), device: r };
+  if (r.reason === 'DEVICE_PENDING') {
+    r.device_ticket = jwt.sign(Object.assign({ sub: String(account.account_id), kind: 'device', did: r.device_id, tv: account.token_version || 0 }, withMfa ? { mf: 1 } : {}),
+      secret(), { expiresIn: '24h', algorithm: 'HS256' });
+    r.hospital = hospitalFor(account);
+  }
+  return r;
+}
+function signedIn(account, withMfa, gate) { return { session: sessionBody(account, issueToken(account, withMfa, gate.meta)), device: gate.device }; }
+
+/** A waiting PC asks whether it has been approved: its session, or still 403. */
+async function waitForDevice(ticket, proof, meta) {
+  let claims;
+  try { claims = jwt.verify(String(ticket || ''), secret(), { algorithms: ['HS256'] }); } catch (_) { claims = null; }
+  const account = claims && claims.kind === 'device' ? await getAccounts().findById(claims.sub) : null;
+  if (!account || (account.token_version || 0) !== (claims.tv || 0) || account.status !== 'ACTIVE' || (account.mfa_enabled_at && !claims.mf)) {
+    return { ok: false, status: 401, reason: 'DEVICE_TICKET', message: 'Sign in again.' };
+  }
+  const r = devices.check(account.hospital_id, claims.did, proof);
+  if (!r.ok) return Object.assign({}, r, { status: 403 });
+  const updated = await getAccounts().update(account.account_id, { last_login_at: new Date().toISOString() });
+  return Object.assign({ ok: true }, signedIn(updated, !!claims.mf, { meta: Object.assign({}, meta, { did: claims.did }) }));
 }
 
 /**
@@ -185,7 +224,11 @@ async function login(username, password, site, meta) {
   const name = normaliseUsername(username);
   if (!name || !password) return { ok: false, status: 400, reason: 'MISSING', message: 'Enter your username and password.' };
 
-  const account = await accounts.findByUsername(name);
+  /* Where administrators may not sign in (adminDoor), an administrator's name
+     is answered exactly like a name that does not exist, and wrong passwords
+     there cannot lock the login. */
+  const found = await accounts.findByUsername(name);
+  const account = found && found.role === 'SUPER_ADMIN' && meta && meta.admins === false ? null : found;
   const ok = await bcrypt.compare(String(password), account && account.password_hash ? account.password_hash : DUMMY_HASH)
     && !!(account && account.password_hash);
   const now = Date.now();
@@ -229,8 +272,10 @@ async function login(username, password, site, meta) {
       { expiresIn: MFA_TICKET_S, algorithm: 'HS256' });
     return { ok: true, mfa: { mfa_token: ticket, expires_in: MFA_TICKET_S, username: account.username } };
   }
-  const updated = await accounts.update(account.account_id, { failed_attempts: 0, locked_until: null, last_login_at: new Date().toISOString() });
-  return { ok: true, session: sessionBody(updated, issueToken(updated, false, meta)) };
+  const gate = await admit(account, false, meta);
+  const updated = await accounts.update(account.account_id, Object.assign({ failed_attempts: 0, locked_until: null }, gate.ok ? { last_login_at: new Date().toISOString() } : {}));
+  if (!gate.ok) return Object.assign({ username: updated.username }, gate);
+  return Object.assign({ ok: true }, signedIn(updated, false, gate));
 }
 
 const MFA_TICKET_S = 300;
@@ -261,6 +306,7 @@ async function verifyMfa(ticket, code, meta) {
   if (!account || (account.token_version || 0) !== (claims.tv || 0) || !account.mfa_enabled_at) {
     return { ok: false, status: 401, reason: 'MFA_TICKET', message: 'Sign in again.' };
   }
+  if (account.role === 'SUPER_ADMIN' && meta && meta.admins === false) return { ok: false, status: 403, reason: adminDoor.REFUSED.reason, message: adminDoor.REFUSED.message };
   if (account.status !== 'ACTIVE') return { ok: false, status: 403, reason: 'DISABLED', message: 'This login has been disabled.' };
   const now = Date.now();
   if (account.locked_until && new Date(account.locked_until).getTime() > now) {
@@ -281,8 +327,11 @@ async function verifyMfa(ticket, code, meta) {
     if (locked) return locked;
     return { ok: false, status: 401, reason: 'MFA_INVALID', message: 'That code is not right. Use the current 6-digit code from your authenticator app, or a recovery code.' };
   }
+  const gate = await admit(account, true, meta);
+  if (!gate.ok) delete patch.last_login_at;
   const updated = await accounts.update(account.account_id, patch);
-  return { ok: true, used_recovery: usedRecovery, recovery_left: recoveryLeft, session: sessionBody(updated, issueToken(updated, true, meta)) };
+  if (!gate.ok) return Object.assign({ username: updated.username }, gate);
+  return Object.assign({ ok: true, used_recovery: usedRecovery, recovery_left: recoveryLeft }, signedIn(updated, true, gate));
 }
 
 /* Enrolment: a new secret waits (sealed) until a code from it is confirmed. */
@@ -376,10 +425,11 @@ function mfaStatus(account) {
 }
 
 /**
- * Verifies a bearer token AND the account behind it, on every request.
+ * Verifies a bearer token AND the account behind it, on every request — and,
+ * for an ER desk, the PC it comes from (proof: the x-goldenhour-device header).
  * @returns {Promise<{ok:true, account}|{ok:false, status, reason, message}>}
  */
-async function verify(token) {
+async function verify(token, proof) {
   if (!token) return { ok: false, status: 401, reason: 'NO_TOKEN', message: 'Sign in first.' };
   let claims;
   try { claims = jwt.verify(String(token), secret(), { algorithms: ['HS256'] }); }
@@ -403,7 +453,11 @@ async function verify(token) {
     }
     sessions.touch(row);
   }
-  return { ok: true, account, mfa: !!claims.mf, sid: claims.sid || null, mfa_setup_required: mfaSetupRequired(account) };
+  if (account.role === 'HOSPITAL_STAFF') {
+    const device = devices.check(account.hospital_id, claims.did, proof);
+    if (!device.ok) return device;
+  }
+  return { ok: true, account, mfa: !!claims.mf, sid: claims.sid || null, did: claims.did || null, mfa_setup_required: mfaSetupRequired(account) };
 }
 
 function bearer(req) {
@@ -441,6 +495,7 @@ async function createHospitalAccount({ hospital_id, username }, actor) {
   const accounts = getAccounts();
   const h = activeHospital(hospital_id);
   if (!h) return { ok: false, status: 400, reason: 'NO_HOSPITAL', message: 'Pick a hospital from the GoldenHour directory.' };
+  if (!directory.locationOk(h)) return Object.assign({}, UNPLACED);
   const name = normaliseUsername(username) || suggestUsername(h);
   if (!USERNAME_RE.test(name)) return { ok: false, status: 400, reason: 'BAD_USERNAME', message: USERNAME_RULE };
   const temp = generatePassword();
@@ -549,6 +604,7 @@ function issued(account, code) {
 async function createPendingAccount({ hospital_id }, actor) {
   const h = activeHospital(hospital_id);
   if (!h) return { ok: false, status: 400, reason: 'NO_HOSPITAL', message: 'Pick a hospital from the GoldenHour directory.' };
+  if (!directory.locationOk(h)) return Object.assign({}, UNPLACED);
   const code = generateActivationCode();
   const account = await getAccounts().create({ username: null, password_hash: null, role: 'HOSPITAL_STAFF', hospital_id: h.hospital_id,
     status: 'PENDING', must_change_password: false, activation_code_hash: hashCode(code), activation_expires_at: activationExpiry(),
@@ -560,20 +616,29 @@ async function createPendingAccount({ hospital_id }, actor) {
  * A PENDING login with an activation code for every active network hospital
  * that has no hospital login yet. Hospitals that already have one (in any
  * state but retired) are skipped; re-issue a code for those one at a time.
+ * hospitals: only these (the whole directory when left out). Refused above
+ * BULK_LOGINS_MAX — a file of thousands of codes cannot be handed out safely.
  */
-async function createPendingForAll(actor) {
+const BULK_LOGINS_MAX = 500;
+async function createPendingForAll(actor, hospitals) {
   const accounts = getAccounts();
   /* A login retired from the old seed file does not count: that hospital still needs one. */
   const have = new Set((await accounts.list()).filter(a => a.role === 'HOSPITAL_STAFF' && a.created_by !== 'seed-file').map(a => a.hospital_id));
   const created = [];
-  let skipped = 0;
-  for (const h of directory.list()) {
+  let skipped = 0, unplaced = 0;
+  const todo = [];
+  for (const h of hospitals || directory.list()) {
     if (h.active === false) continue;
-    if (have.has(h.hospital_id)) { skipped++; continue; }
+    if (have.has(h.hospital_id)) skipped++; else if (!directory.locationOk(h)) unplaced++; else todo.push(h);
+  }
+  if (todo.length > BULK_LOGINS_MAX) {
+    return { ok: false, status: 400, reason: 'TOO_MANY', message: todo.length.toLocaleString('en-IN') + ' hospitals would get a login. Do at most ' + BULK_LOGINS_MAX + ' at a time: pick a district, or narrow the list first.' };
+  }
+  for (const h of todo) {
     const r = await createPendingAccount({ hospital_id: h.hospital_id }, actor);
     if (r.ok) { created.push(r); have.add(h.hospital_id); }
   }
-  return { ok: true, created, skipped };
+  return { ok: true, created, skipped, unplaced };
 }
 
 /**
@@ -641,7 +706,9 @@ async function activate(code, username, password, meta) {
     throw err;
   }
   if (!updated) return { ok: false, status: 400, reason: 'INVALID_CODE', message: 'That activation code has already been used.' };
-  return { ok: true, session: sessionBody(updated, issueToken(updated, false, meta)) };
+  const gate = await admit(updated, false, meta);
+  if (!gate.ok) return Object.assign({ username: updated.username, hospital_id: updated.hospital_id, activated: true }, gate);
+  return Object.assign({ ok: true }, signedIn(updated, false, gate));
 }
 
 /* ── First run ───────────────────────────────────────────────────────────── */
@@ -703,7 +770,9 @@ async function bootstrap(log) {
     for (const [username, id] of demoHospitals()) {
       if (!activeHospital(id)) continue;
       const pw = process.env.DEMO_PASSWORD || generatePassword();
-      await accounts.create({ username, password_hash: await hashPassword(pw), role: 'HOSPITAL_STAFF', hospital_id: id, must_change_password: false, created_by: 'demo-seed' });
+      const made = await accounts.create({ username, password_hash: await hashPassword(pw), role: 'HOSPITAL_STAFF', hospital_id: id, must_change_password: false, created_by: 'demo-seed' });
+      /* Counted as used, so the demo's first alert already has somewhere to go. */
+      await accounts.update(made.account_id, { last_login_at: new Date().toISOString() });
       printed.push([username, pw, directory.get(id).name]);
     }
   }
@@ -731,7 +800,7 @@ function demoHospitals() {
 module.exports = {
   login, verify, bearer, issueToken, changePassword, signOutEverywhere,
   verifyMfa, startMfaEnrolment, confirmMfaEnrolment, regenerateRecovery, resetMfa, mfaStatus, mfaSetupRequired, securityView,
-  setReloginMinutes, reloginMinutes, RELOGIN_CHOICES,
+  setReloginMinutes, reloginMinutes, RELOGIN_CHOICES, waitForDevice,
   disableMfa, setMfaRequired, listSessions, endSession, endOtherSessions, mfaPolicyFor, tokenTtlMs,
   createHospitalAccount, resetPassword, setStatus, listAccounts, accountState, bootstrap, retireSeedAccounts,
   createPendingAccount, createPendingForAll, reissueActivation, lookupActivation, activate,

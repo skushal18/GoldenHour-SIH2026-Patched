@@ -25,7 +25,7 @@ async function run() {
   await new Promise(r => server.listening ? r() : server.once('listening', r));
   const admin = await getAccounts().create({ username: 'amb.admin', password_hash: await authService.hashPassword('admin password 12'), role: 'SUPER_ADMIN', must_change_password: false });
   const at = authService.issueToken(admin);
-  const desk = await getAccounts().create({ username: 'er.amb', password_hash: await authService.hashPassword('desk password 12'), role: 'HOSPITAL_STAFF', hospital_id: 12179, must_change_password: false });
+  const desk = await getAccounts().create({ username: 'er.amb', password_hash: await authService.hashPassword('desk password 12'), role: 'HOSPITAL_STAFF', hospital_id: 12179, must_change_password: false }); await getAccounts().update(desk.account_id, { last_login_at: new Date().toISOString() });
   const dt = authService.issueToken(desk);
 
   console.log('\nambulances — administrator');

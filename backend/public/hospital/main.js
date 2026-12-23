@@ -13,12 +13,14 @@
 (function () {
   'use strict';
   var GH = window.GH, $ = GH.$;
-  var VIEWS = ['viewLogin', 'viewActivate', 'viewPassword', 'viewMfa', 'viewMfaSetup', 'viewBoard'];
+  var VIEWS = ['viewLogin', 'viewActivate', 'viewPassword', 'viewMfa', 'viewMfaSetup', 'viewDevice', 'viewBoard'];
 
   function show(id) {
     VIEWS.forEach(function (v) { $('#' + v).hidden = v !== id; });
     document.body.className = (id === 'viewBoard') ? 'look-glass' : 'look-clinical';
   }
+
+  function keep(body) { GH.saveSession({ token: body.token, username: body.account.username, device_id: body.device_id || null }); }
 
   function route(me) {
     var account = me.account, hospital = me.hospital;
@@ -37,6 +39,7 @@
 
   function showLogin(message) {
     if (window.GHBoard) window.GHBoard.stop();
+    stopWaiting();
     document.title = 'GoldenHour · Sign in';
     show('viewLogin');
     var err = $('#loginError');
@@ -86,13 +89,14 @@
     var err = $('#loginError'), btn = $('#loginBtn');
     if (!user || !pass) { err.textContent = 'Enter your username and password.'; err.hidden = false; return; }
     btn.disabled = true; btn.textContent = 'Signing in…'; btn.classList.add('is-busy'); err.hidden = true;
-    GH.api('/auth/login', { method: 'POST', body: { username: user, password: pass, site: 'desk' }, anonymous: true })
+    window.GHDevice.identity().then(function (device) { return GH.api('/auth/login', { method: 'POST', body: { username: user, password: pass, site: 'desk', device: device }, anonymous: true }); })
       .then(function (body) {
         if (body.mfa_required) return showMfa(body.mfa_token, user);
-        GH.saveSession({ token: body.token, username: body.account.username });
+        keep(body);
         route(body);
       })
       .catch(function (e2) {
+        if (e2.reason === 'DEVICE_PENDING') return showDevice(e2.body);
         err.textContent = e2.message; err.hidden = false; $('#loginPass').select();
         if (e2.reason === 'WRONG_SITE') err.innerHTML = GH.esc(e2.message) + ' <a href="/admin/">Open the administrator sign-in</a>.';
       })
@@ -143,12 +147,14 @@
     if (pass.length < 10) return say('Use at least 10 characters for the password.');
     if (pass !== again) return say('The two passwords do not match.');
     btn.disabled = true; btn.textContent = 'Activating…'; err.hidden = true;
-    GH.api('/auth/activate', { method: 'POST', body: { code: actCode, username: user, password: pass }, anonymous: true }).then(function (body) {
+    window.GHDevice.identity().then(function (device) { return GH.api('/auth/activate', { method: 'POST', body: { code: actCode, username: user, password: pass, device: device }, anonymous: true }); }).then(function (body) {
       if (history.replaceState) history.replaceState(null, '', '/hospital/');
-      GH.saveSession({ token: body.token, username: body.account.username });
+      keep(body);
       GH.toast('Activated. Sign in as ' + body.account.username + ' from now on.', 6000);
       route(body);
     }).catch(function (e2) {
+      if (e2.reason === 'DEVICE_PENDING') { if (history.replaceState) history.replaceState(null, '', '/hospital/'); return showDevice(e2.body); }
+      if (e2.body && e2.body.activated) { if (history.replaceState) history.replaceState(null, '', '/hospital/'); return showLogin('Your login is activated. ' + e2.message); }
       say(e2.message);
       if (e2.reason === 'INVALID_CODE' || e2.reason === 'CODE_EXPIRED') { $('#actForm').hidden = true; $('#actCodeForm').hidden = false; $('#actCodeError').textContent = e2.message; $('#actCodeError').hidden = false; }
     }).then(function () { btn.disabled = false; btn.textContent = 'Activate and open the ER desk'; });
@@ -164,7 +170,7 @@
     btn.disabled = true; btn.textContent = 'Saving…'; err.hidden = true;
     GH.api('/auth/change-password', { method: 'POST', body: { current_password: cur, new_password: next } })
       .then(function (body) {
-        GH.saveSession({ token: body.token, username: body.account.username });
+        keep(body);
         GH.toast('Password changed');
         route(body);
       })
@@ -190,19 +196,60 @@
     var code = $('#mfaCode').value.trim(), err = $('#mfaError'), btn = $('#mfaBtn');
     if (!code) { err.textContent = 'Enter the code from your authenticator app.'; err.hidden = false; return; }
     btn.disabled = true; btn.classList.add('is-busy'); err.hidden = true;
-    GH.api('/auth/mfa/verify', { method: 'POST', body: { mfa_token: mfaTicket, code: code }, anonymous: true })
+    window.GHDevice.identity().then(function (device) { return GH.api('/auth/mfa/verify', { method: 'POST', body: { mfa_token: mfaTicket, code: code, device: device }, anonymous: true }); })
       .then(function (body) {
         mfaTicket = null;
-        GH.saveSession({ token: body.token, username: body.account.username });
+        keep(body);
         if (body.used_recovery) GH.toast('Recovery code used. ' + body.recovery_left + ' left — make new ones under Security.', 8000);
         route(body);
       })
       .catch(function (e2) {
+        if (e2.reason === 'DEVICE_PENDING') return showDevice(e2.body);
+        if (/^DEVICE_|TOO_MANY_WAITING/.test(e2.reason || '')) return showLogin(e2.message);
         err.textContent = e2.message; err.hidden = false; $('#mfaCode').select();
         if (e2.reason === 'MFA_TICKET') setTimeout(function () { showLogin(e2.message); }, 1200);
       })
       .then(function () { btn.disabled = false; btn.classList.remove('is-busy'); });
   });
+
+  /* ── this PC waits for the administrator ─────────────────────────────── */
+  /* The password was right. The page asks again every few seconds with a
+     ticket good only on this PC, and opens the desk once it is approved.
+     Kept, so closing the page or restarting the PC does not start over. */
+  var WAIT_KEY = 'goldenhour.desk.waiting', waitTimer = null, waiting = null;
+  function stopWaiting() { clearTimeout(waitTimer); waiting = null; try { localStorage.removeItem(WAIT_KEY); } catch (_) {} }
+  function showDevice(b) {
+    if (window.GHBoard) window.GHBoard.stop();
+    waiting = b;
+    try { localStorage.setItem(WAIT_KEY, JSON.stringify({ device_ticket: b.device_ticket, device_id: b.device_id, username: b.username, hospital: b.hospital, device: b.device })); } catch (_) {}
+    document.title = 'GoldenHour · Waiting for approval';
+    show('viewDevice');
+    $('#devPc').textContent = (b.device && b.device.name) || 'This PC';
+    $('#devHospital').textContent = b.hospital ? b.hospital.name : '—';
+    $('#devUser').textContent = b.username || '—';
+    $('#devAsked').textContent = GH.dateTime(b.device && b.device.requested_at);
+    $('#devNote').hidden = !!window.GHDesktop;
+    $('#devError').hidden = true;
+    clearTimeout(waitTimer); waitTimer = setTimeout(askApproved, 5000);
+  }
+  function askApproved() {
+    var w = waiting, btn = $('#devCheck'); if (!w) return;
+    clearTimeout(waitTimer); btn.disabled = true; btn.classList.add('is-busy');
+    window.GHDevice.proof(w.device_id).then(function (p) {
+      return GH.api('/auth/device/wait', { method: 'POST', body: { device_ticket: w.device_ticket }, anonymous: true, proof: p });
+    }).then(function (body) {
+      if (waiting !== w) return;
+      stopWaiting(); keep(body); GH.toast('This PC is approved'); route(body);
+    }).catch(function (e) {
+      if (waiting !== w) return;
+      if (e.reason === 'DEVICE_PENDING' || e.network || e.status === 429) {
+        $('#devError').textContent = e.message; $('#devError').hidden = !e.network;
+        waitTimer = setTimeout(askApproved, e.network ? 15000 : 6000);
+      } else if (e.reason === 'DEVICE_PROOF') { window.GHDevice.setClock(e.body.now); waitTimer = setTimeout(askApproved, 3000); }
+      else showLogin(e.message);
+    }).then(function () { btn.disabled = false; btn.classList.remove('is-busy'); });
+  }
+  $('#devCheck').addEventListener('click', askApproved);
 
   /* ── authenticator set-up (optional, or required by the administrator) ── */
   var mfaNew = null, mfaCodes = [];
@@ -229,7 +276,7 @@
     btn.disabled = true; btn.classList.add('is-busy'); err.hidden = true;
     GH.api('/auth/mfa/confirm', { method: 'POST', body: { code: code } }).then(function (body) {
       mfaNew = body; mfaCodes = body.recovery_codes || [];
-      GH.saveSession({ token: body.token, username: body.account.username });
+      keep(body);
       $('#mfaCodes').innerHTML = mfaCodes.map(function (c) { return '<li>' + GH.esc(c) + '</li>'; }).join('');
       $('#mfaCodesAck').checked = false; $('#mfaCodesDone').disabled = true;
       $('#mfaSetupForm').hidden = true; $('#mfaCodesCard').hidden = false;
@@ -280,6 +327,10 @@
     });
   }
   if (/^#activate/.test(location.hash) || /[?&]activate\b/.test(location.search)) return showActivate();
+  if (!GH.session()) {
+    var kept = null; try { kept = JSON.parse(localStorage.getItem(WAIT_KEY) || 'null'); } catch (_) {}
+    if (kept && kept.device_ticket) { showDevice(kept); askApproved(); return; }
+  }
   if (!GH.session()) return showLogin(GH.signedOutReason() || undefined);
   resume(0);
 })();

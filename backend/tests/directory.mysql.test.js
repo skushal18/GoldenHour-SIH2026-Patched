@@ -143,10 +143,10 @@ async function main() {
   };
   try {
     const health = await call('GET', '/health');
-    await ok('/health: store mysql, the database host, 100 hospitals from the table', async () => {
+    await ok('/health: store mysql, a database but not where it is, 100 hospitals from the table', async () => {
       assert.strictEqual(health.status, 200, log);
       assert.strictEqual(health.body.store, 'mysql');
-      assert.strictEqual(health.body.database.host, require('../src/config/db').connectionSettings().host);
+      assert.strictEqual(health.body.database, true);
       assert.strictEqual(health.body.directory_hospitals, 100);
       assert.strictEqual(health.body.directory_source, 'mysql');
     });
@@ -158,7 +158,9 @@ async function main() {
     const bulk = await call('POST', '/api/v1/admin/accounts/activation-codes', {}, admin);
     await ok('bulk login creation works on MySQL (hospitals that already have a login are skipped)', async () => {
       assert.strictEqual(bulk.status, 201, JSON.stringify(bulk.body));
-      assert.strictEqual(bulk.body.created.length + bulk.body.skipped, 100);
+      /* Every hospital is accounted for: a login made, one there already, or no confirmed place to put it. */
+      assert.strictEqual(bulk.body.created.length + bulk.body.skipped + bulk.body.unplaced, 100, JSON.stringify([bulk.body.created.length, bulk.body.skipped, bulk.body.unplaced]));
+      assert.ok(bulk.body.created.length > 0 && bulk.body.skipped > 0);
     });
     const sj = bulk.body.created.find(c => c.hospital_id === 12815);
     const act = await call('POST', '/api/v1/auth/activate', { code: sj.activation_code, username: 'er.bowring', password: 'bowring emergency 2026' });

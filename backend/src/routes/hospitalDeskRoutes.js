@@ -14,6 +14,7 @@ const capacity = require('../services/capacityService');
 const tracking = require('../services/trackingService');
 const audit = require('../services/auditService');
 const match = require('../services/matchService');
+const { currentPriority } = require('../services/triage');
 
 router.use(deskGuard);
 
@@ -62,11 +63,11 @@ router.get('/nearby', async (req, res, next) => {
     if (!h || h.lat == null || h.lng == null) return res.json({ hospitals: [] });
     const km = Math.min(Math.max(Number(req.query.km) || 5, 1), 30);
     const onBoard = new Set(await getAccounts().activeHospitalIds());
-    const list = directory.nearby(h.lat, h.lng, km, { emergencyOnly: true, limit: 12,
+    const list = directory.nearbyReliable(h.lat, h.lng, km, { emergencyOnly: true, limit: 12,
       filter: x => x.hospital_id !== h.hospital_id });
     res.json({ km, hospitals: list.map(x => ({ hospital_id: x.hospital_id, name: x.name, distance_km: x.distance_km,
       on_goldenhour: onBoard.has(x.hospital_id), capacity: onBoard.has(x.hospital_id) ? capacity.get(x.hospital_id) : null,
-      phone: x.contact, location_quality: x.coord_source === 'listed' ? 'listed' : 'approximate' })) });
+      phone: x.contact, location_quality: directory.locationOk(x) ? 'listed' : 'approximate' })) });
   } catch (err) { next(err); }
 });
 
@@ -190,7 +191,7 @@ router.get('/incidents', async (req, res, next) => {
     res.json({ success: true, incidents: open.map(i => {
       const cases = all.filter(r => r.incident && r.incident.incident_id === i.incident_id);
       const mine = cases.filter(r => Number(r.accepted_hospital_id) === hid);
-      return Object.assign(i, { patients: cases.length, red: cases.filter(r => r.priority === 'RED').length,
+      return Object.assign(i, { patients: cases.length, red: cases.filter(r => currentPriority(r) === 'RED').length,
         coming_here: mine.filter(r => r.status === 'ACCEPTED').length, arrived_here: mine.filter(r => r.status === 'ARRIVED').length,
         waiting: cases.filter(r => r.status === 'PENDING').length });
     }) });
@@ -242,13 +243,13 @@ router.get('/push', (req, res) => {
 router.post('/push', async (req, res, next) => {
   try {
     const b = req.body || {};
-    const r = await push.subscribe(req.hospital.hospital_id, req.account ? req.account.username : null, b.subscription, { label: b.label, filter: b.filter });
+    const r = await push.subscribe(req.hospital.hospital_id, req.account ? req.account.username : null, b.subscription, { label: b.label, filter: b.filter, device_id: req.deviceId });
     if (r.ok) audit.record('HOSPITAL', 'PUSH_DEVICE_ADDED', { hospital_id: Number(req.hospital.hospital_id), device: r.device.id, label: r.device.label }, deskActor(req));
     pushReply(res, r, r.ok ? { device: r.device } : null);
   } catch (e) { next(e); }
 });
 router.put('/push/filter', async (req, res, next) => {
-  try { const b = req.body || {}; const r = await push.setFilter(req.hospital.hospital_id, b.endpoint, b.filter); pushReply(res, r, r.ok ? { device: r.device } : null); } catch (e) { next(e); }
+  try { const b = req.body || {}; const r = await push.setFilter(req.hospital.hospital_id, b.endpoint, b.filter, req.deviceId); pushReply(res, r, r.ok ? { device: r.device } : null); } catch (e) { next(e); }
 });
 router.post('/push/test', async (req, res, next) => {
   try { pushReply(res, await push.sendTest(req.hospital.hospital_id, (req.body || {}).device || (req.body || {}).endpoint)); } catch (e) { next(e); }
@@ -307,7 +308,7 @@ router.get('/handover/:caseCode', async (req, res) => {
     };
     const h = directory.get(Number(req.hospital.hospital_id)) || {};
     res.json({
-      case_code: record.case_code, priority: record.priority, status: record.status,
+      case_code: record.case_code, priority: currentPriority(record), priority_at_alert: record.priority, status: record.status,
       hospital: Object.assign({}, req.hospital, { address: h.address || null, phone: h.contact || req.hospital.contact || null }),
       ambulance_id: record.ambulance_id,
       created_at: record.created_at, accepted_at: record.accepted_at, arrived_at: record.arrived_at,

@@ -9,6 +9,7 @@
 const { getStore, getAmbulances } = require('../store');
 const ambulances = require('./ambulanceService');
 const tracking = require('./trackingService');
+const { currentPriority } = require('./triage');
 
 
 function startOfToday() { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); }
@@ -38,7 +39,7 @@ async function status(now) {
       const live = current.status === 'ACCEPTED' ? tracking.snapshot(current.case_code) : {};
       if (live.last_position) position = { lat: live.last_position.lat, lng: live.last_position.lng, at: live.last_position.at, accuracy_m: live.last_position.accuracy_m, source: 'case' };
       else if (!position && current.origin && current.origin.lat != null) position = { lat: current.origin.lat, lng: current.origin.lng, at: current.created_at, source: 'sent-from' };
-      currentCase = { case_code: current.case_code, status: current.status, priority: current.priority, chief_complaint: current.chief_complaint,
+      currentCase = { case_code: current.case_code, status: current.status, priority: currentPriority(current), chief_complaint: current.chief_complaint,
         created_at: current.created_at, hospital: winner ? winner.name : null,
         live_eta_minutes: live.live_eta_minutes == null ? null : live.live_eta_minutes,
         remaining_km: live.distance_km == null ? null : Math.round(live.distance_km * 10) / 10,

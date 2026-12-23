@@ -99,9 +99,13 @@ function createMysqlStore(pool) {
       if (!Number(left[0].n)) await pool.query(`UPDATE broadcasts SET status='REJECTED' WHERE case_code=? AND status='PENDING'`,[code]);
       const r=await loadOne(pool, code); return r?{ ok:true, record:r }:{ ok:false, reason:'NOT_FOUND', record:null };
     },
-    async cancel(code){ await pool.query(`UPDATE broadcasts SET status='CANCELLED' WHERE case_code=? AND status='PENDING'`,[code]);
-      await pool.query(`UPDATE broadcast_targets SET status='CANCELLED' WHERE case_code=? AND status='PENDING'`,[code]);
-      const r=await loadOne(pool,code); return r?{ ok:true, record:r }:{ ok:false, reason:'NOT_FOUND', record:null }; },
+    /* Only a case still waiting can be cancelled. The UPDATE decides, so a
+       hospital accepting at the same moment wins or loses cleanly. */
+    async cancel(code){ const [u]=await pool.query(`UPDATE broadcasts SET status='CANCELLED' WHERE case_code=? AND status='PENDING'`,[code]);
+      if (u.affectedRows) await pool.query(`UPDATE broadcast_targets SET status='CANCELLED' WHERE case_code=? AND status='PENDING'`,[code]);
+      const r=await loadOne(pool,code); if (!r) return { ok:false, reason:'NOT_FOUND', record:null };
+      if (u.affectedRows) return { ok:true, record:r };
+      return r.status==='CANCELLED'?{ ok:true, record:r, already:true }:{ ok:false, reason:r.status==='ACCEPTED'?'ALREADY_ACCEPTED':r.status, record:r }; },
     async expireOverdue(){ const [due]=await pool.query(`SELECT case_code FROM broadcasts WHERE status='PENDING' AND expires_at IS NOT NULL AND expires_at <= NOW()`);
       const out=[]; for (const row of due){ const [u]=await pool.query(`UPDATE broadcasts SET status='EXPIRED' WHERE case_code=? AND status='PENDING'`,[row.case_code]);
         if (!u.affectedRows) continue;

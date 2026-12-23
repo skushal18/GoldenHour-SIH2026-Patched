@@ -27,6 +27,18 @@ function ageMinutes(updatedAt) {
   return (Date.now() - t) / 60000;
 }
 
+/* What the case needs against what the hospital reported: false = it said
+   none, null = it has not said. */
+const NEED = [
+  ['needs_ventilator', c => (c.ventilators_available == null ? null : Number(c.ventilators_available) > 0), 25, 'ventilator'],
+  ['needs_blood', c => c.blood_available, 15, 'blood'],
+  ['needs_imaging', c => c.ct_available, 10, 'CT'],
+  ['needs_ot', c => c.ot_available, 10, 'OT'],
+  ['needs_cathlab', c => c.cathlab_available, 10, 'cath-lab'],
+];
+const missing = (needs, c) => NEED.filter(([k, has]) => needs[k] && has(c) != null && !has(c));
+const unreported = (needs, c) => NEED.filter(([k, has]) => needs[k] && has(c) == null);
+
 function scoreFor(record, hospital, capacity) {
   let s = 100;
   const dist = (hospital.distance_km == null) ? 0 : hospital.distance_km;
@@ -35,11 +47,8 @@ function scoreFor(record, hospital, capacity) {
   if (capacity) {
     if (capacity.diversion_active) s -= 40;
     const needs = needsFromCase(record);
-    if (needs.needs_ventilator && (capacity.ventilators_available|0) === 0) s -= 25;
-    if (needs.needs_blood && !capacity.blood_available) s -= 15;
-    if (needs.needs_imaging && !capacity.ct_available) s -= 10;
-    if (needs.needs_ot && !capacity.ot_available) s -= 10;
-    if (needs.needs_cathlab && !capacity.cathlab_available) s -= 10;
+    for (const [, , cost] of missing(needs, capacity)) s -= cost;
+    if (unreported(needs, capacity).length) s -= 5;   // as for a hospital that reported nothing
     s += Math.min(capacity.resus_bays_available|0, 4) * 3;
     if (ageMinutes(capacity.updated_at) > STALE_MIN) s -= 10;
   } else {
@@ -56,13 +65,10 @@ function reasonsFor(record, hospital, capacity) {
   const needs = needsFromCase(record);
   const reasons = [];
   if (capacity.diversion_active) reasons.push('on diversion');
-  if (needs.needs_ventilator && (capacity.ventilators_available|0) === 0) reasons.push('no ventilator available');
-  if (needs.needs_blood && !capacity.blood_available) reasons.push('no blood available');
-  if (needs.needs_imaging && !capacity.ct_available) reasons.push('no CT available');
-  if (needs.needs_ot && !capacity.ot_available) reasons.push('no OT available');
-  if (needs.needs_cathlab && !capacity.cathlab_available) reasons.push('no cath-lab available');
+  for (const [, , , word] of missing(needs, capacity)) reasons.push('no ' + word + ' available');
+  for (const [, , , word] of unreported(needs, capacity)) reasons.push(word + ' not reported');
   if (ageMinutes(capacity.updated_at) > STALE_MIN) reasons.push('capacity stale');
   return out.concat(reasons);
 }
 
-module.exports = { scoreFor, reasonsFor, needsFromCase };
+module.exports = { scoreFor, reasonsFor, needsFromCase, missing };

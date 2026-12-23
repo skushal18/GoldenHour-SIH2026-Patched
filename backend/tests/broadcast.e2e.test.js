@@ -313,6 +313,16 @@ async function main() {
     assert.strictEqual(afterCancel.status, 409);
   });
 
+  const taken = await broadcast({ case_type_id: 3 });
+  await sleep(120); await a.accept(taken.body.id); await sleep(120);
+  const tooLate = await fetch(`${BASE}/api/v1/requests/${taken.body.id}/cancel`, { method: 'POST', headers: { 'X-Crew-Token': tokens[taken.body.id] } });
+  const lateBody = await tooLate.json(); await sleep(120);
+  check('too late once a hospital accepted: refused, and the crew is told who', () => {
+    assert.strictEqual(tooLate.status, 409); assert.strictEqual(lateBody.reason, 'ALREADY_ACCEPTED');
+    assert.strictEqual(lateBody.case.status, 'ACCEPTED'); assert.ok(lateBody.case.accepted_by);
+    assert.ok(!a.seen.cancelled.some(d => d.case_code === taken.body.id), 'the hospital must not be told it was cancelled');
+  });
+
   /* ── 9. A hand-set position ────────────────────────────────────────── */
   group('A position the crew typed in');
   const typed = await broadcast({

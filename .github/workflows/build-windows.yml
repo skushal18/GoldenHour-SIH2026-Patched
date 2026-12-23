@@ -1,0 +1,61 @@
+name: Build Windows programs
+
+# Builds "GoldenHour ER Desk" and "GoldenHour Admin" as Windows setup programs,
+# installs, opens, updates and removes each on a real Windows machine, and keeps
+# the two setup files (and screenshots) as downloads of the run.
+#
+#   Actions tab → "Build Windows programs" → the latest run → Artifacts
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [Patch-2, 'claude/**']
+    paths:
+      - 'desktop/**'
+      - '.github/workflows/build-windows.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        product: [desk, admin]
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run: { working-directory: desktop }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci
+      - name: Download Electron
+        run: node node_modules/electron/install.js
+      - name: Run both programs against a test server
+        run: npm test
+      - name: Ask Windows where this PC is
+        run: node -e "require('./src/location').locate().then(r => console.log(r))"
+      - name: Build the setup program
+        run: node scripts/build.js ${{ matrix.product }}
+      - name: Install, open, update and remove it
+        shell: powershell
+        run: .\tests\installer.ps1 -Product ${{ matrix.product }} -Shots out\shots
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: goldenhour-${{ matrix.product }}-setup
+          path: |
+            desktop/out/${{ matrix.product }}/*.exe
+            desktop/out/shots/*.png
+          if-no-files-found: error
+          retention-days: 90

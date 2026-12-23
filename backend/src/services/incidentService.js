@@ -17,6 +17,7 @@
    keeps them for the run.
    ========================================================================== */
 const { haversine } = require('./hospitalIndex');
+const { currentPriority } = require('./triage');
 
 const KINDS = {
   road: 'Road traffic collision', fire: 'Fire', collapse: 'Building collapse', crowd: 'Crowd crush / stampede',
@@ -159,7 +160,7 @@ function board(inc, cases, hospitals) {
   const status = { waiting: 0, en_route: 0, arrived: 0, no_hospital: 0 };
   const perHospital = new Map();
   for (const r of cases) {
-    const p = r.priority;   // already raised by the field triage where that was higher
+    const p = currentPriority(r);   // never below the field triage colour
     if (by[p] != null) by[p]++;
     if (r.status === 'PENDING') status.waiting++;
     else if (r.status === 'ACCEPTED') status.en_route++;
@@ -195,7 +196,7 @@ function board(inc, cases, hospitals) {
     suggestion: best ? { hospital_id: best.hospital_id, name: best.name, distance_km: best.distance_km, room: room(best),
       why: best.free_resus == null ? 'nearest with no reported shortage' : room(best) + ' resus bay' + (room(best) === 1 ? '' : 's') + ' left after patients on the way' } : null,
     cases: cases.map(r => ({ case_code: r.case_code, created_at: r.created_at, status: r.status,
-      triage: (r.incident && r.incident.triage) || null, priority: r.priority,
+      triage: (r.incident && r.incident.triage) || null, priority: currentPriority(r),
       chief_complaint: r.chief_complaint, ambulance: r.ambulance ? r.ambulance.registration : (r.ambulance_id || null),
       hospital: r.accepted_hospital_id ? ((r.targets || []).find(t => Number(t.hospital_id) === Number(r.accepted_hospital_id)) || {}).name || null : null }))
       .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))),

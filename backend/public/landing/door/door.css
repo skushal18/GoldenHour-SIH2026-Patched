@@ -1,0 +1,24 @@
+/* The closed door of the administrator console, and "starting up". */
+@font-face { font-family: "Google Sans"; font-style: normal; font-weight: 400 700; font-display: swap; src: url("/hospital/fonts/google-sans-latin.woff2") format("woff2"); }
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; }
+body { font-family: "Google Sans", "Segoe UI", Roboto, system-ui, sans-serif; color: #1E293B; display: grid; place-items: center; min-height: 100vh; padding: 24px;
+  background: radial-gradient(60vmax 40vmax at 15% 0%, #FFF4DC 0%, transparent 60%), radial-gradient(60vmax 50vmax at 100% 100%, #E6EDFB 0%, transparent 60%), #F7F9FC; }
+main { width: 100%; max-width: 520px; background: #fff; border: 1px solid #E2E8F0; border-radius: 24px; padding: 36px 32px 28px; box-shadow: 0 24px 60px -34px rgba(16, 36, 58, .5); }
+.lock { width: 60px; height: 60px; border-radius: 18px; background: #10243A; color: #FFC93C; display: grid; place-items: center; }
+.lock svg { width: 30px; height: 30px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+h1 { margin: 20px 0 8px; font-size: 27px; line-height: 1.2; letter-spacing: -.01em; color: #10243A; }
+p { margin: 0; font-size: 16px; line-height: 1.55; color: #475569; }
+ol { margin: 22px 0 0; padding: 0; list-style: none; counter-reset: s; display: grid; gap: 12px; }
+li { counter-increment: s; display: flex; gap: 12px; font-size: 15.5px; line-height: 1.5; }
+li::before { content: counter(s); flex: none; width: 26px; height: 26px; border-radius: 50%; background: #FFF1CC; color: #7A3A08; font-weight: 700; font-size: 14px; display: grid; place-items: center; }
+.acts { margin-top: 26px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; }
+button { font: inherit; font-weight: 700; color: #fff; background: #10243A; border: 0; border-radius: 12px; min-height: 46px; padding: 0 22px; cursor: pointer; }
+button:hover { background: #1B3A5C; } button:focus-visible, a:focus-visible { outline: 3px solid #F59E0B; outline-offset: 2px; }
+a { color: #1D4ED8; font-size: 15px; }
+.state { margin-top: 18px; font-size: 14.5px; color: #64748B; min-height: 22px; }
+.bar { margin-top: 24px; height: 6px; border-radius: 3px; background: #EEF2F7; overflow: hidden; }
+.bar i { display: block; width: 35%; height: 100%; border-radius: 3px; background: linear-gradient(90deg, #FFC93C, #F08A24); animation: run 1.8s ease-in-out infinite; }
+@keyframes run { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
+@media (prefers-reduced-motion: reduce) { .bar i { animation: none; width: 100%; } }
+@media (max-width: 420px) { main { padding: 28px 20px 22px; } h1 { font-size: 23px; } }

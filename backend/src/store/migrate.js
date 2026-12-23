@@ -55,6 +55,7 @@ const TABLES = {
     phone VARCHAR(120) NULL,
     ownership VARCHAR(60) NULL,
     care_type VARCHAR(80) NULL,
+    medicine_system VARCHAR(120) NULL,
     specialties VARCHAR(255) NULL,
     beds INT NULL,
     emergency_likely TINYINT(1) NOT NULL DEFAULT 1,
@@ -91,12 +92,12 @@ const TABLES = {
   )`,
   hospital_capacity: `CREATE TABLE IF NOT EXISTS hospital_capacity (
     hospital_id INT PRIMARY KEY,
-    resus_bays_available INT NOT NULL DEFAULT 0,
-    ventilators_available INT NOT NULL DEFAULT 0,
-    ct_available TINYINT(1) NOT NULL DEFAULT 1,
-    ot_available TINYINT(1) NOT NULL DEFAULT 1,
-    blood_available TINYINT(1) NOT NULL DEFAULT 1,
-    cathlab_available TINYINT(1) NOT NULL DEFAULT 1,
+    resus_bays_available INT NULL,
+    ventilators_available INT NULL,
+    ct_available TINYINT(1) NULL,
+    ot_available TINYINT(1) NULL,
+    blood_available TINYINT(1) NULL,
+    cathlab_available TINYINT(1) NULL,
     diversion_active TINYINT(1) NOT NULL DEFAULT 0,
     updated_at DATETIME NOT NULL
   )`,
@@ -215,6 +216,31 @@ const TABLES = {
     revoked_at DATETIME NULL,
     INDEX idx_session_account (account_id, created_at)
   )`,
+  /* v10.1: which PCs and browsers may open each hospital's ER desk, and
+     which hospitals insist on it (deviceService). */
+  desk_devices: `CREATE TABLE IF NOT EXISTS desk_devices (
+    device_id CHAR(32) PRIMARY KEY,
+    hospital_id INT NOT NULL,
+    public_key JSON NOT NULL,
+    status VARCHAR(10) NOT NULL DEFAULT 'PENDING',
+    kind VARCHAR(10) NOT NULL DEFAULT 'browser',
+    pc_name VARCHAR(80) NULL,
+    label VARCHAR(60) NULL,
+    agent VARCHAR(80) NULL,
+    ip VARCHAR(64) NULL,
+    username VARCHAR(64) NULL,
+    requested_at DATETIME NOT NULL,
+    decided_at DATETIME NULL,
+    decided_by VARCHAR(64) NULL,
+    last_seen_at DATETIME NOT NULL,
+    INDEX idx_device_hospital (hospital_id, status)
+  )`,
+  desk_device_policy: `CREATE TABLE IF NOT EXISTS desk_device_policy (
+    hospital_id INT PRIMARY KEY,
+    required TINYINT(1) NOT NULL DEFAULT 0,
+    changed_at DATETIME NOT NULL,
+    changed_by VARCHAR(64) NULL
+  )`,
   case_events: `CREATE TABLE IF NOT EXISTS case_events (
     event_id BIGINT AUTO_INCREMENT PRIMARY KEY,
     case_code VARCHAR(20) NOT NULL,
@@ -243,6 +269,9 @@ const ADDED_COLUMNS = [
   ['accounts', 'relogin_minutes', 'INT NULL'],
   /* v9: an administrator can require a second factor for a hospital login. */
   ['accounts', 'mfa_required', 'TINYINT(1) NOT NULL DEFAULT 0'],
+  /* v10.1: allopathic or AYUSH, needed once the whole national list is in the table. */
+  ['hospitals', 'medicine_system', 'VARCHAR(120) NULL'],
+  ['push_subscriptions', 'device_id', 'CHAR(32) NULL'],
 ];
 
 /* Columns whose definition changed after they first shipped, widened in place
@@ -251,6 +280,13 @@ const ADDED_COLUMNS = [
 const CHANGED_COLUMNS = [
   ['accounts', 'username', 'VARCHAR(64) NULL', c => c.IS_NULLABLE === 'YES'],
   ['accounts', 'password_hash', 'VARCHAR(100) NULL', c => c.IS_NULLABLE === 'YES'],
+  /* What a desk has not reported is NULL, not "0 beds" or "CT available". */
+  ['hospital_capacity', 'resus_bays_available', 'INT NULL', c => c.IS_NULLABLE === 'YES'],
+  ['hospital_capacity', 'ventilators_available', 'INT NULL', c => c.IS_NULLABLE === 'YES'],
+  ['hospital_capacity', 'ct_available', 'TINYINT(1) NULL', c => c.IS_NULLABLE === 'YES'],
+  ['hospital_capacity', 'ot_available', 'TINYINT(1) NULL', c => c.IS_NULLABLE === 'YES'],
+  ['hospital_capacity', 'blood_available', 'TINYINT(1) NULL', c => c.IS_NULLABLE === 'YES'],
+  ['hospital_capacity', 'cathlab_available', 'TINYINT(1) NULL', c => c.IS_NULLABLE === 'YES'],
   ['accounts', 'status', "ENUM('PENDING','ACTIVE','DISABLED') NOT NULL DEFAULT 'ACTIVE'", c => /'PENDING'/.test(c.COLUMN_TYPE)],
 ];
 

@@ -28,6 +28,7 @@ const { getStore } = require('../store');
 const { validateBroadcast } = require('../services/validation');
 const { createRateLimiter } = require('../middleware/protect');
 const ambulances = require('../services/ambulanceService');
+const { currentPriority } = require('../services/triage');
 
 /* ── Idempotency ────────────────────────────────────────────────────────────
    client_request_id -> { case_code, expires }. In-process because the
@@ -81,7 +82,7 @@ router.post('/requests', broadcastLimiter, async (req, res, next) => {
         crew_token: entry.crew_token,
         hospitals_notified: record ? record.targets.length : 0,
         status: record && record.status,
-        priority: record && record.priority,
+        priority: currentPriority(record),
         expires_at: record && record.expires_at,
         call_ahead: (record && record.call_ahead) || [],
         idempotent_replay: true,
@@ -141,7 +142,14 @@ router.post('/requests/:code/cancel', broadcastLimiter, async (req, res, next) =
   try {
     if (!(await loadForCrew(req, res))) return;
     const result = await cancelBroadcast(req.params.code, req.app.get('io'));
-    if (!result.ok) return res.status(404).json({ success: false, reason: 'NOT_FOUND', message: 'No such case' });
+    if (!result.ok && result.reason === 'NOT_FOUND') return res.status(404).json({ success: false, reason: 'NOT_FOUND', message: 'No such case' });
+    /* Too late: a hospital accepted (or the alert ended) before the cancel
+       arrived. The case as it is now goes back, so the app can show it. */
+    if (!result.ok) {
+      const status = toAmbulanceStatus(result.record);
+      return res.status(409).json(Object.assign({ success: false, reason: result.reason, case: status,
+        message: result.reason === 'ALREADY_ACCEPTED' ? (status.accepted_by || 'A hospital') + ' has already accepted this patient.' : 'This alert has already ended.' }));
+    }
     res.json(toAmbulanceStatus(result.record));
   } catch (err) { next(err); }
 });

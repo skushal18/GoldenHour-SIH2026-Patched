@@ -76,6 +76,28 @@
   </main>
 </div>
 
+<!-- ═══════════════════════ This PC waits for approval ═══════════════════════ -->
+<div id="viewDevice" class="signin" hidden>
+  <aside class="signin-side">
+    <div class="brand"><span class="mark gh-mark" data-logo aria-hidden="true"></span><div>GoldenHour<small>Emergency Response &amp; Hospital Coordination</small></div></div>
+    <span class="kicker">Approved PCs only</span>
+    <div class="pitch"><h1>Almost there.</h1><p>Your hospital’s ER desk opens only on PCs your GoldenHour administrator has approved, so a stolen password opens nothing.</p></div>
+    <div class="signin-scene" data-scene></div>
+    <span class="credit">Each PC is approved once</span>
+  </aside>
+  <main class="signin-main">
+    <section class="signin-card dev-card" aria-labelledby="devTitle">
+      <div class="dev-wait" aria-hidden="true"><i></i><i></i><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6M12 16v4"/></svg></div>
+      <div><h2 id="devTitle">Waiting for approval</h2><p class="lede" role="status">Your password was right. Your administrator now sees this PC and approves it. The ER desk opens here by itself.</p></div>
+      <dl class="dev-facts"><div><dt>This PC</dt><dd id="devPc"></dd></div><div><dt>Hospital</dt><dd id="devHospital"></dd></div><div><dt>Signed in as</dt><dd id="devUser"></dd></div><div><dt>Asked</dt><dd id="devAsked"></dd></div></dl>
+      <p class="c-hint" id="devNote">Approval is for this browser on this PC. A private window, another browser or cleared browsing data has to be approved again. The GoldenHour ER Desk program does not.</p>
+      <div id="devError" class="c-alert c-alert-error" role="alert" hidden></div>
+      <button id="devCheck" class="c-btn c-btn-primary" type="button">Check now</button>
+      <button type="button" class="c-btn-link" data-to-login>Back to sign in</button>
+    </section>
+  </main>
+</div>
+
 <div id="viewMfaSetup" class="signin" hidden>
   <aside class="signin-side">
     <div class="brand"><span class="mark gh-mark" data-logo aria-hidden="true"></span><div>GoldenHour<small>Emergency Response &amp; Hospital Coordination</small></div></div>
@@ -340,6 +362,7 @@
 <script src="i18n-kn.js"></script>
 <script src="i18n.js"></script>
 <script src="common.js"></script>
+<script src="device.js"></script>
 <script src="security.js"></script>
 <script src="push.js"></script>
 <script src="rtc-call.js"></script>

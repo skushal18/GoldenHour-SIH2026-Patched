@@ -51,6 +51,11 @@ async function main() {
     assert.strictEqual(fallback.suitsCase({ name: 'Indira Gandhi Institute of Child Health' }, child), true);
     assert.strictEqual(fallback.suitsCase({ name: 'Govt Ayurveda Hospital', system: 'Ayush/ Ayurveda' }, adult), false);
     assert.strictEqual(fallback.suitsCase({ name: 'Victoria Hospital' }, adult), true);
+    /* One organ, one disease: never for a road accident. */
+    const crash = { case_category: 'TRAUMA', patient: { age: 30 } }, heart = { case_category: 'CARDIAC', patient: { age: 60 } };
+    for (const name of ['Karnataka Institute of Endocrinology and Research', 'Institute of Nephro Urology', 'Sri Jayadeva Institute of Cardiovascular Sciences']) assert.strictEqual(fallback.suitsCase({ name }, crash), false, name);
+    assert.strictEqual(fallback.suitsCase({ name: 'Sri Jayadeva Institute of Cardiovascular Sciences' }, heart), true);
+    assert.strictEqual(fallback.suitsCase({ name: 'Bowring and Lady Curzon Hospital' }, crash), true);
   });
   await check('radius widens step by step', async () => {
     assert.deepStrictEqual(fallback.radiusSteps(15), [15, 30, 60]);

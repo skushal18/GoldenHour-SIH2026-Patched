@@ -28,7 +28,7 @@ const ago = s => new Date(Date.now() - s * 1000).toISOString();
 async function run() {
   await new Promise(r => server.listening ? r() : server.once('listening', r));
   const desk = await getAccounts().create({ username: 'er.map', password_hash: await authService.hashPassword('map desk password 1'),
-    role: 'HOSPITAL_STAFF', hospital_id: ST_JOHNS, must_change_password: false });
+    role: 'HOSPITAL_STAFF', hospital_id: ST_JOHNS, must_change_password: false }); await getAccounts().update(desk.account_id, { last_login_at: new Date().toISOString() });
   tokens.desk = authService.issueToken(desk);
   const admin = await getAccounts().create({ username: 'map.admin', password_hash: await authService.hashPassword('map admin password 1'),
     role: 'SUPER_ADMIN', must_change_password: false });

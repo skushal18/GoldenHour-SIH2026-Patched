@@ -131,7 +131,7 @@ implausible value can still reach you — treat these as sanity limits.
 `id` is required — the app polls it. `hospitals_notified` drives the
 "Sent to N nearby hospitals" line. `crew_token` must be kept: every later
 call about this case sends it as `X-Crew-Token` (section 5). `call_ahead` lists
-the nearest directory hospitals with phone numbers when nobody on GoldenHour is
+the nearest directory hospitals (known locations first) with phone numbers when nobody on GoldenHour is
 in range; `incident` echoes the mass-casualty tag (section 4).
 
 ### What the backend must do

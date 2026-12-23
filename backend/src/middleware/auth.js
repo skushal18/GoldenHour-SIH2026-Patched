@@ -10,15 +10,18 @@
    ========================================================================== */
 'use strict';
 const auth = require('../services/authService');
+const adminDoor = require('../services/adminDoor');
 
 function requireAuth(roles, options) {
   const allowed = roles && roles.length ? roles : null;
   const opts = options || {};
   return async function (req, res, next) {
     try {
-      const result = await auth.verify(auth.bearer(req));
-      if (!result.ok) return res.status(result.status).json({ success: false, reason: result.reason, message: result.message });
+      const result = await auth.verify(auth.bearer(req), req.get('x-goldenhour-device'));
+      if (!result.ok) return res.status(result.status).json({ success: false, reason: result.reason, message: result.message, now: result.now });
       const account = result.account;
+      /* An administrator's session works only where administration does. */
+      if (account.role === 'SUPER_ADMIN' && !adminDoor.allows(req)) return res.status(403).json(adminDoor.REFUSED);
       if (allowed && allowed.indexOf(account.role) === -1) {
         return res.status(403).json({ success: false, reason: 'FORBIDDEN', message: 'This login cannot open that page.' });
       }
@@ -31,6 +34,7 @@ function requireAuth(roles, options) {
       req.account = account;
       req.mfa = !!result.mfa;
       req.sid = result.sid || null;
+      req.deviceId = result.did || null;
       next();
     } catch (err) { next(err); }
   };

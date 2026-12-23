@@ -453,6 +453,8 @@ button { cursor: pointer; }
 .stepper.is-zero { border-color: var(--crit-line); background: var(--crit-wash); }
 .stepper .k { font-size: 12px; color: var(--g-muted); }
 .stepper.is-zero .k { color: var(--crit-ink); }
+.stepper.is-unset { border-style: dashed; } .stepper.is-unset b { color: var(--g-muted); }
+.toggle.is-unset { border-style: dashed; color: var(--g-muted); } .toggle.is-none { border-color: var(--crit-line); background: var(--crit-wash); color: var(--crit-ink); }
 .stepper .row { display: flex; align-items: center; justify-content: space-between; }
 .stepper button { width: 38px; height: 38px; border-radius: 9px; border: 1px solid var(--g-line); background: var(--g-surface-solid); color: var(--g-ink); font-size: 18px; }
 .stepper b { font-size: 22px; font-weight: 750; font-variant-numeric: tabular-nums; }
@@ -651,3 +653,13 @@ button { cursor: pointer; }
   .ho-vitals th, .ho-vitals td { padding-left: 4px; padding-right: 4px; overflow-wrap: anywhere; }
   .ho-vitals .ho-range { display: none; }
 }
+
+/* Messages come in under the header, clear of the buttons on the cases. */
+.toast { top: 96px; bottom: auto; pointer-events: none; }
+/* A declined case, for the few seconds in which it can be taken back. */
+.case.is-declined .mapbox { display: none; }
+.declined { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 14px 16px; overflow: hidden; border-radius: 12px; }
+.declined .g-btn { min-height: 44px; min-width: 92px; }
+.declined-bar { position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; background: var(--g-accent, #E8A93A); transform-origin: left; animation: declined-run 6s linear forwards; }
+@keyframes declined-run { to { transform: scaleX(0); } }
+@media (prefers-reduced-motion: reduce) { .declined-bar { display: none; } }

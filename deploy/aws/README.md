@@ -1,6 +1,6 @@
 # GoldenHour on AWS — three tiers
 
-Live: **https://d1k7k7ahunvfhc.cloudfront.net** — `/hospital` (ER desk), `/hospital/#activate` (first-time activation), `/admin`, `/ambulance`, `/health`, `/wake`. All links and the sign-in / activation steps for users: [`docs/GOLDENHOUR-GUIDE.md`](../../docs/GOLDENHOUR-GUIDE.md).
+Live: **https://d1k7k7ahunvfhc.cloudfront.net** — `/hospital` (ER desk), `/hospital/#activate` (first-time activation), `/ambulance`, `/health`, `/wake`. Administration is at `https://gh.tailb79e89.ts.net/admin/`, through Tailscale only ([guide](../../docs/ADMIN-PRIVATE-ACCESS.md)). All links and the sign-in / activation steps for users: [`docs/GOLDENHOUR-GUIDE.md`](../../docs/GOLDENHOUR-GUIDE.md).
 
 Account `109933871250`, region **ap-southeast-2 (Sydney)** only. Everything is one CloudFormation stack, **`goldenhour`**, defined in [`infra/goldenhour.yaml`](../../infra/goldenhour.yaml); every resource is tagged `Project=GoldenHour`.
 
@@ -16,7 +16,7 @@ Account `109933871250`, region **ap-southeast-2 (Sydney)** only. Everything is o
    PRESENTATION  │                                         APPLICATION    │ HTTP :80 (CloudFront prefix list only)
                  ▼                                                         ▼
    S3 goldenhour-web-109933871250 (private)      Elastic Beanstalk goldenhour-prod (Node.js 24, AL2023, arm64)
-   /index.html /hospital/ /admin/                 t4g.micro single instance · nginx (WebSocket upgrade) → Node :8080
+   /index.html /hospital/ /door/                  t4g.micro single instance · nginx (WebSocket upgrade) → Node :8080
    /ambulance/ /vendor/                           reads secrets with its instance role ──► Secrets Manager
                                                                 │ MySQL :3306, TLS (RDS CA), from the app SG only
                                                    DATA         ▼
@@ -68,7 +68,7 @@ No secret value is in the code, git, the template, stack outputs, environment va
 
 ## First sign-in
 
-1. **Administrator**: AWS console → Secrets Manager → `goldenhour/app` → *Retrieve secret value*. Sign in at `/admin` with `SUPER_ADMIN_USERNAME` / `SUPER_ADMIN_PASSWORD`; you must choose a new password at once. (The secret keeps the first password; it is only used to create the administrator on an empty database.)
+1. **Administrator**: AWS console → Secrets Manager → `goldenhour/app` → *Retrieve secret value*. Sign in at `https://gh.tailb79e89.ts.net/admin/` (Tailscale connected) with `SUPER_ADMIN_USERNAME` / `SUPER_ADMIN_PASSWORD`; you must choose a new password at once. (The secret keeps the first password; it is only used to create the administrator on an empty database.)
 2. **Hospitals**: *Hospital accounts* → **Create logins for all hospitals**. A CSV with one activation code per hospital downloads once (codes are stored only as hashes, expire after 7 days, work once). Send each hospital its code; it opens `/hospital/#activate`, enters the code and chooses its own username and password, then signs in with exactly those. Re-issue a code from the same list when one expires or is lost.
 3. Confirm the **SNS subscription email** ("AWS Notification - Subscription Confirmation") so alarms reach you.
 
@@ -117,7 +117,7 @@ With the 2-hour idle sleep you pay roughly US$9 plus about US$0.05 per hour it i
 - **Shell**: EC2 → instance → Connect → Session Manager. App in `/var/app/current`; `sudo systemctl restart web`.
 - **Video relay**: Session Manager on `goldenhour-turn` (or SSM Run Command): `systemctl is-active goldenhour-turn`, `sudo docker logs --tail 50 coturn`, `sudo systemctl restart goldenhour-turn`. The relay reads `TURN_SECRET` at start, so restart it after changing the secret (and redeploy the app). To prove an allocation works, run `turnutils_uclient` inside the container (`sudo docker exec coturn turnutils_uclient …`) with a credential made from `TURN_SECRET`; a laptop on a network that blocks UDP cannot test it, and browsers there fall back to TURN over TCP 3478.
 - **Hospital systems (FHIR / HL7)**: admin console → Network capacity → *Automatic bed counts* lists each key's last message and result. A key lost by the hospital is revoked and re-issued there.
-- **Hospitals**: the `hospitals` table is the network. `HOSPITAL_SEED_ON_BOOT=true` loads `data/hospitals/network_hospitals.csv` into an empty table at boot; by hand: `cd /var/app/current && npm --prefix backend run seed:hospitals` (idempotent). Add more from the admin console → Directory → *Add hospitals from the national list*.
+- **Hospitals**: the `hospitals` table is the network. `HOSPITAL_SEED_ON_BOOT=true` adds every hospital of `data/hospitals/india_hospitals.csv` (29,844) that is missing at boot, and never changes a row an administrator edited; by hand: `cd /var/app/current && npm --prefix backend run seed:hospitals` (idempotent). `HOSPITAL_SCOPE=starter` loads only the 100 of `network_hospitals.csv`. Only hospitals with a working login receive cases. Manage them in the admin console → Directory.
 - **End-to-end check** (on the instance, via Session Manager or SSM Run Command): `cd /var/app/current && eval "$(/opt/elasticbeanstalk/bin/get-config environment | node -e 'const e=JSON.parse(require("fs").readFileSync(0,"utf8"));for(const[k,v] of Object.entries(e))console.log("export "+k+"="+JSON.stringify(String(v)))')" && node backend/scripts/e2e-aws.js https://d1k7k7ahunvfhc.cloudfront.net` — it never prints a secret, and leaves the administrator as it found it.
 
 ## Rebuild from scratch

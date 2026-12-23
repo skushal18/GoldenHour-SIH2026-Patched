@@ -17,7 +17,8 @@ let pool = null;
 
 const COUNTS = ['resus_bays_available', 'ventilators_available'];
 const FLAGS = ['ct_available', 'ot_available', 'blood_available', 'cathlab_available', 'diversion_active'];
-const DEFAULT_FLAG = { ct_available: true, ot_available: true, blood_available: true, cathlab_available: true, diversion_active: false };
+/* A field nobody has reported is null: not zero beds, and not "CT available". */
+const UNREPORTED = { diversion_active: false };
 
 function nowIso() { return new Date().toISOString(); }
 
@@ -46,8 +47,8 @@ function upsert(hospitalId, patch, meta) {
   const prev = caps.get(id) || {};
   const p = patch || {};
   const next = {};
-  for (const k of COUNTS) next[k] = k in p ? Number(p[k]) : (prev[k] == null ? 0 : prev[k]);
-  for (const k of FLAGS) next[k] = k in p ? !!p[k] : (prev[k] == null ? DEFAULT_FLAG[k] : prev[k]);
+  for (const k of COUNTS) next[k] = k in p ? Number(p[k]) : (prev[k] == null ? null : prev[k]);
+  for (const k of FLAGS) next[k] = k in p ? !!p[k] : (prev[k] == null ? (k in UNREPORTED ? UNREPORTED[k] : null) : prev[k]);
   next.updated_at = nowIso();
   /* v10: where the numbers came from — the desk, or the hospital's own system (FHIR / HL7). */
   next.source = meta && meta.source ? meta.source : 'desk';
@@ -58,13 +59,17 @@ function upsert(hospitalId, patch, meta) {
   return next;
 }
 
+const bit = v => (v == null ? null : v ? 1 : 0);
+const flag = v => (v == null ? null : !!Number(v));
+const count = v => (v == null ? null : Number(v));
+
 function persist(id, c) {
   if (!pool) return;
   pool.query(
     'INSERT INTO hospital_capacity (hospital_id, resus_bays_available, ventilators_available, ct_available, ot_available, blood_available, cathlab_available, diversion_active, updated_at) VALUES (?,?,?,?,?,?,?,?,?) ' +
     'ON DUPLICATE KEY UPDATE resus_bays_available=VALUES(resus_bays_available), ventilators_available=VALUES(ventilators_available), ct_available=VALUES(ct_available), ot_available=VALUES(ot_available), blood_available=VALUES(blood_available), cathlab_available=VALUES(cathlab_available), diversion_active=VALUES(diversion_active), updated_at=VALUES(updated_at)',
-    [id, c.resus_bays_available, c.ventilators_available, c.ct_available ? 1 : 0, c.ot_available ? 1 : 0, c.blood_available ? 1 : 0,
-      c.cathlab_available ? 1 : 0, c.diversion_active ? 1 : 0, new Date(c.updated_at)])
+    [id, c.resus_bays_available, c.ventilators_available, bit(c.ct_available), bit(c.ot_available), bit(c.blood_available),
+      bit(c.cathlab_available), c.diversion_active ? 1 : 0, new Date(c.updated_at)])
     .catch(err => console.warn('⚠️  capacity persist failed (non-fatal):', err.message));
 }
 
@@ -74,9 +79,9 @@ async function attachPersistence(mysqlPool) {
     const [rows] = await pool.query('SELECT * FROM hospital_capacity');
     for (const r of rows) {
       caps.set(Number(r.hospital_id), {
-        resus_bays_available: Number(r.resus_bays_available), ventilators_available: Number(r.ventilators_available),
-        ct_available: !!r.ct_available, ot_available: !!r.ot_available, blood_available: !!r.blood_available,
-        cathlab_available: !!r.cathlab_available, diversion_active: !!r.diversion_active,
+        resus_bays_available: count(r.resus_bays_available), ventilators_available: count(r.ventilators_available),
+        ct_available: flag(r.ct_available), ot_available: flag(r.ot_available), blood_available: flag(r.blood_available),
+        cathlab_available: flag(r.cathlab_available), diversion_active: !!r.diversion_active,
         updated_at: (r.updated_at instanceof Date ? r.updated_at : new Date(r.updated_at)).toISOString(),
       });
     }

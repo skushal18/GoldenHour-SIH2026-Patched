@@ -13,6 +13,7 @@
    ========================================================================== */
 const audit = require('./auditService');
 const { getStore } = require('../store');
+const { currentPriority } = require('./triage');
 
 const PRIORITY_RANK = { RED: 0, AMBER: 1, GREEN: 2 };
 
@@ -67,7 +68,7 @@ async function report(q) {
       h.offered++;
       if (t.status === 'ACCEPTED' || Number(r.accepted_hospital_id) === Number(t.hospital_id)) h.accepted++;
       else if (t.status === 'DECLINED') h.declined++;
-      else if (t.status === 'EXPIRED') { h.unanswered++; if (r.priority === 'RED') h.unanswered_red++; }
+      else if (t.status === 'EXPIRED') { h.unanswered++; if (currentPriority(r) === 'RED') h.unanswered_red++; }
       else if (t.status === 'CANCELLED' && r.accepted_hospital_id) h.taken_by_another++;
     }
     for (const e of evts) {
@@ -91,7 +92,7 @@ async function report(q) {
       u.diverts += evts.filter(e => e.event_type === 'TRANSFERRED' && e.event_data && e.event_data.mode === 'crew').length;
     }
     if (r.status === 'EXPIRED' || r.status === 'REJECTED') {
-      nobody.push({ case_code: r.case_code, created_at: r.created_at, priority: r.priority, chief_complaint: r.chief_complaint,
+      nobody.push({ case_code: r.case_code, created_at: r.created_at, priority: currentPriority(r), chief_complaint: r.chief_complaint,
         status: r.status, ambulance: reg || null,
         fallback: evts.some(e => e.event_type === 'FALLBACK_SUGGESTED'),
         hospitals: (r.targets || []).map(t => ({ hospital_id: t.hospital_id, name: t.name, distance_km: t.distance_km,
@@ -161,7 +162,7 @@ async function timeline(caseCode) {
     line = line.replace(/hospital #(\d+)/g, (m, id) => names.get(Number(id)) || m);
     return { at: e.performed_at, event: e.event_type, text: line, by: e.performed_by };
   });
-  return { case_code: r.case_code, priority: r.priority, status: r.status, chief_complaint: r.chief_complaint, created_at: r.created_at,
+  return { case_code: r.case_code, priority: currentPriority(r), status: r.status, chief_complaint: r.chief_complaint, created_at: r.created_at,
     incident: r.incident || null, gps_fixes: fixes,
     hospitals: (r.targets || []).map(t => ({ hospital_id: t.hospital_id, name: t.name, distance_km: t.distance_km, status: t.status })),
     steps };

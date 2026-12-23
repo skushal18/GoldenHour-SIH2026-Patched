@@ -44,6 +44,7 @@ router.get('/nearby-capacity', async (req, res, next) => {
     const { getAccounts } = require('../store');
     const directory = require('../services/directoryService');
     const capacity = require('../services/capacityService');
+    const deskLocation = require('../services/deskLocationService');
     const profile = require('../services/profileService');
     const { haversine } = require('../services/triage');
     const lat = Number(req.query.lat), lng = Number(req.query.lng);
@@ -52,13 +53,13 @@ router.get('/nearby-capacity', async (req, res, next) => {
     }
     const radius = Math.min(50, Math.max(1, Number(req.query.radius_km) || 20));
     const ids = await getAccounts().activeHospitalIds();
-    const hospitals = ids.map(id => directory.get(id)).filter(h => h && h.lat != null && h.lng != null).map(h => {
-      const d = haversine(lat, lng, h.lat, h.lng);
+    const hospitals = ids.map(id => directory.getActive(id)).filter(h => h && h.lat != null && h.lng != null).map(h => {
+      const at = deskLocation.placed(h), d = haversine(lat, lng, at.lat, at.lng);
       const c = capacity.get(h.hospital_id);
       const age = c ? capacity.minutesSince(c.updated_at) : null;
       return { hospital_id: h.hospital_id, name: h.name, distance_km: Math.round(d * 10) / 10,
-        resus_beds: c ? (c.resus_bays_available | 0) : null, ventilators: c ? (c.ventilators_available | 0) : null,
-        diversion: !!(c && c.diversion_active), ct: c ? !!c.ct_available : null, cath_lab: c ? !!c.cathlab_available : null,
+        resus_beds: c ? c.resus_bays_available : null, ventilators: c ? c.ventilators_available : null,
+        diversion: !!(c && c.diversion_active), ct: c ? c.ct_available : null, cath_lab: c ? c.cathlab_available : null,
         minutes_since_update: age, stale: !c || age == null || age > 120, capabilities: profile.capabilitiesOf(h.hospital_id) };
     }).filter(h => h.distance_km <= radius).sort((a, b) => a.distance_km - b.distance_km).slice(0, 30);
     res.json({ success: true, radius_km: radius, at: new Date().toISOString(), hospitals });

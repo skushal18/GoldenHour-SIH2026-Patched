@@ -17,6 +17,7 @@
 'use strict';
 const audit = require('./auditService');
 const { getStore } = require('../store');
+const { currentPriority } = require('./triage');
 
 const APPROX_M = 200;
 const COLUMNS = [
@@ -59,7 +60,7 @@ function rowFor(r, evts) {
   return {
     case_code: r.case_code,
     created_at: r.created_at ? new Date(r.created_at).toISOString() : null,
-    priority: r.priority || null,
+    priority: currentPriority(r),
     case_category: r.case_category || null,
     status: r.status,
     ambulance: (r.ambulance && r.ambulance.registration) || r.ambulance_id || null,

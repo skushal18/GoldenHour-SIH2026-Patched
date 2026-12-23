@@ -10,7 +10,7 @@ const { haversine } = require('./hospitalIndex');
 async function activeHospitals() {
   const ids = await getAccounts().activeHospitalIds();
   return ids.map(id => {
-    const h = directory.get(id);
+    const h = directory.getActive(id);
     const end = deskLocation.effective(id);
     if (!h || !end) return null;
     return { hospital_id: Number(id), name: h.name, lat: end.lat, lng: end.lng, capacity: capacity.get(id) || null };

@@ -16,6 +16,7 @@
    ========================================================================== */
 const { getStore } = require('../store');
 const capacity = require('./capacityService');
+const { currentPriority } = require('./triage');
 
 const WEEKS = 8;
 const DECAY = 0.85;
@@ -107,7 +108,7 @@ async function network(opts) {
     if (!perHospital.has(id)) perHospital.set(id, { name: ((r.targets || []).find(t => Number(t.hospital_id) === id) || {}).name || ('Hospital #' + id), all: [], red: [] });
     const t = Date.parse(r.created_at);
     perHospital.get(id).all.push(t);
-    if (r.priority === 'RED') perHospital.get(id).red.push(t);
+    if (currentPriority(r) === 'RED') perHospital.get(id).red.push(t);
   }
   const factor = today.factor && today.running !== 'usual' ? today.factor : null;
   const hospitals = Array.from(perHospital.entries()).map(([id, v]) => hospitalOutlook(id, v.name, v.all, v.red, now, firstAt, factor))
@@ -144,7 +145,7 @@ async function forHospital(hospitalId, name, opts) {
   const today = todayFactor(times, now, h);
   const factor = today.factor && today.running !== 'usual' ? today.factor : null;
   const mine = records.filter(r => Number(r.accepted_hospital_id) === Number(hospitalId));
-  const all = mine.map(r => Date.parse(r.created_at)), red = mine.filter(r => r.priority === 'RED').map(r => Date.parse(r.created_at));
+  const all = mine.map(r => Date.parse(r.created_at)), red = mine.filter(r => currentPriority(r) === 'RED').map(r => Date.parse(r.created_at));
   const out = hospitalOutlook(Number(hospitalId), name, all, red, now, firstAt, factor);
   return Object.assign(out, { generated_at: new Date(now).toISOString(), history_weeks: h.weeks, network_today: today,
     enough_history: h.weeks >= 2 && all.length >= 10 });

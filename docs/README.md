@@ -1,11 +1,14 @@
 # Documentation
 
+**Admin through Tailscale** (setup, adding or removing a PC, the backup way in): [ADMIN-PRIVATE-ACCESS.md](ADMIN-PRIVATE-ACCESS.md)
+
 ## Current
 
 | file | what it covers |
 |---|---|
 | [`../README.md`](../README.md) | what GoldenHour does, security, configuration, the full API and realtime event list, limits |
 | [`GOLDENHOUR-GUIDE.md`](GOLDENHOUR-GUIDE.md) | links and the user guide for administrators, ER desks and crews — every feature, step by step |
+| [`WINDOWS-PROGRAMS.md`](WINDOWS-PROGRAMS.md) | the two Windows programs (install, silent install, update), approved PCs, a lost PC or phone |
 | [`../deploy/aws/README.md`](../deploy/aws/README.md) | the live AWS deployment: resource IDs, sleep/wake, video relay, costs, operating runbook |
 | [`../infra/README.md`](../infra/README.md) | the CloudFormation template and the build / deploy / power scripts |
 | [`../QUICKSTART.md`](../QUICKSTART.md) | the demo-day runbook: two laptops, one Wi-Fi, ten minutes |

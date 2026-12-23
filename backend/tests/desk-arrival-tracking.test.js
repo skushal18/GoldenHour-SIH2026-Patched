@@ -25,7 +25,7 @@ let socket;
 async function run(){
  await new Promise(r=>server.listening?r():server.once('listening',r));
  for (const k of [1,2]) {
-  const acct = await getAccounts().create({ username:'er.test'+k, password_hash: await authService.hashPassword('test desk password '+k), role:'HOSPITAL_STAFF', hospital_id:H[k], must_change_password:false });
+  const acct = await getAccounts().create({ username:'er.test'+k, password_hash: await authService.hashPassword('test desk password '+k), role:'HOSPITAL_STAFF', hospital_id:H[k], must_change_password:false }); await getAccounts().update(acct.account_id, { last_login_at: new Date().toISOString() });
   tokens[k] = authService.issueToken(acct);
  }
  const {createMysqlStore} = require('../src/store/mysqlStore');

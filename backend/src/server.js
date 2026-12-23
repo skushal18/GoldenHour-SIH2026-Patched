@@ -21,6 +21,7 @@ const hospitalsConfig = require('./config/hospitals');
 const { initStore, getStore, getPool } = require('./store');
 const directory = require('./services/directoryService');
 const authService = require('./services/authService');
+const adminDoor = require('./services/adminDoor');
 const capacity = require('./services/capacityService');
 const audit = require('./services/auditService');
 const socketHandler = require('./sockets/socketHandler');
@@ -46,6 +47,9 @@ try {
 
 const app = express();
 const server = http.createServer(app);
+/* The private door for administrators, reached through Tailscale (adminDoor). */
+const PRIVATE_PORT = Number(process.env.ADMIN_PRIVATE_PORT) || 0;
+const privateServer = PRIVATE_PORT ? http.createServer(adminDoor.throughPrivateDoor(app)) : null;
 
 /* ── CORS ──────────────────────────────────────────────────────────────────
    Where CORS_ORIGIN names origins, only those may call the API. Where it does
@@ -60,7 +64,7 @@ const corsOptions = {
   /* X-Crew-Token: the APK runs on https://localhost, so reading a case's
      status with its crew token is a cross-origin request that the browser
      preflights — without it here, every status poll from the APK fails. */
-  allowedHeaders: ['Content-Type', 'Authorization', 'X-Client-Request-Id', 'X-Hospital-Id', 'X-Crew-Token'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Client-Request-Id', 'X-Hospital-Id', 'X-Crew-Token', 'X-Goldenhour-Device'],
   maxAge: 600,
 };
 
@@ -95,6 +99,18 @@ const APP_DIR = path.join(__dirname, '..', '..', 'app', 'www');
    (common.js, logo.js, config.js, desk.css) with /hospital. Neither shows
    anything before sign-in. */
 app.use('/hospital', express.static(path.join(PUBLIC_DIR, 'hospital')));
+/* Refused at the public door: a page that says how to get in. */
+app.use('/admin', (req, res, next) => {
+  if (adminDoor.allows(req)) return next();
+  res.setHeader('Cache-Control', 'no-store');
+  if (req.path !== '/' && req.path !== '/index.html') return res.status(403).json(adminDoor.REFUSED);
+  res.status(403).sendFile(path.join(PUBLIC_DIR, 'landing', 'door', 'connect.html'));
+});
+/* What the console needs to know about its own address. */
+app.get('/admin/address.js', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.type('text/javascript').send('window.GH_PUBLIC_URL = ' + JSON.stringify(adminDoor.publicUrl()) + ';\n');
+});
 app.use('/admin', express.static(path.join(PUBLIC_DIR, 'admin')));
 const ADMIN_SHARED = new Set(['/common.js', '/logo.js', '/config.js', '/desk.css', '/theme.css', '/security.js', '/i18n.js', '/i18n-kn.js', '/i18n-hi.js', '/i18n-ta.js', '/i18n-te.js', '/i18n-mr.js']);
 app.use('/admin', (req, res, next) => (ADMIN_SHARED.has(req.path) ? express.static(path.join(PUBLIC_DIR, 'hospital'))(req, res, next) : next()));
@@ -128,7 +144,7 @@ app.get('/api/v1/branding/:hospitalId/logo', (req, res) => {
 });
 app.use('/api/v1/integrations', require('./routes/integrationRoutes'));
 app.use('/api/v1/auth', authRoutes);
-app.use('/api/v1/admin', adminRoutes);
+app.use('/api/v1/admin', adminDoor.guard, adminRoutes);
 app.use('/api/v1/desk', hospitalDeskRoutes);
 app.use('/api/v1/ambulance', ambulanceRoutes);
 app.use('/api/v1', requestRoutes);
@@ -156,11 +172,12 @@ app.get('/health', async (req, res) => {
     env: security.envName(),
     store,
     store_healthy: storeHealthy,
-    database: pool && pool.settings ? { host: pool.settings.host, name: pool.settings.database } : null,
+    /* Public page: say that a database is in use, never where it is. */
+    database: !!(pool && pool.settings),
     desk_auth: security.deskAuthMode(),
     hackathon_mode: hospitalsConfig.HACKATHON_MODE,
     directory_hospitals: directory.count(),
-    directory_source: directory.summary().source,
+    directory_source: directory.sourceName(),
     uptime_seconds: Math.round(process.uptime()),
     last_activity_at: new Date(lastActivity).toISOString(),
     idle_seconds: Math.round((Date.now() - lastActivity) / 1000),
@@ -201,14 +218,14 @@ async function initStoreWhenReachable() {
     const pool = getPool();
     if (pool) {
       if (String(process.env.HOSPITAL_SEED_ON_BOOT || '').toLowerCase() === 'true') {
-        const seeded = await directory.seedNetwork(pool);
-        if (seeded.inserted) console.log('🏥 Seeded ' + seeded.inserted + ' network hospitals into MySQL');
+        const seeded = directory.wantNational() ? await directory.loadNational(pool) : await directory.seedNetwork(pool);
+        if (seeded.inserted) console.log('🏥 Added ' + seeded.inserted + ' hospitals to the hospitals table');
       }
       const n = await directory.attach(pool);
       console.log('🏥 Hospital directory: ' + n + ' hospitals (MySQL hospitals table)');
       if (!n) console.warn('⚠️  The hospitals table is empty — no ambulance can be matched. Run: npm --prefix backend run seed:hospitals');
     } else {
-      console.log('🏥 Hospital directory: ' + directory.useMemory() + ' hospitals (data/hospitals/network_hospitals.csv, in memory)');
+      console.log('🏥 Hospital directory: ' + directory.useMemory({ national: directory.wantNational() }) + ' hospitals (data/hospitals, in memory)');
     }
     if (pool) {
       const caps = await capacity.attachPersistence(pool);
@@ -221,11 +238,19 @@ async function initStoreWhenReachable() {
       const pushDevices = await require('./services/pushService').attachPersistence(pool);
       if (pushDevices) console.log('🔔 Phone alerts: ' + pushDevices + ' device(s)');
       await require('./services/sessionService').attachPersistence(pool);
+      await require('./services/deviceService').attachPersistence(pool);
       const evts = await audit.attachPersistence(pool);
       console.log('🗃️  Restored ' + caps + ' capacity records and ' + evts + ' case events');
     }
     await authService.bootstrap(console);
     startExpiryLoop(io, 10000);
+    if (privateServer) {
+      /* This machine only. ER desks and ambulances do not depend on it, so a
+         problem here is reported and the public door still opens. */
+      privateServer.on('error', e => console.error('❌ private administrator door: ' + e.message));
+      privateServer.listen(PRIVATE_PORT, '127.0.0.1', () => console.log('🔐 Private administrator door on 127.0.0.1:' + PRIVATE_PORT));
+    }
+    if (adminDoor.isPrivateOnly()) console.log(privateServer ? '🔐 Administration only through the private door' : '⚠️  ADMIN_PRIVATE is on without ADMIN_PRIVATE_PORT: only the emergency opening lets administrators in');
     server.listen(PORT, '0.0.0.0', () => {
       console.log('🚑 GoldenHour listening on :' + PORT +
         '  [env ' + configReport.env + ' · store ' + configReport.driver +
@@ -241,6 +266,7 @@ async function initStoreWhenReachable() {
    ambulance mid-POST during a deploy should not get a connection reset. */
 function shutdown(signal) {
   console.log(signal + ' received — closing.');
+  if (privateServer) privateServer.close();
   server.close(() => process.exit(0));
   setTimeout(() => process.exit(0), 8000).unref();
 }

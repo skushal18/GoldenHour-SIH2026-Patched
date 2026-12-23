@@ -50,8 +50,11 @@ export function resolveEnvironment(options) {
   const protocol = String(loc.protocol || '').toLowerCase();
   const origin = loc.origin && loc.origin !== 'null' ? String(loc.origin).replace(/\/+$/, '') : null;
   const apiPath = cfg.API_PATH || '/api/v1';
-  const base = usableServerBase(cfg.SERVER_BASE);
   const capacitor = !!opts.capacitor;
+  /* A browser that got this page from a GoldenHour server (/ambulance/) talks
+     to that server, whatever address is built in for the APK. */
+  const served = !capacitor && !!origin && /^https?:$/.test(protocol) && /^\/ambulance(\/|$)/.test(String(loc.pathname || ''));
+  const base = served ? null : usableServerBase(cfg.SERVER_BASE);
 
   let demo;
   let reason;

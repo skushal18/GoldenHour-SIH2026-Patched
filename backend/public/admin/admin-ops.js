@@ -8,7 +8,7 @@
   var GH = window.GH, esc = GH.esc, $ = GH.$;
   var timers = {};
   function every(name, fn, ms) { clearInterval(timers[name]); timers[name] = setInterval(function () { if (!document.hidden) fn(); }, ms); }
-  function stopAll() { Object.keys(timers).forEach(function (k) { clearInterval(timers[k]); }); timers = {}; }
+  function stopAll() { watch++; Object.keys(timers).forEach(function (k) { clearInterval(timers[k]); }); timers = {}; }
   function tile(value, label, sub, tone) { return '<div class="met-tile' + (tone ? ' tone-' + tone : '') + '"><b>' + esc(String(value)) + '</b><span>' + esc(label) + '</span>' + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</div>'; }
   function ago(iso) { return iso ? GH.secondsAgo(iso) : '—'; }
   function secs(v) { return v == null ? '—' : v < 90 ? v + ' s' : (Math.round(v / 6) / 10) + ' min'; }
@@ -19,7 +19,8 @@
 
   /* ── incidents ─────────────────────────────────────────────────────── */
   var inc = { kinds: null, open: null, pick: null, pickMap: null, marker: null, circle: null };
-  function loadIncidents() {
+  function loadIncidentRows() { return loadIncidents(true); }
+  function loadIncidents(rowsOnly) {
     return GH.api('/admin/incidents').then(function (b) {
       inc.kinds = b.kinds;
       if (!$('#incKind').options.length) $('#incKind').innerHTML = Object.keys(b.kinds).map(function (k) { return '<option value="' + esc(k) + '">' + esc(b.kinds[k]) + '</option>'; }).join('');
@@ -30,11 +31,27 @@
           '<td>' + i.patients + (i.expected_patients ? ' <span class="sub">of ~' + i.expected_patients + ' expected</span>' : '') + '</td>' +
           '<td><button type="button" class="c-btn c-btn-quiet" data-inc="' + esc(i.incident_id) + '">Board</button></td></tr>';
       }).join('') || '<tr><td colspan="5" class="table-empty">No incident declared. Declare one when many patients come from one place at once.</td></tr>';
+      if (rowsOnly === true) return;
       if (!inc.open) { var first = (b.incidents || []).find(function (i) { return i.status === 'OPEN'; }); if (first) openBoard(first.incident_id); }
       else loadBoard();
     }).catch(function (e) { $('#incRows').innerHTML = '<tr><td colspan="5" class="table-empty">' + esc(e.message) + '</td></tr>'; });
   }
-  function openBoard(id) { inc.open = id; $('#incBoard').hidden = false; loadBoard(); every('board', loadBoard, 15000); }
+  function openBoard(id) { inc.open = id; $('#incBoard').hidden = false; loadBoard(); every('board', loadBoard, 15000); follow(); }
+  /* Live: ask the server to answer the moment anything changes, then repaint.
+     The timer above stays as the safety net. */
+  var watch = 0;
+  function follow() {
+    var me = ++watch, seen = null;
+    (function next() {
+      if (me !== watch || !inc.open) return;
+      if (document.hidden) return void setTimeout(next, 2000);
+      GH.api('/admin/incidents/changes' + (seen == null ? '' : '?since=' + seen), { timeoutMs: 32000 }).then(function (r) {
+        if (me !== watch) return;
+        seen = r.version; if (r.changed) { loadBoard(); loadIncidentRows(); }
+        setTimeout(next, 300);
+      }, function () { setTimeout(next, 5000); });
+    })();
+  }
   function loadBoard() {
     if (!inc.open) return;
     GH.api('/admin/incidents/' + encodeURIComponent(inc.open) + '/board').then(function (b) {
@@ -258,7 +275,7 @@
     e.preventDefault();
     var err = $('#intError'); err.hidden = true;
     GH.api('/admin/integrations', { method: 'POST', body: { hospital_id: Number($('#intHospital').value), label: $('#intLabel').value } }).then(function (b) {
-      var base = location.origin + '/api/v1/integrations';
+      var base = GH.publicUrl + '/api/v1/integrations';
       $('#intSecret').innerHTML = '<b>Key for ' + esc(($('#intHospital').selectedOptions[0] || {}).textContent || 'the hospital') + ' — copy it now, it is not shown again.</b>' +
         '<code class="int-key">' + esc(b.key) + '</code>' +
         '<p class="sub">FHIR: <code>POST ' + esc(base) + '/fhir</code> with <code>Authorization: Bearer ' + esc(b.key.slice(0, 8)) + '…</code> and a Location bundle or MeasureReport.<br>HL7 v2: <code>POST ' + esc(base) + '/hl7</code> with the same header and an ADT^A20 message (text/plain); the answer is an HL7 ACK.</p>';
@@ -274,7 +291,7 @@
   window.GHOps = {
     show: function (tab) {
       stopAll();
-      if (tab === 'incidents') { loadIncidents(); every('incidents', loadIncidents, 20000); if (inc.open) every('board', loadBoard, 15000); }
+      if (tab === 'incidents') { loadIncidents(); every('incidents', function () { loadIncidents(); }, 20000); if (inc.open) { every('board', loadBoard, 15000); follow(); } }
       if (tab === 'fleet') { loadFleet(); loadCorridor(); every('fleet', loadFleet, 15000); }
       if (tab === 'forecast') loadForecast();
       if (tab === 'accountability') loadAccountability();
