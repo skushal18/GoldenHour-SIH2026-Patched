@@ -45,11 +45,11 @@ The server uses the key once. From then on its identity is kept in AWS, so each 
 
 ## 2. Every day
 1. Tailscale starts with Windows. If it is off, choose its icon next to the clock and **Connect**.
-2. Open **GoldenHour Admin**.
+2. Open **GoldenHour Admin**. In a browser, or on a phone with Tailscale on: **https://gh.tailb79e89.ts.net/admin/**. It opens only while Tailscale is connected.
 
 | What you see | What to do |
 |---|---|
-| **Connect to Tailscale** | Turn Tailscale on. The program opens by itself. |
+| **Connect to Tailscale** | Turn Tailscale on. The program opens by itself. If Tailscale is already on, GoldenHour has just woken up: wait a minute. |
 | **GoldenHour is starting** | It was asleep. Wait 8 to 10 minutes; it opens by itself. |
 | **No internet on this PC** | Check the connection. |
 
