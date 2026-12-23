@@ -87,11 +87,13 @@ Parameters:
     AllowedValues: [none, create, existing]
     Description: >-
       GitHub Actions deploy role. "create" also creates the token.actions.githubusercontent.com
-      OIDC provider; "existing" uses one already in the account; "none" skips both
-      (this account's organisation SCP currently denies iam:*OpenIDConnectProvider*).
+      OIDC provider; "existing" uses one already in the account; "none" skips both.
   GitHubRepo:
     Type: String
-    Default: skushal18/GoldenHour
+    # GitHub names repositories created since mid-2026 with their permanent IDs
+    # (owner@id/name@id), so nobody can take over access by reusing the name.
+    Default: skushal18@198375089/GoldenHour-SIH2026-Patched@1353822125
+    Description: The repository as it appears in the "sub" claim of GitHub's OIDC token
   GitHubBranch:
     Type: String
     Default: Patch-2
@@ -1335,23 +1337,30 @@ Resources:
                 Resource: !Sub 'arn:aws:cloudfront::${AWS::AccountId}:distribution/${Distribution}'
               - Sid: Beanstalk
                 Effect: Allow
-                Action: [elasticbeanstalk:CreateApplicationVersion, elasticbeanstalk:UpdateEnvironment, elasticbeanstalk:Describe*]
-                Resource: '*'
-              - Sid: BeanstalkDeployInternals
+                Action: [elasticbeanstalk:CreateApplicationVersion, elasticbeanstalk:UpdateEnvironment]
+                Resource:
+                  - !Sub 'arn:aws:elasticbeanstalk:${AWS::Region}:${AWS::AccountId}:application/goldenhour'
+                  - !Sub 'arn:aws:elasticbeanstalk:${AWS::Region}:${AWS::AccountId}:applicationversion/goldenhour/*'
+                  - !Sub 'arn:aws:elasticbeanstalk:${AWS::Region}:${AWS::AccountId}:environment/goldenhour/*'
+              - Sid: Look
                 Effect: Allow
                 Action:
-                  - cloudformation:GetTemplate
+                  - elasticbeanstalk:Describe*
                   - cloudformation:DescribeStack*
-                  - cloudformation:UpdateStack
-                  - cloudformation:CancelUpdateStack
                   - autoscaling:Describe*
-                  - autoscaling:SuspendProcesses
-                  - autoscaling:ResumeProcesses
-                  - autoscaling:UpdateAutoScalingGroup
                   - ec2:Describe*
                   - logs:DescribeLogGroups
-                  - s3:CreateBucket
                 Resource: '*'
+              # Beanstalk works with the caller's rights on its own stack and
+              # group (awseb-...), never on the main goldenhour stack.
+              - Sid: BeanstalkOwnStack
+                Effect: Allow
+                Action: [cloudformation:GetTemplate, cloudformation:UpdateStack, cloudformation:CancelUpdateStack]
+                Resource: !Sub 'arn:aws:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/awseb-*'
+              - Sid: BeanstalkOwnGroup
+                Effect: Allow
+                Action: [autoscaling:SuspendProcesses, autoscaling:ResumeProcesses, autoscaling:UpdateAutoScalingGroup]
+                Resource: !Sub 'arn:aws:autoscaling:${AWS::Region}:${AWS::AccountId}:autoScalingGroup:*:autoScalingGroupName/awseb-*'
               - Sid: BeanstalkBucket
                 Effect: Allow
                 Action: [s3:GetObject, s3:PutObject, s3:ListBucket, s3:GetBucketLocation, s3:GetBucketPolicy, s3:PutBucketPolicy, s3:GetObjectAcl, s3:PutObjectAcl]

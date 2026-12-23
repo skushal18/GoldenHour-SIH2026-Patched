@@ -41,7 +41,7 @@ Parameters worth knowing (defaults in brackets):
 | `HospitalSeedOnBoot` [`true`] | add the hospitals of `data/hospitals/india_hospitals.csv` that are missing |
 | `IdleStopMinutes` [`120`] | sleep (instance 0, RDS and the relay stopped) after this long without a request; `/wake` or any page visit starts it again |
 | `TurnInstanceType` [`t4g.micro`] | the video-call relay; must be a free-tier type on the Free plan |
-| `GitHubOidc` [`none`] | `create` (also creates the OIDC provider) or `existing`; blocked by the org SCP today |
+| `GitHubOidc` [`none`] | `create` (also creates the OIDC provider) or `existing` (in use: the provider was made by hand); lets GitHub deploy `Patch-2` |
 | `AdminPrivate` [`off`] | `on`: administration only through Tailscale; see `docs/ADMIN-PRIVATE-ACCESS.md` |
 | `TurnImageId` | the relay's system image, fixed so other updates never rebuild the relay |
 | `AlertEmail`, `MonthlyBudgetUsd` [`20`] | alarms and budget |
