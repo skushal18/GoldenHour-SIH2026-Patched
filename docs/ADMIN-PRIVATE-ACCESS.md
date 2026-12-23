@@ -53,8 +53,12 @@ The server uses the key once. From then on its identity is kept in AWS, so each 
 | **GoldenHour is starting** | It was asleep. Wait 8 to 10 minutes; it opens by itself. |
 | **No internet on this PC** | Check the connection. |
 
+![GoldenHour Admin asking for Tailscale](screenshots/admin-connect-tailscale.png)
+
 ## 3. Adding a PC
-**Your own:** install Tailscale on it and sign in with your account. Install GoldenHour Admin.
+**Your own:** install Tailscale on it and sign in with your account. Install GoldenHour Admin (`GoldenHour-Admin-Setup.exe`).
+
+![GoldenHour Admin setup](screenshots/admin-setup.png)
 
 **Another administrator's:** in Tailscale open [Users](https://login.tailscale.com/admin/users) > **Invite**, and make that person an **Admin**. They install Tailscale with their own account. Give them their own GoldenHour administrator login too. The free plan allows 6 people.
 

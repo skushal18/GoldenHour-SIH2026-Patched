@@ -5,7 +5,7 @@
 | What | Link | Who uses it |
 |---|---|---|
 | Home page | https://d1k7k7ahunvfhc.cloudfront.net/ | Everyone |
-| **Admin console** (sign in) | https://d1k7k7ahunvfhc.cloudfront.net/admin/ | GoldenHour administrator |
+| **Admin console** (sign in) | https://gh.tailb79e89.ts.net/admin/, or the **GoldenHour Admin** program. Opens only with Tailscale connected: [guide](ADMIN-PRIVATE-ACCESS.md) | GoldenHour administrator |
 | **ER desk** (sign in) | https://d1k7k7ahunvfhc.cloudfront.net/hospital/ | Hospital emergency teams |
 | **Hospital activation** (first time only) | https://d1k7k7ahunvfhc.cloudfront.net/hospital/#activate | A hospital with an activation code |
 | **Ambulance app** (in a browser) | https://d1k7k7ahunvfhc.cloudfront.net/ambulance/ | Ambulance crews |
@@ -19,7 +19,7 @@ The admin console (`/admin/`) and the ER desk (`/hospital/`) are separate sites 
 
 1. Open the AWS console, region **Asia Pacific (Sydney)**, then **Secrets Manager** → secret **`goldenhour/app`** → **Retrieve secret value**.
 2. Note `SUPER_ADMIN_USERNAME` (it is `admin`) and `SUPER_ADMIN_PASSWORD`.
-3. Open https://d1k7k7ahunvfhc.cloudfront.net/admin/ and sign in with them.
+3. Connect Tailscale ([first setup](ADMIN-PRIVATE-ACCESS.md)), open **GoldenHour Admin** or https://gh.tailb79e89.ts.net/admin/, and sign in with them.
 4. You are asked to choose a new password straight away (at least 10 characters, not containing the username). Keep it safe — from now on you sign in with it. The secret is not updated and is not used again.
 5. Then set up an **authenticator app** (Google or Microsoft Authenticator, 1Password, Authy…): scan the QR code, type the 6-digit code, and **save the 10 recovery codes** somewhere safe away from the phone. From now on every admin sign-in is password + code. Lost the phone? Use a recovery code, or ask another administrator to **Reset authenticator** on your row.
 

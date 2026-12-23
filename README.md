@@ -10,7 +10,7 @@ One alert from the ambulance reaches every nearby ER at once. The first to accep
 <p align="center">
   <a href="https://d1k7k7ahunvfhc.cloudfront.net">Live</a> ·
   <a href="https://d1k7k7ahunvfhc.cloudfront.net/hospital/">ER desk</a> ·
-  <a href="https://d1k7k7ahunvfhc.cloudfront.net/admin/">Admin</a> ·
+  <a href="docs/ADMIN-PRIVATE-ACCESS.md">Admin (through Tailscale)</a> ·
   <a href="https://d1k7k7ahunvfhc.cloudfront.net/ambulance/">Ambulance app (web)</a> ·
   <a href="docs/GOLDENHOUR-GUIDE.md">User guide</a> ·
   <a href="deploy/aws/README.md">Operations</a>
@@ -71,6 +71,7 @@ GoldenHour is decision support, not a certified clinical product: priority is co
 - **Windows program:** *GoldenHour ER Desk* with its own setup file; **approved PCs only**, switched on per hospital, in the program and the browser ([guide](docs/WINDOWS-PROGRAMS.md)).
 
 ### Admin console — its own site (`/admin/`)
+- **Opens only through Tailscale:** the public address refuses the admin pages, every admin request and administrator sign-in. [Guide, with the backup way in](docs/ADMIN-PRIVATE-ACCESS.md).
 - **Its own minimal sign-in**, for administrators only, with an **authenticator code** (required in production) and recovery codes. Hospital logins are refused here, and administrator logins on the ER desk.
 - **Network at a glance:** hospitals, live logins, ambulances signed in, ambulances en route, cases waiting.
 - **Hospital accounts:** activation codes for every hospital at once (CSV downloaded once), re-issue, reset, disable; per hospital: **logo**, **sign-in timeout** (5 min … 12 h, or never for a dedicated ER screen), **require authenticator**, reset a lost authenticator.

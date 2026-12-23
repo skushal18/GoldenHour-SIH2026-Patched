@@ -1,6 +1,6 @@
 # GoldenHour on AWS — three tiers
 
-Live: **https://d1k7k7ahunvfhc.cloudfront.net** — `/hospital` (ER desk), `/hospital/#activate` (first-time activation), `/admin`, `/ambulance`, `/health`, `/wake`. All links and the sign-in / activation steps for users: [`docs/GOLDENHOUR-GUIDE.md`](../../docs/GOLDENHOUR-GUIDE.md).
+Live: **https://d1k7k7ahunvfhc.cloudfront.net** — `/hospital` (ER desk), `/hospital/#activate` (first-time activation), `/ambulance`, `/health`, `/wake`. Administration is at `https://gh.tailb79e89.ts.net/admin/`, through Tailscale only ([guide](../../docs/ADMIN-PRIVATE-ACCESS.md)). All links and the sign-in / activation steps for users: [`docs/GOLDENHOUR-GUIDE.md`](../../docs/GOLDENHOUR-GUIDE.md).
 
 Account `109933871250`, region **ap-southeast-2 (Sydney)** only. Everything is one CloudFormation stack, **`goldenhour`**, defined in [`infra/goldenhour.yaml`](../../infra/goldenhour.yaml); every resource is tagged `Project=GoldenHour`.
 
@@ -68,7 +68,7 @@ No secret value is in the code, git, the template, stack outputs, environment va
 
 ## First sign-in
 
-1. **Administrator**: AWS console → Secrets Manager → `goldenhour/app` → *Retrieve secret value*. Sign in at `/admin` with `SUPER_ADMIN_USERNAME` / `SUPER_ADMIN_PASSWORD`; you must choose a new password at once. (The secret keeps the first password; it is only used to create the administrator on an empty database.)
+1. **Administrator**: AWS console → Secrets Manager → `goldenhour/app` → *Retrieve secret value*. Sign in at `https://gh.tailb79e89.ts.net/admin/` (Tailscale connected) with `SUPER_ADMIN_USERNAME` / `SUPER_ADMIN_PASSWORD`; you must choose a new password at once. (The secret keeps the first password; it is only used to create the administrator on an empty database.)
 2. **Hospitals**: *Hospital accounts* → **Create logins for all hospitals**. A CSV with one activation code per hospital downloads once (codes are stored only as hashes, expire after 7 days, work once). Send each hospital its code; it opens `/hospital/#activate`, enters the code and chooses its own username and password, then signs in with exactly those. Re-issue a code from the same list when one expires or is lost.
 3. Confirm the **SNS subscription email** ("AWS Notification - Subscription Confirmation") so alarms reach you.
 

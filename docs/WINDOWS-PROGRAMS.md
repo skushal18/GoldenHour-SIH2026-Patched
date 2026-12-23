@@ -5,7 +5,7 @@ Two normal Windows programs, each with its own setup file:
 | Setup file | Program | For |
 |---|---|---|
 | `GoldenHour-ER-Desk-Setup.exe` | GoldenHour ER Desk | the emergency department's PCs |
-| `GoldenHour-Admin-Setup.exe` | GoldenHour Admin | the GoldenHour administrators |
+| `GoldenHour-Admin-Setup.exe` | GoldenHour Admin | the GoldenHour administrators. Needs Tailscale: [guide](ADMIN-PRIVATE-ACCESS.md) |
 
 The screens are inside the program. Only the data (cases, positions, capacity, logins) comes from GoldenHour on AWS, so without internet the program still opens and says it is offline.
 
